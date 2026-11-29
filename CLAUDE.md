@@ -309,3 +309,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 24.11.2026 (9): шаг кнопок мин. score (общий в «Отборе сигналов» и «Мин. score этой стратегии») 1 вместо 5, подсказка исправлена. Не выпущено (пользователь сам решает о выпуске; правило ma_big тоже в локальном коде). Бэкап ..\backup-1.0.242-20261124-step1-app.js.
 - 24.11.2026 (10): правило «Большая свеча» удалено по просьбе пользователя (src/strategies.js восстановлен из ..\backup-1.0.242-20261124-macross-strategies.js = как в 1.0.242).
 - 24.11.2026 (10): правило «Большая свеча» удалено по просьбе пользователя (src/strategies.js восстановлен из ..\backup-1.0.242-20261124-macross-strategies.js = как в 1.0.242).
+- 24.11.2026 (11): выпущено 1.0.243 (commit 2cd99804, сборка #215 успешна): шаг мин. score 1. Без правила «Большая свеча».
+- 29.11.2026: n_macross got an RSI filter (ma_rsi on by default, ma_rsi_n 14, ma_rsi_mid 50, ma_rsi_max 70) on the entry TF, closed cross candle: CALL at RSI 50–70, PUT at 30–50 (mirrored). RSI value shown in the signal text. Synthetic smoke test only, no history backtest. Backup ../backup-1.0.243-20261129-1437-macross-rsi. Not released.

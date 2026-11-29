@@ -107,7 +107,7 @@ const DEFAULTS = {
   n_run: { rs_chaos_on: true, rs_chaos: 0.4, rs_chaos_n: 12, rs_m_run: true, rs_tf: 'M1', expiry: 120, rs_buy: true, rs_sell: true, rs_min: 4, rs_atr: 0.5, rs_adx_on: true, rs_adx_min: 0, rs_room: 0, rs_cross: false, rs_series: true, rs_cross_fast: 5, rs_cross_slow: 21, rs_cross_after: 0,
     rs_m_zone: false, rs_z_tf: 'M5', rs_z_exp: 120, rs_z_buy: true, rs_z_sell: true, rs_z_n: 2, rs_z_touch: 2, rs_z_width: 0.5, rs_z_gap: 5,
     rs_m_pull: false, rs_p_tf: 'M5', rs_p_exp: 120, rs_p_buy: true, rs_p_sell: true, rs_p_trend: 3, rs_p_max: 2, rs_p_depth: 50, rs_p_di: true, rs_p_adx: 0 },
-  n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_prev: false, ma_buy: true, ma_sell: true },
+  n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_prev: false, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70, ma_buy: true, ma_sell: true },
   n_tweezer: { expiry: 120, tw_tf: 'M1', tw_buy: true, tw_sell: true, tw_tol: 0.1, tw_ext: 10, tw_trend: 'OFF', tw_early: 10 },
   n_pin: { expiry: 180, pn_tf: 'M1', pn_buy: true, pn_sell: true, pn_imp_n: 3, pn_big_n: 3, pn_big_atr: 0.8, pn_min_atr: 0, pn_stop: 0.5, pn_tail: 50, pn_early: 0 },
   n_emastart: { expiry: 120, es_mode: 'START', es_tf: 'M5', es_ma: 'EMA', es_period: 50, es_bars: 5, es_slope: 20, es_side: true, es_adx: 0, es_adx_period: 14, es_fresh: 0, es_fast: 20, es_pull: 6, es_ext: 1.5, es_confirm: true, es_buy: true, es_sell: true },
@@ -1437,11 +1437,15 @@ const S = {
     // 24.11.2026 (user, off by default): history 16.8 d OTC – both rules together at 2 min 54 / 55 % (~93/day), not proven.
     if (p.ma_prev) { const pc = c2[c2.length - 2]; if (!pc || (pc.close - pc.open) * d <= 0) return null; } // a candle of the signal colour right before the cross candle
     if (p.ma_m15age) { const h = I.resample(closed, 15); if (!h || h.length < SL + 6) return null; let age = 0; for (let k = h.length - 1; k >= SL + 1 && side(h, k) === d; k--) age++; if (age < 2 || age > 3) return null; } // M15 in the signal direction for 2–3 candles
+    // 29.11.2026 (user): RSI filter on the entry TF (closed candle): CALL only if mid <= RSI <= max, PUT only if 100-max <= RSI <= 100-mid.
+    let rsiTxt = '';
+    if (p.ma_rsi) { const n = Math.max(2, Number(p.ma_rsi_n) || 14), r = I.rsi(c2.map(z => z.close), n)[c2.length - 1]; if (r == null) return null;
+      const mid = Number(p.ma_rsi_mid ?? 50), mx = Number(p.ma_rsi_max) || 100, v = d > 0 ? r : 100 - r; if (v < mid || v > mx) return null; rsiTxt = `RSI ${Math.round(r)}`; }
     const conf = [], htf = {}; // 24.11.2026 (user): M15 (and M5) direction shown on the card even when its confirmation is off
     for (const [on, tm] of [[p.ma_m5 !== false, 5], [p.ma_m15 !== false, 15]]) { const h = I.resample(closed, tm), sd = h && h.length >= SL + 2 ? side(h, -1) : 0; htf['M' + tm] = sd; if (!on) continue;
       if (!sd || sd !== d) return null; conf.push('M' + tm); }
-    const txt = L(`пересечение ${TY} ${F}/${SL} на M${tf} ${d > 0 ? 'вверх' : 'вниз'}${conf.length ? ', ' + conf.join(' и ') + ' в ту же сторону' : ''}`,
-      `${TY} ${F}/${SL} Kreuzung auf M${tf}${conf.length ? ', ' + conf.join('+') + ' gleich' : ''}`, `${TY} ${F}/${SL} cross on M${tf}${conf.length ? ', ' + conf.join('+') + ' agree' : ''}`);
+    const txt = L(`пересечение ${TY} ${F}/${SL} на M${tf} ${d > 0 ? 'вверх' : 'вниз'}${conf.length ? ', ' + conf.join(' и ') + ' в ту же сторону' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`,
+      `${TY} ${F}/${SL} Kreuzung auf M${tf}${conf.length ? ', ' + conf.join('+') + ' gleich' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`, `${TY} ${F}/${SL} cross on M${tf}${conf.length ? ', ' + conf.join('+') + ' agree' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`);
     return Object.assign(sig(d, 85, txt), { htf, noFlip: true, bar: c2[c2.length - 1].time, expiry: Number(p.expiry) || 120 });
   },
   n_tweezer(x, p) {
@@ -1954,10 +1958,14 @@ LABELS.n_macross = {
   ma_fast: L3('Быстрая скользящая, длина', 'Schnelle MA, Länge', 'Fast MA length'), ma_slow: L3('Медленная скользящая, длина', 'Langsame MA, Länge', 'Slow MA length'),
   ma_m15age: L3('M15 держит направление 2–3 свечи (не свежий и не старый)', 'M15 seit 2–3 Kerzen in Richtung', 'M15 in direction for 2–3 candles'), ma_prev: L3('Перед пересечением есть свеча цвета сигнала', 'Vor der Kreuzung eine Kerze in Signalfarbe', 'A signal-coloured candle before the cross'),
   ma_m5: L3('Подтверждение M5', 'Bestätigung M5', 'Confirm M5'), ma_m15: L3('Подтверждение M15', 'Bestätigung M15', 'Confirm M15'),
+  ma_rsi: L3('Фильтр RSI', 'RSI-Filter', 'RSI filter'), ma_rsi_n: L3('Период RSI', 'RSI-Periode', 'RSI period'),
+  ma_rsi_mid: L3('CALL: RSI не ниже … (PUT: не выше 100 − …)', 'CALL: RSI mindestens … (PUT: höchstens 100 − …)', 'CALL: RSI at least … (PUT: at most 100 − …)'),
+  ma_rsi_max: L3('CALL: RSI не выше … (перекупленность; PUT: не ниже 100 − …)', 'CALL: RSI höchstens … (PUT: mindestens 100 − …)', 'CALL: RSI at most … (PUT: at least 100 − …)'),
   ma_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), ma_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
 GROUPS.n_macross = [
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('', '', ''), keys: ['expiry', 'ma_tf', 'ma_buy', 'ma_sell'] },
   { title: L3('Скользящие', 'Gleitende Durchschnitte', 'Moving averages'), desc: L3('Вход — пересечение быстрой и медленной на таймфрейме входа. На M5 / M15 те же скользящие должны смотреть в ту же сторону (быстрая выше медленной для CALL).', 'Einstieg = Kreuzung; M5/M15 müssen in dieselbe Richtung zeigen.', 'Entry = cross; M5/M15 must point the same way.'), keys: ['ma_type', 'ma_fast', 'ma_slow', 'ma_m5', 'ma_m15', 'ma_m15age', 'ma_prev'] },
+  { title: L3('RSI', 'RSI', 'RSI'), desc: L3('RSI считается на таймфрейме входа по закрытой свече пересечения. CALL — только если RSI от 50 до 70 (импульс вверх, но ещё не перекуплен), PUT — от 30 до 50.', 'RSI auf dem Einstiegs-ZR: CALL bei 50–70, PUT bei 30–50.', 'RSI on the entry TF: CALL at 50–70, PUT at 30–50.'), keys: ['ma_rsi', 'ma_rsi_n', 'ma_rsi_mid', 'ma_rsi_max'] },
 ];
 HELP.n_macross = [{ title: L3('История', 'Historie', 'History'), body: [
   L3('EMA 2/5 на M2, история OTC 16,7 дня, все пары: без подтверждения ~50 %, с M5, M15 или обоими — 49–51 % на экспирации 2, 4 и 6 мин. SMA так же. Два правила вместе («M15 держит направление 2–3 свечи» + «перед пересечением свеча цвета сигнала»): ~93 в день, на 2 мин 54 / 55 %, на 4–6 мин ~50 %. Найдено перебором ~10 вариантов, не доказано — перепроверить через неделю. Это не вероятность успеха.',
