@@ -261,7 +261,10 @@ function zoneStats(list) {
 }
 // Small M5 candle chart at signal time (s.m5 = [[o,h,l,c],…], last candle may be unfinished), EMA 9 line, dot = price at signal.
 // Per-card timeframe (tabs on the chart), built from s.m1 = { t0, k: [[minute offset, o, h, l, c], …] }.
-const cardTf = new Map(), MINI_TFS = ['M1', 'M3', 'M5', 'M15'];
+const cardTf = new Map(), MINI_TFS = ['M1', 'M2', 'M3', 'M5', 'M15'];
+// 28.11.2026 (user): the mini-chart TF picked on any card becomes the default for all cards (also new ones), remembered.
+let miniPick = (() => { try { const v = localStorage.getItem('miniPick'); return MINI_TFS.includes(v) ? v : null; } catch { return null; } })();
+const cardTfOf = id => cardTf.get(id) || miniPick;
 function miniCandles(s, tf) {
   const m = parseInt(tf.slice(1), 10) || 5, sec = m * 60, out = [];
   for (const [dt, o, h, l, c] of s.m1.k) {
@@ -286,14 +289,23 @@ function cardMode(s) {
 }
 // Direction of the card's chart (yellow EMA over the last 3 candles); M5 trend badge or null without chart data.
 function miniTrendDir(s) {
-  const tf = cardTf.get(s.id), canSwitch = !!(s.m1 && Array.isArray(s.m1.k) && s.m1.k.length > 10);
+  const tf = cardTfOf(s.id), canSwitch = !!(s.m1 && Array.isArray(s.m1.k) && s.m1.k.length > 10);
   const k = tf && canSwitch ? miniCandles(s, tf) : Array.isArray(s.m5) ? s.m5 : null;
   if (!k || k.length < 6) { const m = (s.trends || []).find(x => x.tf === 'M5'); return m ? m.dir : null; }
   let e = k[0][3]; const ema = k.map((q, i) => (e = i ? q[3] * 0.2 + e * 0.8 : q[3]));
   const n = ema.length - 1; return ema[n] > ema[n - 3] ? 'CALL' : ema[n] < ema[n - 3] ? 'PUT' : 'flat';
 }
+// 26.11.2026 (user): M5 / M15 filter of «Скользящие 2/5» switched right on the card – for the whole strategy (all pairs).
+function macrossParam(k) { const x = (state.settings && state.settings.allStrategies || []).find(q => q.key === 'n_macross'); return x && x.params ? x.params[k] : undefined; }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-mtog]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const k = b.dataset.mtog, v = /_on$/.test(k) ? macrossParam(k) !== true : macrossParam(k) === false; call({ action: 'strategy', name: 'n_macross', patch: { [k]: v } });
+  const x = (state.settings.allStrategies || []).find(q => q.key === 'n_macross'); if (x && x.params) x.params[k] = v;
+  if (typeof toast === 'function') toast(`Скользящие 2/5: фильтр ${k === 'ma_saw_on' ? 'пилы' : k === 'ma_atr_on' ? 'ATR' : k === 'ma_m2f' ? 'M2' : k === 'ma_m5' ? 'M5' : 'M15'} ${v ? 'включён' : 'выключен'} (все пары)`);
+  if (typeof render === 'function') render(); else b.style.opacity = v ? '' : '.45';
+}, true);
 function miniTrendBadge(s) {
-  const tf = cardTf.get(s.id), canSwitch = !!(s.m1 && Array.isArray(s.m1.k) && s.m1.k.length > 10);
+  const tf = cardTfOf(s.id), canSwitch = !!(s.m1 && Array.isArray(s.m1.k) && s.m1.k.length > 10);
   const k = tf && canSwitch ? miniCandles(s, tf) : Array.isArray(s.m5) ? s.m5 : null;
   if (!k || k.length < 6) return m5Badge(s, true);
   const dir = miniTrendDir(s);
@@ -303,11 +315,11 @@ function miniTrendBadge(s) {
   return `<span class="m5 ${dir}">${esc(cur)} ${pull ? t('pullback') : dir === 'CALL' ? '▲' : dir === 'PUT' ? '▼' : '◆'}</span>`;
 }
 function m5Chart(s) {
-  const tf = cardTf.get(s.id), canSwitch = !!(s.m1 && Array.isArray(s.m1.k) && s.m1.k.length > 10);
+  const tf = cardTfOf(s.id), canSwitch = !!(s.m1 && Array.isArray(s.m1.k) && s.m1.k.length > 10);
   const k = tf && canSwitch ? miniCandles(s, tf) : Array.isArray(s.m5) ? s.m5 : null; if (!k || k.length < 3) return '';
   const cur = tf && canSwitch ? tf : (s.miniTf || 'M5');
   const tabs = canSwitch ? `<div class="m5tabs">${MINI_TFS.map(x => `<button data-ctf="${x}" data-cid="${esc(s.id)}" class="${x === cur ? 'on' : ''}">${x}</button>`).join('')}</div>` : '';
-  const W = 240, H = 56, P = 3, n = k.length, cw = (W - 2 * P) / n;
+  const W = 130, H = 64, P = 3, n = k.length, cw = (W - 2 * P) / n; // 26.11.2026 (user): narrower, taller – real candle heights, no stretching
   let lo = Infinity, hi = -Infinity; for (const q of k) { lo = Math.min(lo, q[2]); hi = Math.max(hi, q[1]); }
   const sp = hi - lo || 1, y = v => (P + (hi - v) / sp * (H - 2 * P)).toFixed(1);
   let body = '', e = k[0][3], pts = [];
@@ -318,7 +330,7 @@ function m5Chart(s) {
     e = i ? c * 0.2 + e * 0.8 : c; pts.push(`${x.toFixed(1)},${y(e)}`);
   });
   const last = k[n - 1], lx = P + (n - 1) * cw + cw / 2;
-  return `<div class="m5chart">${tabs || `<span>${esc(cur)}</span>`}<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${body}<polyline points="${pts.join(' ')}" fill="none" stroke="#facc15" stroke-width="1.2"/><circle cx="${lx.toFixed(1)}" cy="${y(last[3])}" r="2.5" fill="#fff"/></svg></div>`;
+  return `<div class="m5chart">${tabs || `<span>${esc(cur)}</span>`}<div class="m5name">${esc(tr(s.strategyName) || s.strategy || '')}</div><svg viewBox="0 0 ${W} ${H}">${body}<polyline points="${pts.join(' ')}" fill="none" stroke="#facc15" stroke-width="1.2"/><circle cx="${lx.toFixed(1)}" cy="${y(last[3])}" r="2.5" fill="#fff"/></svg></div>`;
 }
 function card(s) {
   const fresh = !seen.has(s.id); seen.add(s.id);
@@ -329,7 +341,8 @@ function card(s) {
     <div class="sig-top">
       <button class="star${pinned ? ' on' : ''}" data-pin="${esc(s.id)}" title="${t('pin')}">${pinned ? '★' : '☆'}</button>
       <div class="pairbox"><div class="pair">${esc(s.name)}</div>
-        <div class="pairmeta" style="display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;min-width:0">${esc(cardName(tr(s.strategyName)))}</span>${cardMode(s)}${miniTrendBadge(s)}${s.htf && s.htf.M15 != null ? `<span class="m5 ${s.htf.M15 > 0 ? 'CALL' : s.htf.M15 < 0 ? 'PUT' : ''}" title="M15 EMA">M15 ${s.htf.M15 > 0 ? '▲' : s.htf.M15 < 0 ? '▼' : '◆'}</span>` : ''}<span style="flex:none">· ${s.tf || 'M1'}</span></div></div>
+        <div class="pairmeta" style="display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;min-width:0">${esc(cardName(tr(s.strategyName)))}</span>${cardMode(s)}${(() => { const r = (s.adxLive && s.adxLive.regime) || s.regime; return r ? `<span class="rg ${r}" style="font-size:9px;padding:0 5px;margin:0">${t('rg_' + r)}</span>` : ''; })()}${s.strategy === 'n_macross' && s.htf ? (s.classic ? ['<span class="m5" title="Первая версия стратегии (КЛАССИКА)" style="opacity:.8;padding:0 3px">КЛ</span>'] : []).concat([[s.tf || 'M2', s.dir === 'CALL' ? 1 : -1, true]].concat(['M2', 'M5', 'M15'].filter(n => n !== (s.tf || 'M2')).map(n => [n, s.htf[n], false])).map(([n, v, trig]) => { const key = trig ? '' : n === 'M2' ? 'ma_m2f' : n === 'M5' ? 'ma_m5' : 'ma_m15', on = !key || macrossParam(key) !== false;
+      return `<span class="m5 ${on ? (v > 0 ? 'CALL' : v < 0 ? 'PUT' : '') : ''}"${key ? ` data-mtog="${key}" style="cursor:pointer${on ? '' : ';opacity:.45;text-decoration:line-through'}" title="${on ? 'Фильтр ' + n + ' включён — нажмите, чтобы выключить для всей стратегии' : 'Фильтр ' + n + ' выключен — нажмите, чтобы включить'}"` : ` title="${n} — триггер"`}>${n} ${v > 0 ? '▲' : v < 0 ? '▼' : '◆'}</span>`; })).concat([['ma_saw_on', 'пила'], ['ma_atr_on', 'ATR']].map(([k, n]) => { const on = macrossParam(k) === true; return `<span class="m5" data-mtog="${k}" style="cursor:pointer;font-size:9px;padding:0 3px;${on ? 'background:#4c8dff;color:#fff' : 'opacity:.4'}" title="${n === 'пила' ? 'Отсекать пилу' : 'Только живой рынок (ATR)'} — ${on ? 'включено' : 'выключено'}, нажмите для переключения (вся стратегия)">${n}</span>`; })).join('') : `${miniTrendBadge(s)}${s.htf && s.htf.M15 != null ? `<span class="m5 ${s.htf.M15 > 0 ? 'CALL' : s.htf.M15 < 0 ? 'PUT' : ''}" title="M15 EMA">M15 ${s.htf.M15 > 0 ? '▲' : s.htf.M15 < 0 ? '▼' : '◆'}</span>` : ''}`}${s.strategy === 'n_macross' ? '' : `<span style="flex:none">· ${s.tf || 'M1'}</span>`}</div></div>
       ${done && s.result ? resultBadge(s) : `<div class="dir ${s.dir}"><span class="arrow">${s.dir === 'CALL' ? '▲' : '▼'}</span>${s.dir}</div>`}
     </div>
     <div class="sig-now"><div class="timer" data-id="${esc(s.id)}" data-entry="${s.entryTime}" data-exp="${s.expiry}">${timerText(s.entryTime, s.expiry)}</div>
@@ -407,7 +420,7 @@ function row(s) {
   const open = openHist.has(s.id);
   return `<div class="hist${open ? ' open' : ''}" data-hist-id="${esc(s.id)}"><span class="d ${s.dir}">${s.dir === 'CALL' ? '▲' : '▼'}<br>${s.dir}</span>
     <div class="info"><b>${esc(s.name)}${tradeNet(s) != null ? ` <span style="color:${tradeNet(s) > 0 ? 'var(--call)' : tradeNet(s) < 0 ? 'var(--put)' : 'inherit'}">${money(tradeNet(s))}${s.trade.demo ? ' · Demo' : ' · Real'}</span>` : ''}</b><small>${esc(tr(s.strategyName))} · ${s.tf || 'M1'}</small>
-      <small>${fmtTime(s.entryTime)} · ${fmtExp(s.expiry)} · ${t('strength')} ${s.strength}</small></div>${res}
+      <small>${fmtTime(s.entryTime)} · ${fmtExp(s.expiry)}${s.strategy === 'n_macross' ? '' : ` · ${t('strength')} ${s.strength}`}</small></div>${res}
     <button class="mini mine${s.mine ? ' on' : ''}" data-mine="${esc(s.id)}" title="${t('my_mark')}">${s.mine ? '✓' : '＋'}</button>
     <button class="mini po" data-po="${esc(s.id)}">PO</button><button class="mini" data-tv="${esc(s.id)}">TV</button>
     ${open ? `<div class="why">${esc(tr(s.reason) || '')}${s.entryPrice ? ` · ${s.entryPrice}${s.exitPrice ? ' → ' + s.exitPrice : ''}` : ''}</div>` : ''}</div>`;
@@ -586,14 +599,16 @@ function paramRows(x) {
   return (x.groups || []).map((g, n) => fold(tr(g.title), tr(g.desc), g.keys, n)).join('') + fold(t(x.groups ? 'params_other' : 'params_all'), '', rest, 'r');
 }
 // Parameters with a fixed choice are shown as a select.
-const PARAM_CHOICES = { ls_level_tf: ['PIN', 'M15'], sharp_trig: ['STOCH', 'RSI', 'ANY'], ax_dir: ['BOTH', 'UP', 'DOWN'], im_dir: ['WITH', 'AGAINST'], tr_cross_tf: ['ENTRY', 'M5'], tr_mode: ['BOUNCE', 'CROSS', 'TURN', 'TREND'], tr_tf: ['M1', 'M2', 'M3', 'M5'], ls_tf: ['M1', 'M2', 'M3', 'M4', 'M5'], ls_flat_tf: ['M1', 'M2', 'M3', 'M4', 'M5'], lw_adx_tf: ['M1', 'M2', 'M3', 'M4', 'M5'], tr_ma: ['EMA', 'SMA'], rk_ma: ['EMA', 'SMA'], rs_tf: ['M1', 'M5', 'M15'], rs_z_tf: ['M1', 'M5', 'M15'], rs_p_tf: ['M1', 'M5', 'M15'], pn_tf: ['M1', 'M5', 'M15'], tw_tf: ['M1', 'M2', 'M3', 'M5'], ma_tf: ['M1', 'M2', 'M3', 'M5'], ma_type: ['EMA', 'SMA'], tw_trend: ['OFF', 'M2', 'M3', 'M4', 'M5', 'M10', 'M15'], es_mode: ['START', 'BOUNCE', 'TREND'], es_tf: ['M1', 'M2', 'M3', 'M5'], es_ma: ['EMA', 'SMA'], ludo_mode: ['MANUAL', 'A', 'B', 'C'] };
+const PARAM_CHOICES = { ls_level_tf: ['PIN', 'M15'], sharp_trig: ['STOCH', 'RSI', 'ANY'], ax_dir: ['BOTH', 'UP', 'DOWN'], im_dir: ['WITH', 'AGAINST'], tr_cross_tf: ['ENTRY', 'M5'], tr_mode: ['BOUNCE', 'CROSS', 'TURN', 'TREND'], tr_tf: ['M1', 'M2', 'M3', 'M5'], ls_tf: ['M1', 'M2', 'M3', 'M4', 'M5'], ls_flat_tf: ['M1', 'M2', 'M3', 'M4', 'M5'], lw_adx_tf: ['M1', 'M2', 'M3', 'M4', 'M5'], tr_ma: ['EMA', 'SMA'], rk_ma: ['EMA', 'SMA'], rs_tf: ['M1', 'M5', 'M15'], rs_z_tf: ['M1', 'M5', 'M15'], rs_p_tf: ['M1', 'M5', 'M15'], pn_tf: ['M1', 'M5', 'M15'], tw_tf: ['M1', 'M2', 'M3', 'M5'], al_mode: ['WAKE', 'LT'], fx_hours: ['BEST', 'NO_BAD', 'ALL'], fx_pairs: ['BEST', 'ALL'], ma_tf: ['M1', 'M2', 'M3', 'M5'], ma_type: ['EMA', 'SMA'], ma_mode: ['NEW', 'CLASSIC', 'BOTH'], ma_trade: ['ALL', 'TREND', 'FLAT'], tw_trend: ['OFF', 'M2', 'M3', 'M4', 'M5', 'M10', 'M15'], es_mode: ['START', 'BOUNCE', 'TREND'], es_tf: ['M1', 'M2', 'M3', 'M5'], es_ma: ['EMA', 'SMA'], ludo_mode: ['MANUAL', 'A', 'B', 'C'] };
 const CHOICE_TEXT = { PIN: 'levtf_pin', ANY: 'trig_any', BOTH: 'axdir_both', UP: 'axdir_up', DOWN: 'axdir_down', WITH: 'imdir_with', AGAINST: 'imdir_against', ENTRY: 'crosstf_entry', BOUNCE: 'trmode_bounce', CROSS: 'trmode_cross', TURN: 'trmode_turn', TREND: 'trmode_trend', START: 'esmode_start', MANUAL: 'mode_manual' };
 // Step and minimum for the − / + buttons (19.11.2026). Known keys from the prompt; else 1 for whole numbers, 0.1 for fractions, min 0.
 const NUM_STEP = { expiry: [60, 60], rs_z_exp: [60, 60], rs_p_exp: [60, 60], ludo_exp: [15, 15], rs_min: [1, 2], rs_atr: [0.1, 0], rs_adx_min: [1, 0], rs_room: [0.5, 0], rs_cross_fast: [1, 1], rs_cross_slow: [1, 2],
   rs_z_n: [1, 1], rs_z_touch: [1, 2], rs_z_width: [0.1, 0.1], rs_z_gap: [1, 1], rs_p_trend: [1, 2], rs_p_max: [1, 1], rs_p_depth: [5, 5], rs_p_adx: [1, 0],
   ma_fast: [1, 1], ma_slow: [1, 2],
-  tw_tol: [0.05, 0.05], tw_ext: [1, 3], tw_early: [1, 0],
-  pn_imp_n: [1, 1], pn_big_n: [1, 1], pn_big_atr: [0.1, 0], pn_min_atr: [0.1, 0], pn_stop: [0.1, 0.1], pn_tail: [5, 0], pn_early: [1, 0],
+  af_far: [0.5, 0], af_zone: [5, 0], af_n: [1, 4], af_rng: [0.5, 0.5], af_sleep: [10, 0], af_jaw: [1, 2], af_jaw_s: [1, 0], af_teeth: [1, 2], af_teeth_s: [1, 0], af_lips: [1, 1], af_lips_s: [1, 0], kt_sk: [1, 2], kt_sks: [1, 1], kt_sd: [1, 1], kt_mf: [1, 1], kt_ms: [1, 2], kt_mg: [1, 1], kt_win: [1, 1], kt_wr: [1, 2], kt_wr_hi: [5, 0], kt_wr_lo: [5, 0], kt_cnd: [1, 0], kt_frw: [1, 2], ma_adx: [1, 5], st_mf: [1, 2], st_ms: [1, 3], st_mg: [1, 1], st_mwin: [1, 1], rk_st_hi: [5, 0], fx_rng: [1, 1], fx_zone: [0.05, 0.05], fx_st: [5, 50],
+  al_jaw: [1, 2], al_jaw_s: [1, 0], al_teeth: [1, 2], al_teeth_s: [1, 0], al_lips: [1, 1], al_lips_s: [1, 0],
+  tw_tol: [0.05, 0.05], tw_ext: [1, 3], tw_early: [1, 0], tw_run: [1, 0],
+  pn_imp_n: [1, 1], pn_big_n: [1, 1], pn_big_atr: [0.1, 0], pn_min_atr: [0.1, 0], pn_stop: [0.1, 0.1], pn_tail: [5, 0], pn_early: [1, 0], pn_ema: [5, 5],
   rs_cross_after: [1, 0], ludo_cross_after: [1, 0], rs_chaos: [0.05, 0], rs_chaos_n: [1, 5], max_chaos: [0.05, 0.05], min_series: [1, 1], ser_body_atr: [0.1, 0], ludo_path: [0.1, 0], ludo_body_min: [0.1, 0], ludo_body_max: [0.1, 0], ludo_clean: [1, 0], ludo_wick: [5, 0], ludo_fast: [1, 1], ludo_slow: [1, 2],
   corr_body_min: [0.1, 0], corr_body_max: [0.1, 0], sp_early: [1, 0], sp_atr: [0.1, 0.1], sp_atr10: [0.1, 0.1], sp_atr15: [0.1, 0.1], sp_rev_exp: [60, 60], sp_rev_exp10: [60, 60], sp_rev_exp15: [60, 60],
   sp_after: [1, 1], sp_after10: [1, 1], sp_after15: [1, 1], sp_cont_exp: [60, 60], sp_cont_exp10: [60, 60], sp_cont_exp15: [60, 60] };
@@ -740,7 +755,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-ptg]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation();
   const k = b.dataset.ptg, v = !b.classList.contains('on'); call({ action: 'settings', patch: { [k]: v } });
   if (k === 'radar_alert') { state.radar = { ...state.radar, alert: v }; renderRadar(true); return; }
-  state.patRadar = { ...state.patRadar, [k === 'pat_atr_on' ? 'atrOn' : k === 'pat_pre' ? 'pre' : k === 'tw_trend_on' ? 'twOn' : k === 'pat_sold_rev' ? 'soldRev' : k === 'pat_alert' ? 'alert' : 'adxOn']: v }; renderRadar(true);
+  state.patRadar = { ...state.patRadar, [k === 'pat_atr_on' ? 'atrOn' : k === 'pat_pre' ? 'pre' : k === 'tw_trend_on' ? 'twOn' : k === 'pat_sold_rev' ? 'soldRev' : k === 'pat_alert' ? 'alert' : k === 'pat_pinrev_only' ? 'pinrevOnly' : 'adxOn']: v }; if (k === 'pat_pinrev_only') { state.patRadar.list = []; patSeen = null; } renderRadar(true);
 }, true);
 // 22.11.2026 (user): a new pattern gives a signal like the strategies – sound + notification (switch + own sound in its settings).
 // Only patterns that appeared within the last 90 s and were not in the list before; the first list after start is not announced.
@@ -760,6 +775,20 @@ function autoOpenPair(sym, badge, up) {
     if (x && x.name && typeof toast === 'function') toast('⇄ ' + t('toast_po', { name: x.name }) + ' · M1');
   });
 }
+// 26.11.2026 (user): opened a chart from a pattern = focus. Pattern / radar sounds and notifications stay silent until the
+// trade made after that is over (expiry passed); no trade within 10 min = sounds back. 🔕 in the radar header = sounds back now.
+let focusMute = null;
+function isFocusMuted() {
+  if (!focusMute) return false;
+  const now = Date.now() / 1000, tr = ((state && state.signals) || []).filter(x => (x.trade || x.mine || x.manual) && (x.created || 0) >= focusMute.at - 5000);
+  if (tr.length) { if (tr.some(x => now < (x.entryTime || 0) + (Number(x.expiry) || 60) + 3)) return true; focusMute = null; renderRadar(true); return false; }
+  if (Date.now() - focusMute.at < 600000) return true; focusMute = null; renderRadar(true); return false;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('[data-unmute]')) { e.preventDefault(); e.stopPropagation(); focusMute = null; renderRadar(true); if (typeof toast === 'function') toast('🔔 Звуки паттернов снова включены'); return; }
+  const r = e.target.closest && e.target.closest('#radar [data-rsym][data-pbadge]'); if (!r) return;
+  focusMute = { at: Date.now() }; if (typeof toast === 'function') toast('🔕 Звуки паттернов и радара выключены до конца сделки'); setTimeout(() => renderRadar(true), 50);
+}, true);
 function patAlerts(PR) {
   if (!PR || !Array.isArray(PR.list)) return;
   const keys = PR.list.map(p => `${p.symbol}|${p.id}|${p.time}`);
@@ -769,7 +798,7 @@ function patAlerts(PR) {
   const fresh = PR.list.filter((p, i) => !patSeen.has(keys[i]));
   keys.forEach(k => patSeen.add(k)); if (patSeen.size > 3000) patSeen = new Set(keys);
   if (PR.auto && fresh.length) { const b = fresh.slice().sort((x, y) => patScore(y) - patScore(x))[0]; autoOpenPair(b.symbol, `${b.dir === 'up' ? '▲' : '▼'} ${LANG === 'ru' ? b.ru : b.en} · ${LANG === 'ru' ? 'свеча' : 'candle'} ${new Date(b.time * 1000).toTimeString().slice(0, 5)}`, b.dir === 'up'); }
-  if (!PR.alert || !fresh.length) return;
+  if (!PR.alert || !fresh.length || isFocusMuted()) return;
   const p = fresh[0], ru = LANG === 'ru', snd = PR.sound || 'bell';
   const title = `${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`;
   const body = `${ru ? 'Паттерн' : LANG === 'de' ? 'Muster' : 'Pattern'}:${ru ? p.ru : p.en}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`;
@@ -798,8 +827,17 @@ function radarAlerts(R) {
   const p = fresh[0], ru = LANG === 'ru';
   const title = `${p.name} ${p.dir === 'up' ? '▲' : p.dir === 'down' ? '▼' : ''}`;
   const body = `${ru ? 'Радар: пара стала активной' : LANG === 'de' ? 'Radar: Paar wurde aktiv' : 'Radar: pair became active'} (${p.big}/${p.n})${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`;
+  if (isFocusMuted()) return;
   ringAlert(title, body, p, R.sound || 'double');
 }
+document.addEventListener('click', e => { const b = e.target.closest('[data-twmode]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation(); // 27.11.2026: tweezers any / with / against the trend
+  const v = b.dataset.twmode; call({ action: 'settings', patch: { tw_trend_mode: v, tw_trend_on: v !== 'ANY' } }); state.patRadar = { ...state.patRadar, twMode: v, twOn: v !== 'ANY' }; renderRadar(true); }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-twtfb]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation(); // tweezer trend TF as buttons (26.11.2026)
+  const L = [1, 2, 3, 4, 5, 10, 15], i = Math.max(0, L.indexOf(state.patRadar.twTf || 5)), v = L[Math.min(L.length - 1, Math.max(0, i + +b.dataset.twtfb))]; call({ action: 'settings', patch: { tw_trend_tf: v } }); state.patRadar = { ...state.patRadar, twTf: v }; renderRadar(true); }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-pmode]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation();
+  const m = b.dataset.pmode; call({ action: 'settings', patch: { pat_mode: m } }); state.patRadar = { ...state.patRadar, mode: m, list: [] }; patSeen = null; renderRadar(true); }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-twptf]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation(); // 27.11.2026: tweezers own TF
+  const v = +b.dataset.twptf; call({ action: 'settings', patch: { tw_pat_tf: v } }); state.patRadar = { ...state.patRadar, twPatTf: v }; renderRadar(true); }, true);
 document.addEventListener('click', e => { const b = e.target.closest('[data-ptf]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation();
   const v = +b.dataset.ptf; call({ action: 'settings', patch: { pat_tf: v } }); state.patRadar = { ...state.patRadar, tf: v, list: [] }; patSeen = null; renderRadar(true); }, true);
 document.addEventListener('change', e => {
@@ -809,10 +847,12 @@ document.addEventListener('change', e => {
   if (el.dataset.psound) { call({ action: 'settings', patch: { pat_sound: el.value } }); beep(el.value); if (state.patRadar) state.patRadar = { ...state.patRadar, sound: el.value }; }
   if (el.dataset.rsound) { call({ action: 'settings', patch: { radar_sound: el.value } }); beep(el.value); if (state.radar) state.radar = { ...state.radar, sound: el.value }; }
 });
+const psubOpen = new Set(); // 28.11.2026: pattern settings spoilers stay open after a change
 let rsetOpen = (() => { try { return localStorage.getItem('rsetOpen') === '1'; } catch { return false; } })();
 document.addEventListener('toggle', e => { const c = e.target.classList; if (!c) return;
   if (c.contains('psfold')) { psetOpen = e.target.open; try { localStorage.setItem('psetOpen', psetOpen ? '1' : '0'); } catch {} return; }
   if (c.contains('rsfold')) { rsetOpen = e.target.open; try { localStorage.setItem('rsetOpen', rsetOpen ? '1' : '0'); } catch {} return; }
+  if (c.contains('psub')) { const id = e.target.dataset.psub; if (e.target.open) psubOpen.add(id); else psubOpen.delete(id); patSetAt = Date.now(); return; }
   if (c.contains('pfold')) { patSetOpen = e.target.open; patSetAt = Date.now(); } }, true);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#radar .pset')) patSetAt = Date.now(); }, true);
 document.addEventListener('click', e => {
@@ -826,6 +866,15 @@ document.addEventListener('click', e => {
   const list = state.patRadar.list.map(p => ({ ...p, fav: f.has(p.id) })).sort((p, q) => (q.fav ? 1 : 0) - (p.fav ? 1 : 0) || q.time - p.time);
   state.patRadar = { ...state.patRadar, fav: v, list };
   call({ action: 'settings', patch: { pat_fav: v } }); renderRadar(true);
+}, true);
+// 26.11.2026 (user): the sound pickers of radar / patterns did not take a choice – ◀ ▶ buttons cycle the sounds instead.
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sndcyc]'); if (!b || !state) return; e.preventDefault(); e.stopPropagation();
+  const k = b.dataset.sndcyc, keys = window.SOUND_KEYS || ['default'], isPat = k === 'pat_sound', obj = isPat ? state.patRadar : state.radar; if (!obj) return;
+  const cur = obj.sound || (isPat ? 'bell' : 'double'), i = Math.max(0, keys.indexOf(cur)), v = keys[(i + Number(b.dataset.d) + keys.length) % keys.length];
+  call({ action: 'settings', patch: { [k]: v } }); beep(v);
+  if (isPat) state.patRadar = { ...state.patRadar, sound: v }; else state.radar = { ...state.radar, sound: v };
+  renderRadar(true);
 }, true);
 document.addEventListener('change', e => {
   const cb = e.target.closest('[data-pid]'); if (!cb || !state.patRadar) return;
@@ -883,6 +932,10 @@ function patChart(p) {
   s += `<line x1="${x}" x2="${x}" y1="${a[0]}" y2="${a[1]}" stroke="${ac}" stroke-width="1.2"/><polyline points="${hd}" fill="none" stroke="${ac}" stroke-width="1.2"/>`;
   return `<svg class="pchart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${s}</svg>`;
 }
+// 26.11.2026 (user): pattern settings in foldable blocks; which block is open survives the frequent redraws (localStorage).
+let pblkState = (() => { try { return JSON.parse(localStorage.getItem('pblk') || '{}'); } catch { return {}; } })();
+function pblkOpen(k, def) { return pblkState[k] != null ? !!pblkState[k] : def; }
+document.addEventListener('toggle', e => { const d = e.target; if (!d || !d.dataset || !d.dataset.pblk) return; pblkState[d.dataset.pblk] = d.open; try { localStorage.setItem('pblk', JSON.stringify(pblkState)); } catch {} }, true);
 function patAge(t) {
   const s = Math.max(0, Math.floor(Date.now() / 1000 - (Number(t) + 60)));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -894,7 +947,7 @@ function renderRadar(force) {
   const ru = LANG === 'ru', de = LANG === 'de';
   const T = (r, d, e) => ru ? r : de ? d : e;
   const step = (key, v, st, min) => `<span class="numbox"><button type="button" class="nb" data-rk="${key}" data-rs="${-st}" data-rm="${min}">−</button><b class="rv">${String(v).replace('.', ',')}</b><button type="button" class="nb" data-rk="${key}" data-rs="${st}" data-rm="${min}">+</button></span>`;
-  const rows = R.list.map(p => `<button class="rrow" data-rsym="${esc(p.symbol)}"><b>${esc(p.name)}</b><span class="${p.dir}">${p.dir === 'up' ? '▲' : p.dir === 'down' ? '▼' : '•'}${p.trend ? `<em class="rtr ${p.trend}" title="${T('тренд M', 'Trend M', 'trend M')}${R.ttf || 5}">${p.trend === 'up' ? '▲' : p.trend === 'down' ? '▼' : '◆'}<sub>${R.ttf || 5}</sub></em>` : ''}${p.trend15 ? `<em class="rtr ${p.trend15}">${p.trend15 === 'up' ? '▲' : p.trend15 === 'down' ? '▼' : '◆'}<sub>15</sub></em>` : ''}</span><small>${p.since ? `⏱ <i class="page" data-pt="${p.since - 60}">${patAge(p.since - 60)}</i> · ` : ''}${T(`${p.big}/${p.n} кр ·${String(p.size).replace('.', ',')}× об`, `${p.big}/${p.n} gr · ${String(p.size).replace('.', ',')}× n`, `${p.big}/${p.n} big · ${p.size}× us`)}${p.atr ? ' · ATR ' + String(p.atr).replace('.', ',') : ''}${p.payout ? ' · ' + p.payout + ' %' : ''}</small></button>`).join('');
+  const rows = R.list.map(p => `<button class="rrow" data-rsym="${esc(p.symbol)}"><b>${esc(p.name)}${p.rg ? ` <span class="rg ${p.rg}" style="font-size:9px;padding:0 5px;margin:0 0 0 4px">${t('rg_' + p.rg)}</span>` : ''}</b><span class="${p.dir}">${p.dir === 'up' ? '▲' : p.dir === 'down' ? '▼' : '•'}${p.trend ? `<em class="rtr ${p.trend}" title="${T('тренд M', 'Trend M', 'trend M')}${R.ttf || 5}">${p.trend === 'up' ? '▲' : p.trend === 'down' ? '▼' : '◆'}<sub>${R.ttf || 5}</sub></em>` : ''}${p.trend15 ? `<em class="rtr ${p.trend15}">${p.trend15 === 'up' ? '▲' : p.trend15 === 'down' ? '▼' : '◆'}<sub>15</sub></em>` : ''}</span><small>${p.since ? `⏱ <i class="page" data-pt="${p.since - 60}">${patAge(p.since - 60)}</i> · ` : ''}${T(`${p.big}/${p.n} кр ·${String(p.size).replace('.', ',')}× об`, `${p.big}/${p.n} gr · ${String(p.size).replace('.', ',')}× n`, `${p.big}/${p.n} big · ${p.size}× us`)}${p.atr ? ' · ATR ' + String(p.atr).replace('.', ',') : ''}${p.payout ? ' · ' + p.payout + ' %' : ''}</small></button>`).join('');
   const PR = state.patRadar || { list: [], all: [], ids: [] };
   // Settings row above the tabs (user 21.11.2026): name of the open tab + small arrow, like the radar header; no extra words.
   const cfgRow = `<button type="button" class="rcfgrow${radarCfg ? ' on' : ''}" data-rcfg="1">${radarTab === 'pat' ? T('Паттерны', 'Muster', 'Patterns') : T('Активные пары', 'Aktive Paare', 'Active pairs')}</button>`;
@@ -904,23 +957,17 @@ function renderRadar(force) {
   // 22.11.2026 (user): each part has its own on/off (⏻ green = on); off = the engine does not compute it at all.
   const autoB = (k, on) => `<button type="button" class="rauto${on ? ' on' : ''}" data-rauto="${k}" title="${T('Автопереключение графика PO на новый', 'Auto-Wechsel des PO-Charts', 'Auto switch the PO chart')}">⇄</button>`;
   const pwr = (k, on) => `<button type="button" class="rpwr${on ? ' on' : ''}" data-pwr="${k}" title="${on ? T('Выключить', 'Ausschalten', 'Switch off') : T('Включить', 'Einschalten', 'Switch on')}">⏻</button>`;
-  const rhead = `<summary><button type="button" class="rhead${radarTab === 'pairs' ? ' on' : ''}${R.on === false ? ' off' : ''}" data-rtab="pairs">${T('Радар', 'Radar', 'Radar')} <span class="cnt">${R.on === false ? '–' : R.list.length}</span></button>${pwr('radar_on', R.on !== false)}${autoB('radar_auto', !!R.auto)}${gear('pairs')}<i class="rbr"></i><button type="button" class="rhead${radarTab === 'pat' ? ' on' : ''}${PR.on === false ? ' off' : ''}" data-rtab="pat">${T('Паттерны', 'Muster', 'Patterns')} <span class="cnt">${PR.on === false ? '–' : PR.list.length}</span></button>${pwr('pat_on', PR.on !== false)}${autoB('pat_auto', !!PR.auto)}${gear('pat')}</summary>`;
+  const rhead = `<summary>${focusMute ? '<button type="button" class="rgear on" data-unmute="1" title="Звуки выключены до конца сделки — нажмите, чтобы включить">🔕</button>' : ''}<button type="button" class="rhead${radarTab === 'pairs' ? ' on' : ''}${R.on === false ? ' off' : ''}" data-rtab="pairs">${T('Радар', 'Radar', 'Radar')} <span class="cnt">${R.on === false ? '–' : R.list.length}</span></button>${pwr('radar_on', R.on !== false)}${autoB('radar_auto', !!R.auto)}${gear('pairs')}<i class="rbr"></i><button type="button" class="rhead${radarTab === 'pat' ? ' on' : ''}${PR.on === false ? ' off' : ''}" data-rtab="pat">${T('Паттерны', 'Muster', 'Patterns')} <span class="cnt">${PR.on === false ? '–' : PR.list.length}</span></button>${pwr('pat_on', PR.on !== false)}${autoB('pat_auto', !!PR.auto)}${gear('pat')}</summary>`;
   const tabs = `<div class="rtabs"><button type="button" data-rtab="pairs" class="${radarTab === 'pairs' ? 'on' : ''}">${T('Активные пары', 'Aktive Paare', 'Active pairs')} ${R.list.length}</button><button type="button" data-rtab="pat" class="${radarTab === 'pat' ? 'on' : ''}">${T('Паттерны', 'Muster', 'Patterns')} ${PR.list.length}</button></div>`;
   if (radarTab === 'pat') {
     const nm = p => ru ? p.ru : p.en;
-    const prow = PR.list.map(p => `<button class="rrow${p.fav ? ' fav' : ''}" data-rsym="${esc(p.symbol)}" data-pbadge="${esc(`${p.dir === 'up' ? '▲' : '▼'} ${ru ? p.ru : p.en} · ${ru ? 'свеча' : 'candle'} ${new Date((p.time) * 1000).toTimeString().slice(0, 5)}`)}" data-pup="${p.dir === 'up' ? 1 : 0}"><b>${p.fav ? '★ ' : ''}${esc(p.name)} <span class="pnm">${p.pre ? `⏳ ${T('складывается', 'bildet sich', 'forming')} ${p.sleft} с · ` : ''}${esc(nm(p))}</span></b><span class="${p.dir}">${p.dir === 'up' ? '▲' : '▼'}${p.trend ? `<em class="rtr ${p.trend}">${p.trend === 'up' ? '▲' : p.trend === 'down' ? '▼' : '◆'}<sub>${R.ttf || 5}</sub></em>` : ''}${p.trend15 ? `<em class="rtr ${p.trend15}">${p.trend15 === 'up' ? '▲' : p.trend15 === 'down' ? '▼' : '◆'}<sub>15</sub></em>` : ''}</span><small>${p.tf > 1 ? `M${p.tf} · ` : ''}⏱ <i class="page" data-pt="${(p.at || p.time + 60) - 60}">${patAge((p.at || p.time + 60) - 60)}</i>${p.atr ? ' · ATR ' + String(p.atr).replace('.', ',') : ''}${p.adx ? ' · ADX ' + p.adx : ''}${p.payout ? ' · ' + p.payout + ' %' : ''}</small>${patChart(p)}</button>`).join('');
+    const prow = PR.list.map(p => `<button class="rrow${p.fav ? ' fav' : ''}" data-rsym="${esc(p.symbol)}" data-pbadge="${esc(`${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}${p.exp ? ' ' + fmtExp(p.exp) : ''} · ${ru ? p.ru : p.en}`)}" data-pup="${p.dir === 'up' ? 1 : 0}"><b>${p.fav ? '★ ' : ''}${esc(p.name)} <span class="pnm">${p.pre ? `⏳ ${T('складывается', 'bildet sich', 'forming')} ${p.sleft} с · ` : ''}${esc(nm(p))}</span></b><span class="${p.dir}">${p.dir === 'up' ? '▲' : '▼'}${p.trend ? `<em class="rtr ${p.trend}">${p.trend === 'up' ? '▲' : p.trend === 'down' ? '▼' : '◆'}<sub>${R.ttf || 5}</sub></em>` : ''}${p.trend15 ? `<em class="rtr ${p.trend15}">${p.trend15 === 'up' ? '▲' : p.trend15 === 'down' ? '▼' : '◆'}<sub>15</sub></em>` : ''}</span><small>${p.tf > 1 ? `M${p.tf} · ` : ''}⏱ <i class="page" data-pt="${(p.at || p.time + 60) - 60}">${patAge((p.at || p.time + 60) - 60)}</i>${p.atr ? ' · ATR ' + String(p.atr).replace('.', ',') : ''}${p.adx ? ' · ADX ' + p.adx : ''}${p.payout ? ' · ' + p.payout + ' %' : ''}</small>${patChart(p)}</button>`).join('');
     const G = { c: T('Свечные', 'Kerzen', 'Candles'), g: T('Графические', 'Chartmuster', 'Chart'), v: T('Волатильность и индикаторы', 'Volatilität', 'Volatility') };
-    const chk = ['c', 'g', 'v'].map(g => `<b class="pg">${G[g]}</b>` + PR.all.filter(p => p.g === g).map(p => `<label class="pchk"><button type="button" class="pstar${(PR.fav || []).includes(p.id) ? ' on' : ''}" data-pfav="${p.id}">${(PR.fav || []).includes(p.id) ? '★' : '☆'}</button><input type="checkbox" data-pid="${p.id}"${PR.ids.includes(p.id) ? ' checked' : ''}> ${esc(nm(p))}</label>`).join('')).join('');
+    // 28.11.2026 (user): every pattern's own settings sit inside that pattern's row (spoiler), not in the general blocks.
+    const pinSet = `${(() => { const N = PR.pn || {}, st = (k, f, v, stp, mn) => `<span class="numbox"><button type="button" class="nb" data-pnk="${k}" data-pnf="${f}" data-pns="${-stp}" data-pnm="${mn}">−</button><b class="rv">${String(v).replace('.', ',')}</b><button type="button" class="nb" data-pnk="${k}" data-pnf="${f}" data-pns="${stp}" data-pnm="${mn}">+</button></span>`, tg = (k, f, on) => `<button type="button" class="ptg${on ? ' on' : ''}" data-pnt="${k}" data-pnf="${f}">${on ? T('вкл', 'an', 'on') : T('выкл', 'aus', 'off')}</button>`; return `<label>${T('Пинцет: свечей подряд, минимум', 'Pinzette: Kerzen in Folge, mind.', 'Tweezer: candles in a row, min')} ${st('pat_pn_imp', 'impN', N.impN ?? 1, 1, 1)}</label><label>${T('Пинцет: больших свечей, минимум', 'Pinzette: große Kerzen, mind.', 'Tweezer: big candles, min')} ${st('pat_pn_big', 'bigN', N.bigN ?? 2, 1, 0)}</label><label>${T('Пинцет: большая свеча — от … ATR', 'Pinzette: große Kerze ab … ATR', 'Tweezer: big candle from … ATR')} ${st('pat_pn_bigatr', 'bigAtr', N.bigAtr ?? 0.8, 0.1, 0.1)}</label><label>${T('Пинцет: каждая свеча — от … ATR (0 = выкл)', 'Pinzette: jede Kerze ab … ATR (0 = aus)', 'Tweezer: every candle from … ATR (0 = off)')} ${st('pat_pn_min', 'minAtr', N.minAtr ?? 0, 0.1, 0)}</label><label>${T('Пинцет: маленькая свеча — тело до … от больших', 'Pinzette: kleine Kerze – Körper bis … der großen', 'Tweezer: small candle – body up to … of the big ones')} ${st('pat_pn_stop', 'stop', N.stop ?? 0.5, 0.1, 0.1)}</label><label>${T('Пинцет: требовать хвост', 'Pinzette: Docht verlangen', 'Tweezer: require a tail')} ${tg('pat_pn_tail_on', 'tailOn', !!N.tailOn)} ${T('от … % свечи', 'ab … % der Kerze', 'from … % of the candle')} ${st('pat_pn_tail', 'tail', N.tail ?? 50, 5, 0)}</label><label>${T('Пинцет: только по тренду EMA', 'Pinzette: nur mit EMA-Trend', 'Tweezer: only with the EMA trend')} ${tg('pat_pn_ema_on', 'emaOn', !!N.emaOn)} ${T('период', 'Periode', 'period')} ${st('pat_pn_ema', 'ema', N.ema ?? 50, 5, 5)}</label>`; })()}<label>${T('Пинцет:', 'Pinzette:', 'Tweezers:')} ${[['ANY', T('любые', 'alle', 'any')], ['WITH', T('по тренду', 'mit Trend', 'with trend')], ['AGAINST', T('против тренда', 'gegen Trend', 'against trend')]].map(([m, n]) => `<button type="button" class="chip${(PR.twMode || 'ANY') === m ? ' active' : ''}" data-twmode="${m}">${n}</button>`).join('')} ${T('тренд на', 'Trend auf', 'trend on')} <span class="numbox"><button type="button" class="nb" data-twtfb="-1">−</button><b class="rv">M${PR.twTf || 5}</b><button type="button" class="nb" data-twtfb="1">+</button></span></label><label>${T('Пинцет: свой таймфрейм', 'Pinzette: eigener Zeitrahmen', 'Tweezers: own timeframe')} ${[0, 1, 2, 3, 4, 5].map(m => `<button type="button" class="ptg${(PR.twPatTf || 0) === m ? ' on' : ''}" data-twptf="${m}">${m ? 'M' + m : T('общий', 'allgemein', 'common')}</button>`).join('')}</label>`, soldSet = `<label>${T('Три солдата: импульсная свеча — тело от … ATR', 'Drei Soldaten: Impulskerze – Körper ab … ATR', 'Three soldiers: impulse candle – body from … ATR')} ${step('pat_sold_atr', PR.soldAtr != null ? PR.soldAtr : 1, 0.1, 0.1)}</label><label>${T('Три солдата: импульсных из трёх, минимум', 'Drei Soldaten: Impulskerzen von drei, mindestens', 'Three soldiers: impulse candles of three, at least')} ${step('pat_sold_big', PR.soldBig || 1, 1, 1)}</label><label>${pTg('pat_sold_rev', !!PR.soldRev)} ${T('Три солдата: сигнал на разворот (выкл = по движению)', 'Drei Soldaten: Umkehrsignal (aus = mit der Bewegung)', 'Three soldiers: reversal signal (off = with the move)')}</label>`, pSub = (id, h) => `<details class="psub" data-psub="${id}"${psubOpen.has(id) ? ' open' : ''}><summary>⚙ ${T('настройки', 'Einstellungen', 'settings')}</summary><div class="rset">${h}</div></details>`;
+    const chk = ['c', 'g', 'v'].map(g => `<b class="pg">${G[g]}</b>` + PR.all.filter(p => p.g === g).map(p => `<label class="pchk"><button type="button" class="pstar${(PR.fav || []).includes(p.id) ? ' on' : ''}" data-pfav="${p.id}">${(PR.fav || []).includes(p.id) ? '★' : '☆'}</button><input type="checkbox" data-pid="${p.id}"${PR.ids.includes(p.id) ? ' checked' : ''}> ${esc(nm(p))}</label>${p.id === 'tweezer' ? pSub(p.id, pinSet) : p.id === 'soldiers' ? pSub(p.id, soldSet) : ''}`).join('')).join('');
     const html = `<details class="setfold pradar"${radarOpen ? ' open' : ''}>${rhead}
-    ${radarCfg ? `<div class="rcfg"><div class="rset"><label>${T('Таймфрейм паттернов', 'Muster-Zeitrahmen', 'Pattern timeframe')} ${[1, 2, 3, 4, 5].map(m => `<button type="button" class="ptg${(PR.tf || 1) === m ? ' on' : ''}" data-ptf="${m}">M${m}</button>`).join('')}</label><small class="pnote">${T('Сигнал — на закрытии свечи этого таймфрейма; вход актуален одну такую свечу.', 'Signal beim Schluss einer Kerze dieses Zeitrahmens; Einstieg gilt eine Kerze lang.', 'Signal at the close of a candle of this timeframe; entry valid for one such candle.')}</small><div class="selrow pselrow"><span>${T('Чистота, мин. %', 'Sauberkeit, min. %', 'Cleanliness, min %')}</span><button type="button" data-psel="pat_clean_min" data-d="-5">−</button><b>${PR.cleanMin || T('выкл', 'aus', 'off')}</b><button type="button" data-psel="pat_clean_min" data-d="5">+</button></div><div class="selrow pselrow"><span>${T('Чистота: свечей M1', 'Sauberkeit: M1-Kerzen', 'Cleanliness: M1 candles')}</span><button type="button" data-psel="pat_clean_n" data-d="-1">−</button><b>${PR.cleanN || 10}</b><button type="button" data-psel="pat_clean_n" data-d="1">+</button></div><div class="selrow pselrow"><span>${T('Паттернов в час, макс.', 'Muster pro Stunde, max.', 'Patterns per hour, max')}</span><button type="button" data-psel="pat_per_hour" data-d="-5">−</button><b>${PR.perHour || '∞'}</b><button type="button" data-psel="pat_per_hour" data-d="5">+</button></div><small class="pnote">${T('Чистота — насколько прямо шла цена перед паттерном (100 % = все свечи одного цвета, около 0 % = пила); ниже порога паттерн не показывается и не звенит. Лимит в час — сколько новых паттернов может появиться за 60 минут; 0 (∞) = без лимита.', 'Sauberkeit = wie gerade der Kurs vor dem Muster lief; Limit = neue Muster pro 60 min, 0 = ohne.', 'Cleanliness = how straight price went before the pattern; limit = new patterns per 60 min, 0 = none.')}</small><label>${pTg('pat_alert', PR.alert)} ${T('Сигнал о новом паттерне', 'Signal bei neuem Muster', 'Signal on a new pattern')} <select data-psound>${(window.SOUND_KEYS || ['default']).map(k => `<option value="${k}"${k === (PR.sound || 'bell') ? ' selected' : ''}>${t('snd_' + k)}</option>`).join('')}</select></label></div><details class="pfold psfold"${psetOpen ? ' open' : ''}><summary>${T('Фильтры ATR и ADX', 'ATR- und ADX-Filter', 'ATR and ADX filters')} (ATR ${PR.atrOn ? '≥' + String(PR.atrMin).replace('.', ',') + ' %' : T('выкл', 'aus', 'off')} · ADX ${PR.adxOn ? '≥' + PR.adxMin : T('выкл', 'aus', 'off')})</summary><div class="rset">
-      <label>${pTg('pat_atr_on', PR.atrOn)} ${T('ATR не меньше, % от цены', 'ATR mindestens, % vom Preis', 'ATR at least, % of price')} ${step('pat_atr', PR.atrMin, 0.005, 0)}</label>
-      <label>${pTg('pat_pre', !!PR.pre)} ${T('Ранний сигнал (эксперимент): до закрытия свечи — 15 с на M1, 1 мин на M5. Может не подтвердиться', 'Früher Hinweis (Experiment) vor Kerzenschluss – kann ausbleiben', 'Early warning (experiment) before the candle closes – may not confirm')}</label>
-      <label>${pTg('tw_trend_on', !!PR.twOn)} ${T('Пинцет только по тренду', 'Pinzette nur mit dem Trend', 'Tweezers only with the trend')} <select class="twtf" data-twtf>${[2, 3, 4, 5, 10, 15].map(m => `<option value="${m}"${(PR.twTf || 5) === m ? ' selected' : ''}>M${m}</option>`).join('')}</select></label>
-      <label>${T('Три солдата: импульсная свеча — тело от … ATR', 'Drei Soldaten: Impulskerze – Körper ab … ATR', 'Three soldiers: impulse candle – body from … ATR')} ${step('pat_sold_atr', PR.soldAtr != null ? PR.soldAtr : 1, 0.1, 0.1)}</label>
-      <label>${T('Три солдата: импульсных из трёх, минимум', 'Drei Soldaten: Impulskerzen von drei, mindestens', 'Three soldiers: impulse candles of three, at least')} ${step('pat_sold_big', PR.soldBig || 1, 1, 1)}</label>
-      <label>${pTg('pat_sold_rev', !!PR.soldRev)} ${T('Три солдата: сигнал на разворот (выкл = по движению)', 'Drei Soldaten: Umkehrsignal (aus = mit der Bewegung)', 'Three soldiers: reversal signal (off = with the move)')}</label>
-      <label>${pTg('pat_adx_on', PR.adxOn)} ${T('ADX не меньше (сила тренда M1)', 'ADX mindestens (Trendstärke M1)', 'ADX at least (M1 trend strength)')} ${step('pat_adx', PR.adxMin, 1, 0)}</label>
-      <small class="pnote">${T('ATR — размер свечей (живость пары). ADX — есть ли движение: до 20 флэт, 20–25 начало тренда, от 25 тренд, от 40 сильный. Подсказка по ATR — в «Активных парах».', 'ATR = candle size. ADX: below 20 flat, 20–25 starting trend, above 25 trend, above 40 strong.', 'ATR = candle size. ADX: below 20 flat, 20–25 starting trend, above 25 trend, above 40 strong.')}</small></div></details>
+    ${radarCfg ? `<div class="rcfg"><details class="pfold pblk" data-pblk="gen"${pblkOpen('gen', true) ? ' open' : ''}><summary>${T('Общие', 'Allgemein', 'General')}</summary><div class="rset"><label>${T('Таймфрейм паттернов', 'Muster-Zeitrahmen', 'Pattern timeframe')} ${[1, 2, 3, 4, 5].map(m => `<button type="button" class="ptg${(PR.tf || 1) === m ? ' on' : ''}" data-ptf="${m}">M${m}</button>`).join('')}</label><label>${T('Режим', 'Modus', 'Mode')} ${[['ALL', T('Все', 'Alle', 'All')], ['TREND', T('По тренду', 'Mit Trend', 'Trend')], ['REV', T('Разворот', 'Umkehr', 'Reversal')]].map(([m, n]) => `<button type="button" class="ptg${(PR.mode || 'ALL') === m ? ' on' : ''}" data-pmode="${m}">${n}</button>`).join('')}</label><small class="pnote">${T('По тренду — паттерн в ту же сторону, что EMA 2/5 на таймфрейме паттернов, M5 и M15. Разворот — только разворотные паттерны против направления M5 и M15.', 'Trend: Muster wie EMA 2/5 auf Muster-ZR, M5, M15. Umkehr: Umkehrmuster gegen M5 und M15.', 'Trend: pattern agrees with EMA 2/5 on pattern TF, M5, M15. Reversal: reversal patterns against M5 and M15.')}</small><small class="pnote">${T('Сигнал — на закрытии свечи этого таймфрейма; вход актуален одну такую свечу.', 'Signal beim Schluss einer Kerze dieses Zeitrahmens; Einstieg gilt eine Kerze lang.', 'Signal at the close of a candle of this timeframe; entry valid for one such candle.')}</small><label>${pTg('pat_alert', PR.alert)} ${T('Сигнал о новом паттерне', 'Signal bei neuem Muster', 'Signal on a new pattern')} </label><span class="numbox" style="margin-left:6px"><button type="button" class="nb" data-sndcyc="pat_sound" data-d="-1">◀</button><b class="rv" style="min-width:90px;text-align:center">${t('snd_' + (PR.sound || 'bell'))}</b><button type="button" class="nb" data-sndcyc="pat_sound" data-d="1">▶</button></span><label style="display:none"></label><label>${pTg('pat_pre', !!PR.pre)} ${T('Ранний сигнал (эксперимент): до закрытия свечи — 15 с на M1, 1 мин на M5. Может не подтвердиться', 'Früher Hinweis (Experiment) vor Kerzenschluss – kann ausbleiben', 'Early warning (experiment) before the candle closes – may not confirm')}</label></div></details><details class="pfold pblk" data-pblk="flt"${pblkOpen('flt', false) ? ' open' : ''}><summary>${T('Фильтры ATR и ADX', 'ATR- und ADX-Filter', 'ATR and ADX filters')} (ATR ${PR.atrOn ? '≥' + String(PR.atrMin).replace('.', ',') + ' %' : T('выкл', 'aus', 'off')} · ADX ${PR.adxOn ? '≥' + PR.adxMin : T('выкл', 'aus', 'off')})</summary><div class="rset"><label>${pTg('pat_atr_on', PR.atrOn)} ${T('ATR не меньше, % от цены', 'ATR mindestens, % vom Preis', 'ATR at least, % of price')} ${step('pat_atr', PR.atrMin, 0.005, 0)}</label><label>${pTg('pat_adx_on', PR.adxOn)} ${T('ADX не меньше (сила тренда M1)', 'ADX mindestens (Trendstärke M1)', 'ADX at least (M1 trend strength)')} ${step('pat_adx', PR.adxMin, 1, 0)}</label><small class="pnote">${T('ATR — размер свечей (живость пары). ADX — есть ли движение: до 20 флэт, 20–25 начало тренда, от 25 тренд, от 40 сильный. Подсказка по ATR — в «Активных парах».', 'ATR = candle size. ADX: below 20 flat, 20–25 starting trend, above 25 trend, above 40 strong.', 'ATR = candle size. ADX: below 20 flat, 20–25 starting trend, above 25 trend, above 40 strong.')}</small></div></details><details class="pfold pblk" data-pblk="sel"${pblkOpen('sel', false) ? ' open' : ''}><summary>${T('Отбор: чистота и лимит в час', 'Auswahl: Sauberkeit, Limit', 'Selection: cleanliness, limit')}</summary><div class="rset"><div class="selrow pselrow"><span>${T('Чистота, мин. %', 'Sauberkeit, min. %', 'Cleanliness, min %')}</span><button type="button" data-psel="pat_clean_min" data-d="-5">−</button><b>${PR.cleanMin || T('выкл', 'aus', 'off')}</b><button type="button" data-psel="pat_clean_min" data-d="5">+</button></div><div class="selrow pselrow"><span>${T('Чистота: свечей M1', 'Sauberkeit: M1-Kerzen', 'Cleanliness: M1 candles')}</span><button type="button" data-psel="pat_clean_n" data-d="-1">−</button><b>${PR.cleanN || 10}</b><button type="button" data-psel="pat_clean_n" data-d="1">+</button></div><div class="selrow pselrow"><span>${T('Паттернов в час, макс.', 'Muster pro Stunde, max.', 'Patterns per hour, max')}</span><button type="button" data-psel="pat_per_hour" data-d="-5">−</button><b>${PR.perHour || '∞'}</b><button type="button" data-psel="pat_per_hour" data-d="5">+</button></div><small class="pnote">${T('Чистота — насколько прямо шла цена перед паттерном (100 % = все свечи одного цвета, около 0 % = пила); ниже порога паттерн не показывается и не звенит. Лимит в час — сколько новых паттернов может появиться за 60 минут; 0 (∞) = без лимита.', 'Sauberkeit = wie gerade der Kurs vor dem Muster lief; Limit = neue Muster pro 60 min, 0 = ohne.', 'Cleanliness = how straight price went before the pattern; limit = new patterns per 60 min, 0 = none.')}</small></div></details>
     <details class="rleg"><summary>${T('Что значат стрелки', 'Was die Pfeile bedeuten', 'What the arrows mean')}</summary>${T(`Стрелки: первая — направление паттерна (куда он обещает цену); вторая с цифрой — тренд старшего ТФ (₅ = M5, выбирается в «Активных парах»). ◆ = флэт.`, 'Arrows: first = pattern direction; second with number = higher-TF trend.', 'Arrows: first = pattern direction; second with number = higher-TF trend.')}</details>
     <details class="pfold"${patSetOpen ? ' open' : ''}><summary>${T('Какие паттерны показывать', 'Welche Muster anzeigen', 'Which patterns to show')} (${PR.ids.length}/${PR.all.length})</summary><div class="pset">${chk}</div></details></div>` : ''}
     <div class="rlist">${prow || `<p class="empty">${PR.on === false ? T('Паттерны выключены — включите кнопкой ⏻ рядом с «Паттерны»', 'Muster aus – mit ⏻ einschalten', 'Patterns off – switch on with ⏻') : T('Сейчас нет действующих паттернов', 'Zurzeit keine aktiven Muster', 'No active patterns right now')}</p>`}</div></details>`;
@@ -928,7 +975,7 @@ function renderRadar(force) {
     return;
   }
   const html = `<details class="setfold pradar"${radarOpen ? ' open' : ''}>${rhead}
-    ${radarCfg ? `<div class="rcfg"><div class="rset"><label>${pTg('radar_alert', R.alert)} ${T('Сигнал о новой активной паре', 'Signal bei neuem aktivem Paar', 'Signal on a new active pair')} <select data-rsound>${(window.SOUND_KEYS || ['default']).map(k => `<option value="${k}"${k === (R.sound || 'double') ? ' selected' : ''}>${t('snd_' + k)}</option>`).join('')}</select></label></div><details class="rleg"><summary>${T('Что значат стрелки', 'Was die Pfeile bedeuten', 'What the arrows mean')}</summary>${T(`Стрелки: первая — куда шла цена за ${R.dn || R.n} свеч. M1; вторая с цифрой — тренд старшего ТФ (₅ = M5). ◆ = флэт.`, 'Pfeile: erster = Kursrichtung im Fenster; zweiter mit Zahl = Trend des höheren TF. ◆ = flach.', 'Arrows: first = price move in the window; second with number = higher-TF trend. ◆ = flat.')}</details>
+    ${radarCfg ? `<div class="rcfg"><div class="rset"><label>${pTg('radar_alert', R.alert)} ${T('Сигнал о новой активной паре', 'Signal bei neuem aktivem Paar', 'Signal on a new active pair')} </label><span class="numbox" style="margin-left:6px"><button type="button" class="nb" data-sndcyc="radar_sound" data-d="-1">◀</button><b class="rv" style="min-width:90px;text-align:center">${t('snd_' + (R.sound || 'double'))}</b><button type="button" class="nb" data-sndcyc="radar_sound" data-d="1">▶</button></span><label style="display:none"></label></div><details class="rleg"><summary>${T('Что значат стрелки', 'Was die Pfeile bedeuten', 'What the arrows mean')}</summary>${T(`Стрелки: первая — куда шла цена за ${R.dn || R.n} свеч. M1; вторая с цифрой — тренд старшего ТФ (₅ = M5). ◆ = флэт.`, 'Pfeile: erster = Kursrichtung im Fenster; zweiter mit Zahl = Trend des höheren TF. ◆ = flach.', 'Arrows: first = price move in the window; second with number = higher-TF trend. ◆ = flat.')}</details>
     <details class="pfold rsfold"${rsetOpen ? ' open' : ''}><summary>${T('Настройки активных пар', 'Einstellungen aktive Paare', 'Active pairs settings')} (${R.n} / ${String(R.x).replace('.', ',')} / ${R.k}${R.pay ? ` · ≥${R.pay} %` : ''} · ${T('тренд', 'Trend', 'trend')} M${R.ttf || 5})</summary><div class="rset"><label>${T('Окно, свечей M1', 'Fenster, M1-Kerzen', 'Window, M1 candles')} ${step('radar_n', R.n, 1, 3)}</label>
     <label>${T('Крупная = тело от … обычной свечи', 'Groß = Körper ab … der normalen Kerze', 'Big = body from … of the usual candle')} ${step('radar_x', R.x, 0.1, 0.1)}</label>
     <label>${T('Крупных в окне не меньше', 'Große im Fenster mindestens', 'Big ones in the window at least')} ${step('radar_k', R.k, 1, 1)}</label>
@@ -949,7 +996,7 @@ function renderRadar(force) {
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('pradar')) { radarOpen = e.target.open; try { localStorage.setItem('radarOpen', radarOpen ? '1' : '0'); } catch {} } }, true);
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rk]');
-  if (b && (b.dataset.rk === 'pat_atr' || b.dataset.rk === 'pat_adx' || b.dataset.rk === 'pat_sold_atr' || b.dataset.rk === 'pat_sold_big')) { e.preventDefault(); const k = b.dataset.rk, P = state.patRadar, f = k === 'pat_atr' ? 'atrMin' : k === 'pat_sold_atr' ? 'soldAtr' : k === 'pat_sold_big' ? 'soldBig' : 'adxMin';
+  if (b && (b.dataset.rk === 'pat_atr' || b.dataset.rk === 'pat_adx' || b.dataset.rk === 'pat_sold_atr' || b.dataset.rk === 'pat_sold_big' || b.dataset.rk === 'pat_pr_big' || b.dataset.rk === 'pat_pr_tail' || b.dataset.rk === 'pat_tw_tol')) { e.preventDefault(); const k = b.dataset.rk, P = state.patRadar, f = k === 'pat_tw_tol' ? 'twTol' : k === 'pat_pr_big' ? 'prBig' : k === 'pat_pr_tail' ? 'prTail' : k === 'pat_atr' ? 'atrMin' : k === 'pat_sold_atr' ? 'soldAtr' : k === 'pat_sold_big' ? 'soldBig' : 'adxMin';
     const v = k === 'pat_sold_big' ? Math.min(3, Math.max(1, (P.soldBig || 1) + +b.dataset.rs)) : Math.max(+b.dataset.rm, Math.round((P[f] + +b.dataset.rs) * 1000) / 1000); call({ action: 'settings', patch: { [k]: v } }); state.patRadar = { ...P, [f]: v }; renderRadar(true); return; }
   if (b) { e.preventDefault(); const k = b.dataset.rk, R = state.radar, cur = { radar_n: R.n, radar_x: R.x, radar_k: R.k, radar_pay: R.pay || 0, radar_atr: R.atr || 0, radar_dn: R.dn || R.n }[k], st = +b.dataset.rs;
     const v = Math.max(+b.dataset.rm, Math.round((cur + st) * 1000) / 1000); call({ action: 'settings', patch: { [k]: v } }); state.radar = { ...R, [k.slice(6)]: v }; renderRadar(true); return; }
@@ -1031,7 +1078,7 @@ document.addEventListener('click', e => {
     if (s) { s.mine = !s.mine; call({ action: 'mine', id: s.id, on: s.mine }); render(); }
     return;
   }
-  if (el.dataset.ctf) { cardTf.set(el.dataset.cid, el.dataset.ctf); $('#live').dataset.key = ''; renderLive(); return; }
+  if (el.dataset.ctf) { miniPick = el.dataset.ctf; cardTf.clear(); try { localStorage.setItem('miniPick', miniPick); } catch {} $('#live').dataset.key = ''; renderLive(); return; }
   if (el.dataset.more) { const k = el.dataset.more; openCards.has(k) ? openCards.delete(k) : openCards.add(k); $('#live').dataset.key = ''; renderLive(); return; }
   if (el.dataset.pin) togglePin(el.dataset.pin);
   if (el.dataset.po) openPO(el.dataset.po, el.dataset.potf, false, +el.dataset.poexp || 0);
@@ -1218,6 +1265,11 @@ document.addEventListener('click', e => { // 24.11.2026: common reset – every 
   if (!confirm(LANG === 'ru' ? 'Сбросить порог score у всех стратегий к 75?' : LANG === 'de' ? 'Score-Schwelle aller Strategien auf 75?' : 'Reset the score threshold of all strategies to 75?')) return;
   state.settings = { ...state.settings, sig_score_min: 75, sig_score_by: {} }; call({ action: 'settings', patch: { sig_score_min: 75, sig_score_by: {} } }); renderSel(); renderStrategies(state.settings);
 }, true);
+document.addEventListener('click', e => { // 28.11.2026: pattern «Пинцет» settings (impulse + small candle)
+  const b = e.target.closest('[data-pnk],[data-pnt]'); if (!b || !state.patRadar) return; e.preventDefault(); e.stopPropagation();
+  const P = state.patRadar, N = { ...(P.pn || {}) }, f = b.dataset.pnf; let k, v;
+  if (b.dataset.pnt) { k = b.dataset.pnt; v = !N[f]; } else { k = b.dataset.pnk; v = Math.max(+b.dataset.pnm, Math.round(((Number(N[f]) || 0) + +b.dataset.pns) * 100) / 100); }
+  N[f] = v; call({ action: 'settings', patch: { [k]: v } }); state.patRadar = { ...P, pn: N, list: [] }; patSeen = null; renderRadar(true); }, true);
 let watchSeen = null, watchClosed = 0;
 function renderWatch() {
   const el = document.getElementById('watchBox'); if (!el || !state) return;
@@ -1300,7 +1352,7 @@ function onSignal(s) {
   if (state && state.settings.sound && !isAndroid) beep(snd);
   if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
   const left = s.expiresAt ? Math.max(0, Math.round(s.expiresAt - Date.now() / 1000)) : null;
-  const body = `${tr(s.strategyName)} · ${fmtExp(s.expiry)} · ${s.lab ? 'score ' + s.lab.score : t('strength') + ' ' + s.strength}${left != null ? ' · ' + t('notif_left', { s: left }) : ''}`;
+  const body = `${tr(s.strategyName)} · ${fmtExp(s.expiry)}${s.lab ? ' · score ' + s.lab.score : s.strategy === 'n_macross' ? '' : ' · ' + t('strength') + ' ' + s.strength}${left != null ? ' · ' + t('notif_left', { s: left }) : ''}`;
   // Pair first (user 08.11.2026: the collapsed phone notification showed only the emojis and two letters of the pair).
   const title = isAndroid ? `${s.name} ${s.dir === 'CALL' ? '▲' : '▼'} ${s.dir}` : `${s.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${s.dir} · ${s.name}`;
   if (isAndroid && window.AndroidApp.notifySound) window.AndroidApp.notifySound(title, body, s.name, s.symbol, s.tv, state.settings.sound ? snd : 'none');

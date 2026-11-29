@@ -10,7 +10,7 @@ const PAT = require('./patterns'); // pattern radar (21.11.2026)
 // Market-regime thresholds (settings, see I.regime).
 const LAB = require('./lab');
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
-const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross']; // + its copy with market weather filters (14.11.2026)
+const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat']; // + its copy with market weather filters (14.11.2026)
 const HIDDEN = strategies.list.filter(k => !KEEP.includes(k) && !LAB.STRAT[k]);
 const RG_DEFAULTS = { rg_adx: 25, rg_slope: 0.08, rg_dist: 2, rg_range_adx: 25, rg_chaos_atr: 2, rg_spike: 3.5, rg_vol: 0.7 };
 const { parseSymbol, tvUrl, tvSymbol } = require('./assets');
@@ -18,6 +18,7 @@ const { parseSymbol, tvUrl, tvSymbol } = require('./assets');
 const ROOT = path.join(__dirname, '..');
 // The installed desktop app sets SIGNAL_DATA to a folder in the user's profile.
 // (The phone runs this file in a browser, where "process" does not exist.)
+const PAT_REV = ['pin', 'pinimp', 'engulf', 'hammer', 'star', 'doji', 'harami', 'mstar', 'tweezer', 'double', 'triple', 'hs', 'bounce', 'rsidiv']; // reversal patterns (26.11.2026)
 const DATA = (typeof process !== 'undefined' && process.env && process.env.SIGNAL_DATA) || path.join(ROOT, 'data');
 const CATEGORY = { currency: 'forex', cryptocurrency: 'po_crypto', commodity: 'po_goods', index: 'po_indices', stock: 'po_stocks' };
 
@@ -168,6 +169,37 @@ class Engine extends EventEmitter {
       s.strategies = [...new Set([...(s.strategies || []), ...Object.keys(want)])];
       s.user_1711 = true; writeJson(this.settingsFile, s);
     }
+    // 26.11.2026 (user): new strategy n_stochx (Stochastic extreme zones) – favourite + switched on, search TF M2.
+    if (!this.settings.stochx_2611) {
+      const s = this.settings;
+      s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), 'n_stochx'])];
+      s.strategies = [...new Set([...(s.strategies || []), 'n_stochx'])];
+      s.strat_tfs = { ...s.strat_tfs }; if (!s.strat_tfs.n_stochx) s.strat_tfs.n_stochx = ['M2'];
+      s.stochx_2611 = true; writeJson(this.settingsFile, s);
+    }
+    // 27.11.2026 (user): new strategy n_fxedge (regular Forex only) – in favourites, switched OFF.
+    if (!this.settings.fxedge_2711) {
+      const s = this.settings;
+      s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), 'n_fxedge'])];
+      s.strat_tfs = { ...s.strat_tfs }; if (!s.strat_tfs.n_fxedge) s.strat_tfs.n_fxedge = ['M1'];
+      s.fxedge_2711 = true; writeJson(this.settingsFile, s);
+    }
+    // 28.11.2026 (user): new strategy n_algflat – favourite + switched on, M1.
+    if (!this.settings.algflat_2811) { const s = this.settings;
+      s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), 'n_algflat'])]; s.strategies = [...new Set([...(s.strategies || []), 'n_algflat'])];
+      s.strat_tfs = { ...s.strat_tfs }; if (!s.strat_tfs.n_algflat) s.strat_tfs.n_algflat = ['M1']; s.algflat_2811 = true; writeJson(this.settingsFile, s); }
+    // 28.11.2026 (user): new strategy n_katy (YouTube video) – favourite + switched on, M1.
+    if (!this.settings.katy_2811) { const s = this.settings;
+      s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), 'n_katy'])]; s.strategies = [...new Set([...(s.strategies || []), 'n_katy'])];
+      s.strat_tfs = { ...s.strat_tfs }; if (!s.strat_tfs.n_katy) s.strat_tfs.n_katy = ['M1']; s.katy_2811 = true; writeJson(this.settingsFile, s); }
+    // 27.11.2026 (user): new strategy n_alligator – favourite + switched on, M1.
+    if (!this.settings.alligator_2711) {
+      const s = this.settings;
+      s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), 'n_alligator'])];
+      s.strategies = [...new Set([...(s.strategies || []), 'n_alligator'])];
+      s.strat_tfs = { ...s.strat_tfs }; if (!s.strat_tfs.n_alligator) s.strat_tfs.n_alligator = ['M1'];
+      s.alligator_2711 = true; writeJson(this.settingsFile, s);
+    }
     // 24.11.2026 (user): new strategy n_macross – favourite + switched on (scanned every minute, trigger on closed M2).
     if (!this.settings.macross_2411) {
       const s = this.settings;
@@ -291,7 +323,14 @@ class Engine extends EventEmitter {
   // (symbol,time,open,high,low,close,payout). Prices only, no account data. Phone: the fs shim hands this to AndroidApp.recAppend.
   _recordOtc(sym, closed) {
     if (this.settings.otc_record === false || !/_otc$/i.test(sym)) return;
-    this.otcLast ||= new Map(); this.otcRec ||= { rows: 0 };
+    // 28.11.2026 (user): after a restart / reconnect the same candle was written again, sometimes with other prices (another server):
+    // 2.6 % of the candles had two versions and made fake spikes in the tests. Start from the last candle already in the files.
+    if (!this.otcLast) { this.otcLast = new Map();
+      try { const dir = path.join(DATA, 'otc'), d0 = Date.now();
+        for (const dd of [d0 - 86400000, d0]) { const f = path.join(dir, new Date(dd).toISOString().slice(0, 10) + '.csv'); if (!fs.existsSync(f)) continue;
+          for (const l of fs.readFileSync(f, 'utf8').split(String.fromCharCode(10))) { const i = l.indexOf(','), t = +l.slice(i + 1, l.indexOf(',', i + 1)); if (i > 0 && t > (this.otcLast.get(l.slice(0, i)) || 0)) this.otcLast.set(l.slice(0, i), t); } }
+      } catch (e) { /* no history yet */ } }
+    this.otcRec ||= { rows: 0 };
     const last = this.otcLast.get(sym) || 0, payout = this.assets.get(sym)?.payout ?? '', days = {};
     let top = last, rows = 0;
     for (const k of closed) {
@@ -610,7 +649,7 @@ class Engine extends EventEmitter {
     // + the radar's trend TF (radar_ttf, user 21.11.2026) so M10/M15 trends work in the radar too.
     const rtf = this.settings.radar_on !== false ? Number(this.settings.radar_ttf) || 5 : 0;
     const ptf = this.settings.pat_on === false ? 1 : this.patTf(); // pattern timeframe M2–M5 (22.11.2026): 150 own candles, patterns need ~110
-    const tms = (this.settings.show_m5 !== false || this.settings.trend_filter ? this.trendMinutes : []).concat(rtf && !this.trendMinutes.includes(rtf) ? [rtf] : (rtf && !(this.settings.show_m5 !== false || this.settings.trend_filter) ? [rtf] : [])).concat(ptf > 1 ? [ptf] : []).concat(this.settings.radar_on !== false || this.settings.pat_on !== false ? [15] : []).concat(this.settings.pat_on !== false && this.settings.tw_trend_on ? [this.twTf()] : []); // M15 trend arrow (22.11.2026)
+    const tms = (this.settings.show_m5 !== false || this.settings.trend_filter ? this.trendMinutes : []).concat(rtf && !this.trendMinutes.includes(rtf) ? [rtf] : (rtf && !(this.settings.show_m5 !== false || this.settings.trend_filter) ? [rtf] : [])).concat(ptf > 1 ? [ptf] : []).concat(this.settings.pat_on !== false && this.twPatTf() > 1 ? [this.twPatTf()] : []).concat(this.settings.radar_on !== false || this.settings.pat_on !== false ? [15] : []).concat(this.settings.pat_on !== false && this.settings.tw_trend_on ? [this.twTf()] : []); // M15 trend arrow (22.11.2026)
     if (tms.length) {
       [...new Set(tms)].filter(tm => tm > 1).forEach((tm, n) => list.forEach((a, i) => {
         const have = this.trendCandles.get(a.symbol + '|' + tm);
@@ -621,7 +660,7 @@ class Engine extends EventEmitter {
     }
     // M5 and M15 history for multi-timeframe strategies (150 candles each = 12.5 h / 37 h), at most once a minute.
     const st = strategies.paramsFor('n_strongtrend', this.settings), en = this.enabledStrategies();
-    if (en.includes('n_deeprev') || en.includes('n_levelstoch') || en.includes('n_lsweather') || en.includes('n_trend15') || en.includes('n_emastart') || en.includes('n_run') || en.includes('n_pin') || (en.includes('n_strongtrend') && (st.st_use_m5 || st.st_use_m15))) {
+    if (en.includes('n_market') || en.includes('pro_bot_otc') || en.includes('n_fxedge') || en.includes('n_deeprev') || en.includes('n_levelstoch') || en.includes('n_lsweather') || en.includes('n_trend15') || en.includes('n_emastart') || en.includes('n_run') || en.includes('n_pin') || (en.includes('n_strongtrend') && (st.st_use_m5 || st.st_use_m15))) {
       list.forEach((a, i) => {
         const have = this.ctxCandles.get(a.symbol);
         if (have && Date.now() - have.at < 55000) return;
@@ -719,7 +758,7 @@ class Engine extends EventEmitter {
     const run = (candles, names, live) => {
       if (!names.length) return;
       const last = candles[candles.length - 1].time;
-      const tfs = new Set(names.flatMap(n => this.settings.strat_tfs?.[n] || ['M1']));
+      const tfs = new Set(names.flatMap(n => (n === 'n_macross' || n === 'n_stochx' || n === 'n_alligator' || n === 'n_fxedge' || n === 'n_katy' || n === 'n_algflat') ? ['M1'] : (this.settings.strat_tfs?.[n] || ['M1']))); // n_macross always on M1 (26.11.2026)
       const byTf = {};
       for (const tf of tfs) {
         if (tf[0] === 'S') continue; // second timeframes come from their own candles (_onSecondHistory)
@@ -812,7 +851,7 @@ class Engine extends EventEmitter {
     strategies.whyAdd(s.strategy, s.whyKey || id, 'delivered');
     const sig = {
       id, symbol: s.asset, name: a.name, otc: !!a.otc, payout: a.payout, dir: s.dir > 0 ? 'CALL' : 'PUT',
-      strategy: s.strategy, strategyName: strategies.NAMES[s.strategy] || s.strategy, reason: s.reason, tf: s.tf, ...(s.model ? { model: s.model } : {}), ...(s.regime ? { regime: s.regime } : {}), ...(s.im ? { im: s.im } : {}), ...(s.htf ? { htf: s.htf } : {}),      strength: s.strength, expiry: s.expiry, entryTime, entryPrice: s.candle.close,
+      strategy: s.strategy, strategyName: strategies.NAMES[s.strategy] || s.strategy, reason: s.reason, tf: s.tf, ...(s.model ? { model: s.model } : {}), ...(s.regime ? { regime: s.regime } : {}), ...(s.im ? { im: s.im } : {}), ...(s.htf ? { htf: s.htf } : {}), ...(s.classic ? { classic: true } : {}),      strength: s.strength, expiry: s.expiry, entryTime, entryPrice: s.candle.close,
       tv: tvUrl(s.asset, a.type), tvSymbol: tvSymbol(s.asset, a.type), result: null, created: Date.now(),
       account: this.settings.account === 'REAL' ? 'REAL' : 'DEMO', tradeMode: this.settings.trade_mode || 'SIGNAL_ONLY',
     };
@@ -824,6 +863,7 @@ class Engine extends EventEmitter {
     if (atr0 > 0) sig.atr0 = atr0;
     // Adaptive timeframe for the chart (structure, ADX, ATR on M1…M15; LAB.adaptiveTf).
     try { const at = hist0 && LAB.adaptiveTf(hist0, s.dir); if (at) sig.adTf = { tf: at.tf, why: at.why, all: at.all }; } catch {}
+    if ((s.strategy === 'n_macross' || s.strategy === 'n_stochx' || s.strategy === 'n_alligator' || s.strategy === 'n_katy' || s.strategy === 'n_algflat') && sig.adTf) sig.adTf.tf = s.tf; // 26.11.2026 (user): the card's chart button = the strategy's own TF (M2), not an adaptive M1
     try { const mc = this._miniChart(hist0, s); if (mc) { sig.m5 = mc.m5; sig.m1 = mc.m1; sig.miniTf = this.settings.mini_tf || 'M5'; } } catch {}
     const a0 = this.liveAdx(sig); if (a0) { sig.adx0 = a0.adx; sig.adxLive = { ...a0, hist: [a0.adx] }; }
     try { const re = this.recExpiry(sig); if (re) { sig.recExp = re.sec; sig.recWhy = re.why; sig.recWeak = re.weak; sig.recShort = re.short; } } catch {}
@@ -1048,6 +1088,10 @@ class Engine extends EventEmitter {
     if (!strategies.META[name]) return;
     const s = this.settings;
     s.strategy_settings = s.strategy_settings || {};
+    // 28.11.2026 (user): Скользящие 2/5 – switching «Торговать» to FLAT switches the M5/M15 confirmation off; leaving FLAT (TREND/ALL) switches them on again.
+    if (patch && name === 'n_macross' && patch.ma_trade != null) { const was = strategies.paramsFor(name, s).ma_trade || 'ALL';
+      if (patch.ma_trade === 'FLAT' && was !== 'FLAT') patch = { ...patch, ma_m5: false, ma_m15: false };
+      else if (patch.ma_trade !== 'FLAT' && was === 'FLAT') patch = { ...patch, ma_m5: true, ma_m15: true }; }
     if (patch) for (const [k, v] of Object.entries(patch)) this._logParam(name, k, strategies.paramsFor(name, s)[k], v);
     if (patch) s.strategy_settings[name] = { ...(s.strategy_settings[name] || {}), ...patch };
     if (Array.isArray(presets)) { s.strat_presets = s.strat_presets || {}; s.strat_presets[name] = presets.filter(n => Number.isInteger(n)); }
@@ -1059,7 +1103,7 @@ class Engine extends EventEmitter {
   // Settings exported from the Telegram bot / original app (same JSON shape as signal-app-einstellungen.json).
   importSettings(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'err_json' };
-    const known = ['sig_score_by', 'strategy_settings', 'strategies', 'strat_tfs', 'pairs', 'min_strength', 'max_per_scan', 'min_payout', 'market', 'assets_off', 'favorite_strategies', 'radar_on', 'pat_on', 'radar_auto', 'pat_auto', 'pat_pre', 'tw_trend_on', 'tw_trend_tf', 'pat_sold_atr', 'pat_sold_big', 'pat_sold_rev', 'radar_n', 'radar_x', 'radar_k', 'radar_dn', 'radar_ttf', 'radar_atr', 'radar_pay', 'pat_ids', 'pat_fav', 'pat_atr_on', 'pat_atr', 'pat_adx_on', 'pat_adx', 'pat_alert', 'pat_sound', 'radar_alert', 'radar_sound', 'pat_tf', 'sig_score_min', 'sig_per_hour', 'sig_clean_min', 'sig_clean_n', 'pat_clean_min', 'pat_clean_n', 'pat_per_hour'];
+    const known = ['pat_pn_imp', 'pat_pn_big', 'pat_pn_bigatr', 'pat_pn_min', 'pat_pn_stop', 'pat_pn_tail_on', 'pat_pn_tail', 'pat_pn_ema_on', 'pat_pn_ema', 'pat_tw_tol', 'tw_pat_tf', 'tw_trend_mode', 'sig_score_by', 'strategy_settings', 'strategies', 'strat_tfs', 'pairs', 'min_strength', 'max_per_scan', 'min_payout', 'market', 'assets_off', 'favorite_strategies', 'radar_on', 'pat_on', 'radar_auto', 'pat_auto', 'pat_pre', 'tw_trend_on', 'tw_trend_tf', 'pat_sold_atr', 'pat_sold_big', 'pat_sold_rev', 'radar_n', 'radar_x', 'radar_k', 'radar_dn', 'radar_ttf', 'radar_atr', 'radar_pay', 'pat_ids', 'pat_fav', 'pat_atr_on', 'pat_atr', 'pat_adx_on', 'pat_adx', 'pat_alert', 'pat_sound', 'radar_alert', 'radar_sound', 'pat_tf', 'sig_score_min', 'sig_per_hour', 'sig_clean_min', 'sig_clean_n', 'pat_clean_min', 'pat_clean_n', 'pat_per_hour'];
     if (!known.some(k => k in data)) return { ok: false, error: 'err_nosettings' };
     const s = this.settings;
     for (const [k, v] of Object.entries(data)) {
@@ -1238,6 +1282,7 @@ class Engine extends EventEmitter {
     const seg = c.slice(-n), path = seg.reduce((a, k) => a + Math.abs(k.close - k.open), 0);
     return path > 0 ? Math.round(100 * Math.abs(seg[n - 1].close - seg[0].open) / path) : 0;
   }
+  twPatTf() { const v = Number(this.settings.tw_pat_tf); return [1, 2, 3, 4, 5].includes(v) ? v : 0; }
   patTf() { const v = Number(this.settings.pat_tf) || 1; return [1, 2, 3, 4, 5].includes(v) ? v : 1; }
   // Closed candles of the pattern timeframe with the newest bars rebuilt from live prices; null = no fresh data.
   _patCandles(sym, tf) {
@@ -1278,7 +1323,7 @@ class Engine extends EventEmitter {
       const since = c[e].time + 60;
       const size = w.reduce((t, k) => t + k.high - k.low, 0) / w.length / avg, mv = c[c.length - 1].close - c[c.length - DN].open; // first arrow: move over the last DN candles (user 21.11.2026)
       out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, big, n: N, size: +size.toFixed(1), dir: mv > 0 ? 'up' : mv < 0 ? 'down' : '', last: w[w.length - 1].time, since,
-        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, atr }); // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
+        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, atr, rg: (I.regime(c, c.length - 1, s) || {}).regime || '' }); // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.big - p.big || q.size - p.size); // newest active pair on top (user 22.11.2026)
@@ -1288,18 +1333,38 @@ class Engine extends EventEmitter {
   // Pattern radar (user 21.11.2026): known trading patterns on closed M1 candles, only while valid. Not a signal.
   // pat_ids = patterns the user wants to see (default all). Cached per pair by the last candle time.
   // 23.11.2026 (user): tweezers only in the direction of the trend on a chosen higher TF (2/3/4/5/10/15), on/off.
-  twTf() { const v = Number(this.settings.tw_trend_tf); return [2, 3, 4, 5, 10, 15].includes(v) ? v : 5; }
-  _twOk(sym, id, dir, c) { if (id !== 'tweezer' || !this.settings.tw_trend_on) return true; const t = this.radarTrend(sym, this.twTf(), c); return dir > 0 ? t === 'CALL' : t === 'PUT'; }
+  twTf() { const v = Number(this.settings.tw_trend_tf); return [1, 2, 3, 4, 5, 10, 15].includes(v) ? v : 5; } // + M1 (26.11.2026)
+  // 26.11.2026 (user): pattern mode. TREND = pattern direction = EMA 2/5 direction on the pattern TF, M5 and M15 (like «Скользящие 2/5»);
+  // REV = only reversal patterns, against the current M5 and M15 direction (the move they turn). ALL = no filter.
+  _patModeOk(sym, id, dir) {
+    const m = this.settings.pat_mode || 'ALL'; if (m === 'ALL') return true;
+    const m1 = this._freshM1(sym); if (!m1 || m1.length < 60) return false;
+    const side = tm => { const c = tm === 1 ? m1 : I.resample(m1, tm); if (!c || c.length < 8) return 0; const cl = c.map(k => k.close), f = I.ema(cl, 2), sl = I.ema(cl, 5), n = cl.length - 1; return f[n] > sl[n] ? 1 : f[n] < sl[n] ? -1 : 0; };
+    if (m === 'TREND') return [this.patTf(), 5, 15].every(tm => side(tm) === dir);
+    if (m === 'REV') return PAT_REV.includes(id) && side(5) === -dir && side(15) === -dir;
+    return true;
+  }
+  // 27.11.2026 (user): tweezers – any / only with the trend / only against the trend (tw_trend_mode; old tw_trend_on = WITH).
+  twMode() { const m = this.settings.tw_trend_mode; return m === 'WITH' || m === 'AGAINST' || m === 'ANY' ? m : this.settings.tw_trend_on ? 'WITH' : 'ANY'; }
+  _twOk(sym, id, dir, c) { const m = this.twMode(); if (id !== 'tweezer' || m === 'ANY') return true; const t = this.radarTrend(sym, this.twTf(), c), up = dir > 0 ? t === 'CALL' : t === 'PUT', dn = dir > 0 ? t === 'PUT' : t === 'CALL'; return m === 'WITH' ? up : dn; }
   patRadar() {
-    if (this.settings.pat_on === false) { const s = this.settings; return { soldAtr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, soldBig: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), soldRev: !!s.pat_sold_rev, twOn: !!s.tw_trend_on, twTf: this.twTf(), on: false, auto: !!s.pat_auto, pre: !!s.pat_pre, cleanMin: Number(s.pat_clean_min) || 0, cleanN: Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), perHour: Number(s.pat_per_hour) || 0, tf: this.patTf(), alert: false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids: Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id), fav: s.pat_fav || [], all: PAT.LIST.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: [] }; }
-    const s = this.settings, ids = Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id), fav = Array.isArray(s.pat_fav) ? s.pat_fav : [], out = [];
+    if (this.settings.pat_on === false) { const s = this.settings; return { soldAtr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, soldBig: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), soldRev: !!s.pat_sold_rev, twOn: !!s.tw_trend_on, twTf: this.twTf(), on: false, prBig: s.pat_pr_big != null ? Number(s.pat_pr_big) : 1.0, prTail: s.pat_pr_tail != null ? Number(s.pat_pr_tail) : 2, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', auto: !!s.pat_auto, pre: !!s.pat_pre, cleanMin: Number(s.pat_clean_min) || 0, cleanN: Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), perHour: Number(s.pat_per_hour) || 0, tf: this.patTf(), alert: false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids: Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id), fav: s.pat_fav || [], all: PAT.LIST.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: [] }; }
+    const s = this.settings, ids = (Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id)).filter(id => PAT.LIST.some(q => q.id === id)), fav = Array.isArray(s.pat_fav) ? s.pat_fav : [], out = [];
     this._patCache = this._patCache || new Map();
-    const sAtr = s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, sBig = Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), sRev = !!s.pat_sold_rev, optKey = sAtr + '|' + sBig + '|' + sRev;
-    PAT.setOpts({ soldAtr: sAtr, soldBig: sBig, soldRev: sRev }); if (this._patOptKey !== optKey) { this._patCache.clear(); this._patOptKey = optKey; }
-    for (const a of this.selectedAssets()) {
+    const sAtr = s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, sBig = Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), sRev = !!s.pat_sold_rev, prBig = s.pat_pr_big != null ? Number(s.pat_pr_big) : 1.0, prTail = s.pat_pr_tail != null ? Number(s.pat_pr_tail) : 2, twTol = s.pat_tw_tol != null ? Number(s.pat_tw_tol) : 0.1, optKey = sAtr + '|' + sBig + '|' + sRev + '|' + prBig + '|' + prTail + '|' + twTol;
+    // 28.11.2026 (user): pattern «Пинцет» = impulse + small candle, settings pat_pn_* (first taken from the strategy n_pin).
+    const pnD = (this.settings.strategy_settings || {}).n_pin || {}, pv = (k, sk, d) => s[k] != null ? Number(s[k]) : pnD[sk] != null ? Number(pnD[sk]) : d;
+    const pn = { impN: pv('pat_pn_imp', 'pn_imp_n', 1), bigN: pv('pat_pn_big', 'pn_big_n', 2), bigAtr: pv('pat_pn_bigatr', 'pn_big_atr', 0.8), minAtr: pv('pat_pn_min', 'pn_min_atr', 0),
+      stop: pv('pat_pn_stop', 'pn_stop', 0.5), tailOn: s.pat_pn_tail_on != null ? !!s.pat_pn_tail_on : pnD.pn_tail_on === true, tail: pv('pat_pn_tail', 'pn_tail', 50),
+      emaOn: s.pat_pn_ema_on != null ? !!s.pat_pn_ema_on : pnD.pn_ema_on === true, ema: pv('pat_pn_ema', 'pn_ema', 50) };
+    PAT.setOpts({ soldAtr: sAtr, soldBig: sBig, soldRev: sRev, prBig, prTail, twTol, pn }); const optKey2 = optKey + '|' + JSON.stringify(pn); if (this._patOptKey !== optKey2) { this._patCache.clear(); this._patOptKey = optKey2; }
+    const DBG = { at: new Date().toISOString(), ids, assets: 0, noCandles: 0, act: 0, late: 0, tw: 0, run: 0, stop: 0, out: 0, sample: [] }; // 26.11.2026 diagnostics (temporary)
+    // 27.11.2026 (user): tweezers may have their own timeframe (tw_pat_tf 1–5, 0 = the common pattern TF).
+    const gTf = this.patTf(), twT = this.twPatTf(), patGroups = twT && twT !== gTf && ids.includes('tweezer') ? [[gTf, ids.filter(i => i !== 'tweezer')], [twT, ['tweezer']]] : [[gTf, ids]];
+    for (const a of this.selectedAssets()) { DBG.assets++;
       if (Number(s.radar_pay) > 0 && !(Number(a.payout) >= Number(s.radar_pay))) continue; // same minimum payout as the pairs radar
-      const tf = this.patTf(), sec = tf * 60; // pattern timeframe M1–M5 (user 22.11.2026)
-      const c = this._patCandles(a.symbol, tf); if (!c || c.length < PAT.MIN + 5) continue; // only pairs with fresh candles (22.11.2026)
+      for (const [tf, ids] of patGroups) { if (!ids.length) continue; const sec = tf * 60; // pattern timeframe M1–M5 (user 22.11.2026); tweezers own TF (27.11.2026)
+      const c = this._patCandles(a.symbol, tf); if (!c || c.length < PAT.MIN + 5) { DBG.noCandles++; if (DBG.sample.length < 5) DBG.sample.push([a.symbol, c ? c.length : null]); continue; } // only pairs with fresh candles (22.11.2026)
       // Own ATR / ADX filters of the pattern radar (user 21.11.2026), each with an on/off switch.
       const atr = this.radarAtr(c); if (s.pat_atr_on && atr < (s.pat_atr != null ? Number(s.pat_atr) : 0.02)) continue;
       const ad = I.adx(c, 14), adx = ad[ad.length - 1] ? Math.round(ad[ad.length - 1].adx) : 0; if (s.pat_adx_on && adx < (s.pat_adx != null ? Number(s.pat_adx) : 20)) continue;
@@ -1313,29 +1378,31 @@ class Engine extends EventEmitter {
         const base = tf === 1 ? this.candles.get(a.symbol) : (this.trendCandles.get(a.symbol + '|' + tf) || {}).candles;
         if (base && base.length && bar + sec - nowS <= win && nowS - lt < 10) { const lv = this._withLive(a.symbol, base, sec), fk = lv[lv.length - 1];
           if (fk && fk.time === bar && lv.length > PAT.MIN + 5) { const w = lv.slice(-160), X = PAT.prep(w), dg = v => +v.toPrecision(7);
-            for (const id of ids) { const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c)) continue; const p = PAT.LIST.find(q => q.id === id);
-              out.push({ pre: true, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
+            for (const id of ids) { const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || !this._patModeOk(a.symbol, id, r.dir)) continue; const p = PAT.LIST.find(q => q.id === id);
+              out.push({ pre: true, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
                 trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
                 trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); } } } }
-      for (const x of e.act) if (ids.includes(x.id)) { const p = PAT.LIST.find(q => q.id === x.id);
+      for (const x of e.act) if (ids.includes(x.id)) { const p = PAT.LIST.find(q => q.id === x.id); DBG.act++;
         // 22.11.2026 (user): late entry = no signal. Entry window = the minute after the pattern candle closed (M1);
         // also gone once the live price already ran 0.5 ATR the pattern's way from that close, or is beyond its stop.
-        if (nowS - (x.time + sec) > sec) continue; // one candle of the pattern TF
-        if (!this._twOk(a.symbol, x.id, x.dir, c)) continue;
+        if (nowS - (x.time + sec) > sec) { DBG.late++; continue; } // one candle of the pattern TF
+        if (!this._twOk(a.symbol, x.id, x.dir, c)) { DBG.tw++; continue; }
+        if (!this._patModeOk(a.symbol, x.id, x.dir)) { DBG.mode = (DBG.mode || 0) + 1; continue; }
         const pc = c.find(k => k.time === x.time);
-        if (lp != null && pc && atrAbs > 0 && (lp - pc.close) * x.dir > 0.5 * atrAbs) continue;
-        if (lp != null && x.stop != null && (x.dir > 0 ? lp < x.stop : lp > x.stop)) continue;
+        if (lp != null && pc && atrAbs > 0 && (lp - pc.close) * x.dir > 0.5 * atrAbs) { DBG.run++; continue; }
+        if (lp != null && x.stop != null && (x.dir > 0 ? lp < x.stop : lp > x.stop)) { DBG.stop++; continue; }
         // Mini chart for the radar row (22.11.2026): up to 20 candles ending with the newest closed one; ki = the pattern candle.
         const pi = c.findIndex(k => k.time === x.time), k0 = Math.max(0, c.length - 20), dg = v => +v.toPrecision(7);
         const mk = pi >= k0 ? c.slice(k0).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]) : null;
-        out.push({ k: mk, ki: pi - k0, symbol: a.symbol, name: a.name, payout: a.payout, id: x.id, ru: p.ru, en: p.en, dir: x.dir > 0 ? 'up' : 'down', left: x.left, wr: p.wr, time: x.time, at: x.time + sec, tf, fav: fav.includes(x.id), atr, adx,
+        out.push({ k: mk, ki: pi - k0, symbol: a.symbol, name: a.name, payout: a.payout, id: x.id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: x.dir > 0 ? 'up' : 'down', left: x.left, wr: p.wr, time: x.time, at: x.time + sec, tf, fav: fav.includes(x.id), atr, adx,
           trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
           trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); }
-    }
+    } }
     // 23.11.2026 (user): pattern selection – cleanliness of the last pat_clean_n M1 candles >= pat_clean_min % (0 = off) and
     // at most pat_per_hour new patterns admitted in the last 60 min (0 = no limit). An admitted pattern stays while valid.
     const pcMin = Number(s.pat_clean_min) || 0, pcN = Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), pph = Number(s.pat_per_hour) || 0;
-    let list = out;
+    let list = out; DBG.out = out.length; DBG.ages = out.map(p => [p.symbol, p.id, Math.round(Date.now() / 1000 - p.time), !!p.pre]).slice(0, 12);
+    if (!this._patDbgAt || Date.now() - this._patDbgAt > 20000) { this._patDbgAt = Date.now(); try { (this._patDbgLog = this._patDbgLog || []).push(DBG); if (this._patDbgLog.length > 60) this._patDbgLog.shift(); writeJson(path.join(path.dirname(this.settingsFile), 'pat-debug.json'), this._patDbgLog); } catch {} }
     if (pcMin) { const cc = {}; list = list.filter(p => { if (!(p.symbol in cc)) cc[p.symbol] = this._cleanness(p.symbol, pcN); return cc[p.symbol] == null || cc[p.symbol] >= pcMin; }); }
     if (pph) {
       const adm = this._patAdmit = this._patAdmit || new Map(), now = Date.now();
@@ -1345,9 +1412,10 @@ class Engine extends EventEmitter {
         if (adm.size >= pph) return false; adm.set(key, now); return true;
       });
     }
-    out.length = 0; out.push(...list);
+    // 26.11.2026 fix: with no cleanliness / per-hour filter `list` IS `out` – clearing out emptied the list (patterns never shown).
+    if (list !== out) { const keep = list.slice(); out.length = 0; out.push(...keep); }
     out.sort((p, q) => (q.fav ? 1 : 0) - (p.fav ? 1 : 0) || q.time - p.time || (q.payout || 0) - (p.payout || 0)); // favourites ★ first, then newest (user 21–22.11.2026)
-    return { cleanMin: pcMin, cleanN: pcN, perHour: pph, soldAtr: sAtr, soldBig: sBig, soldRev: sRev, twOn: !!s.tw_trend_on, twTf: this.twTf(), pre: !!s.pat_pre, auto: !!s.pat_auto, on: true, tf: this.patTf(), alert: s.pat_alert !== false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids, fav, all: PAT.LIST.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: out.slice(0, 25) };
+    return { prBig, prTail, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', cleanMin: pcMin, cleanN: pcN, perHour: pph, soldAtr: sAtr, soldBig: sBig, soldRev: sRev, twOn: this.twMode() !== 'ANY', twMode: this.twMode(), twTf: this.twTf(), twPatTf: this.twPatTf(), twTol, pn, pre: !!s.pat_pre, auto: !!s.pat_auto, on: true, tf: this.patTf(), alert: s.pat_alert !== false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids, fav, all: PAT.LIST.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: out.slice(0, 25) };
   }
 
   state() {

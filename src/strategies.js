@@ -28,6 +28,11 @@ const META = {
   n_market: [L('Рынок: цена пересекла скользящую', 'Markt: Preis kreuzt den gleitenden Durchschnitt', 'Market: price crosses the moving average'), 'trend'],
   n_run: [L('Серия свечей по тренду', 'Kerzenserie mit dem Trend', 'Candle series with the trend'), 'trend'],
   n_macross: [L('Скользящие 2/5 + M5/M15', 'MA 2/5 + M5/M15', 'MA 2/5 + M5/M15'), 'trend'],
+  n_stochx: [L('Стохастик: крайние зоны 90/10', 'Stochastik: Extremzonen 90/10', 'Stochastic: extreme zones 90/10'), 'reversal'],
+  n_alligator: [L('Аллигатор: пересечение', 'Alligator: Kreuzung', 'Alligator cross'), 'trend'],
+  n_algflat: [L('Аллигатор: раскрытие (и выход из флэта)', 'Alligator: Öffnung', 'Alligator: opening'), 'trend'],
+  n_katy: [L('Williams + MACD + фрактал (видео)', 'Williams + MACD + Fraktal (Video)', 'Williams + MACD + fractal (video)'), 'trend'],
+  n_fxedge: [L('Край диапазона (Форекс, не OTC)', 'Rand der Spanne (Forex, kein OTC)', 'Range edge (Forex, no OTC)'), 'reversal'],
   n_tweezer: [L('Пинцет', 'Pinzette', 'Tweezers'), 'reversal'],
   n_pin: [L('Разворот после импульса (пин-бар)', 'Umkehr nach Impuls (Pinbar)', 'Reversal after an impulse (pin bar)'), 'reversal'],
   n_spike5: [L('Скачок в начале пятиминутки', 'Sprung am Anfang der 5-Minuten-Kerze', 'Jump at the start of the 5-minute candle'), 'reversal'],
@@ -107,11 +112,16 @@ const DEFAULTS = {
   n_run: { rs_chaos_on: true, rs_chaos: 0.4, rs_chaos_n: 12, rs_m_run: true, rs_tf: 'M1', expiry: 120, rs_buy: true, rs_sell: true, rs_min: 4, rs_atr: 0.5, rs_adx_on: true, rs_adx_min: 0, rs_room: 0, rs_cross: false, rs_series: true, rs_cross_fast: 5, rs_cross_slow: 21, rs_cross_after: 0,
     rs_m_zone: false, rs_z_tf: 'M5', rs_z_exp: 120, rs_z_buy: true, rs_z_sell: true, rs_z_n: 2, rs_z_touch: 2, rs_z_width: 0.5, rs_z_gap: 5,
     rs_m_pull: false, rs_p_tf: 'M5', rs_p_exp: 120, rs_p_buy: true, rs_p_sell: true, rs_p_trend: 3, rs_p_max: 2, rs_p_depth: 50, rs_p_di: true, rs_p_adx: 0 },
-  n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_prev: false, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70, ma_buy: true, ma_sell: true },
-  n_tweezer: { expiry: 120, tw_tf: 'M1', tw_buy: true, tw_sell: true, tw_tol: 0.1, tw_ext: 10, tw_trend: 'OFF', tw_early: 10 },
-  n_pin: { expiry: 180, pn_tf: 'M1', pn_buy: true, pn_sell: true, pn_imp_n: 3, pn_big_n: 3, pn_big_atr: 0.8, pn_min_atr: 0, pn_stop: 0.5, pn_tail: 50, pn_early: 0 },
+  n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_m15ok: false, ma_prev: false, ma_buy: true, ma_sell: true, ma_body: 0.3, ma_early: 15, ma_trade: 'ALL', ma_adx: 20, ma_mode: 'NEW', ma_m2f: true, ma_saw_on: false, ma_saw: 35, ma_saw_n: 6, ma_atr_on: false, ma_atr: 0.8, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70 },
+  n_stochx: { expiry: 120, st_k: 14, st_ks: 3, st_d: 3, st_hi: 90, st_lo: 10, st_buy: true, st_sell: true, st_confirm: true, st_engulf: true, st_strict: true, st_macd: true, st_mf: 8, st_ms: 21, st_mg: 5, st_mwin: 5 },
+  n_alligator: { expiry: 120, al_mode: 'WAKE', al_buy: true, al_sell: true, al_jaw: 13, al_jaw_s: 8, al_teeth: 8, al_teeth_s: 5, al_lips: 5, al_lips_s: 3 },
+  n_algflat: { expiry: 120, af_flat: false, af_far: 1.5, af_zone: 80, af_n: 12, af_rng: 3, af_sleep: 60, af_brk: true, af_col: true, af_buy: true, af_sell: true, af_jaw: 13, af_jaw_s: 8, af_teeth: 8, af_teeth_s: 5, af_lips: 5, af_lips_s: 3 },
+  n_katy: { expiry: 120, kt_st_on: true, kt_sk: 14, kt_sks: 3, kt_sd: 3, kt_macd_on: false, kt_mf: 11, kt_ms: 12, kt_mg: 8, kt_win: 1, kt_wr: 11, kt_wr_hi: 20, kt_wr_lo: 80, kt_cnd: 2, kt_fr: true, kt_frw: 3, kt_buy: true, kt_sell: true },
+  n_fxedge: { expiry: 900, fx_hours: 'BEST', fx_pairs: 'BEST', fx_rng: 4, fx_zone: 0.15, fx_st: 90, fx_buy: true, fx_sell: true, fx_otc: false },
+  n_tweezer: { expiry: 120, tw_tf: 'M1', tw_buy: true, tw_sell: true, tw_tol: 0.1, tw_ext: 10, tw_trend: 'OFF', tw_early: 10, tw_run: 3 },
+  n_pin: { expiry: 180, pn_tf: 'M1', pn_buy: true, pn_sell: true, pn_imp_n: 3, pn_big_n: 3, pn_big_atr: 0.8, pn_min_atr: 0, pn_stop: 0.5, pn_tail_on: true, pn_tail: 50, pn_early_on: false, pn_early: 15, pn_ema_on: false, pn_ema: 50 },
   n_emastart: { expiry: 120, es_mode: 'START', es_tf: 'M5', es_ma: 'EMA', es_period: 50, es_bars: 5, es_slope: 20, es_side: true, es_adx: 0, es_adx_period: 14, es_fresh: 0, es_fast: 20, es_pull: 6, es_ext: 1.5, es_confirm: true, es_buy: true, es_sell: true },
-  n_market: { expiry: 120, rk_ma: 'EMA', rk_period: 50, rk_slope: 3, rk_slope_pct: 0, rk_fresh: 1 },
+  n_market: { expiry: 120, rk_ma: 'EMA', rk_period: 50, rk_slope: 3, rk_slope_pct: 0, rk_fresh: 1, rk_m5: true, rk_m15: true, rk_pierce: true, rk_st_hi: 80 },
   n_serrev: { expiry: 60, sr_min: 3, sr_move: 1.5, sr_pause: 0.3, sr_ema: 9, sr_ema_on: true, sr_early: false, sr_adx: 0, sr_vol: 0, sr_big: 0 },
   // im_dir AGAINST (user, 08.11.2026): entry against the move – scaled history test (M3 as M1) gave 56–57 % at 2 min from 1.5 ATR.
   n_impulse: { expiry: 60, im_atr: 1, im_sec: 30, im_back: 25, im_no_otc: false, im_dir: 'WITH' },
@@ -346,7 +356,7 @@ const GROUPS = {
     { title: L('Правило', 'Regel', 'Rule'), desc: L('Фрактал = максимум (минимум) выше (ниже) двух свечей слева и справа. Сигнал при закрытии свечи, которая первой закрылась за последним фракталом за … свечей: выше — CALL, ниже — PUT. «Рано» — сигнал уже внутри свечи, как только цена прошла фрактал. Фильтр: если закрытие ушло от фрактала дальше … ATR, сигнала нет (поздно).', 'Fraktal = Hoch (Tief) über (unter) je zwei Kerzen links und rechts. Signal beim Schluss der ersten Kerze jenseits des letzten Fraktals der letzten … Kerzen: darüber CALL, darunter PUT. „Früh“: Signal schon in der Kerze, sobald der Preis das Fraktal passiert. Filter: liegt der Schluss mehr als … ATR hinter dem Fraktal, kein Signal (zu spät).', 'Fractal = a high (low) above (below) two candles on each side. Signal at the close of the first candle beyond the latest fractal of the last … candles: above CALL, below PUT. "Early": signal inside the candle as soon as price passes the fractal. Filter: if the close is more than … ATR beyond the fractal, no signal (too late).'), keys: ['expiry', 'fr_early', 'fr_lookback', 'fr_far'] },
   ],
   n_market: [
-    { title: L('Правило', 'Regel', 'Rule'), desc: L('Сигнал при закрытии свечи, которая пересекла скользящую (тип и период выбираются): снизу вверх — CALL, сверху вниз — PUT, и сама скользящая последние … свечей идёт в ту же сторону. Свежесть: закрытие не дальше … ATR от линии, иначе движение уже прошло.', 'Signal beim Schluss der Kerze, die den gleitenden Durchschnitt kreuzt (Typ und Periode wählbar): nach oben CALL, nach unten PUT, und der Durchschnitt selbst läuft die letzten … Kerzen in dieselbe Richtung. Frische: Schluss höchstens … ATR von der Linie, sonst ist die Bewegung schon gelaufen.', 'Signal at the close of the candle that crosses the moving average (type and period selectable): upwards CALL, downwards PUT, and the average itself moved the same way over the last … candles. Freshness: the close at most … ATR from the line, otherwise the move has already run.'), keys: ['expiry', 'rk_ma', 'rk_period', 'rk_slope', 'rk_slope_pct', 'rk_fresh'] },
+    { title: L('Правило', 'Regel', 'Rule'), desc: L('Сигнал при закрытии свечи, которая пересекла скользящую (тип и период выбираются): снизу вверх — CALL, сверху вниз — PUT, и сама скользящая последние … свечей идёт в ту же сторону. Свежесть: закрытие не дальше … ATR от линии, иначе движение уже прошло.', 'Signal beim Schluss der Kerze, die den gleitenden Durchschnitt kreuzt (Typ und Periode wählbar): nach oben CALL, nach unten PUT, und der Durchschnitt selbst läuft die letzten … Kerzen in dieselbe Richtung. Frische: Schluss höchstens … ATR von der Linie, sonst ist die Bewegung schon gelaufen.', 'Signal at the close of the candle that crosses the moving average (type and period selectable): upwards CALL, downwards PUT, and the average itself moved the same way over the last … candles. Freshness: the close at most … ATR from the line, otherwise the move has already run.'), keys: ['expiry', 'rk_ma', 'rk_period', 'rk_slope', 'rk_slope_pct', 'rk_fresh', 'rk_pierce', 'rk_st_hi', 'rk_m5', 'rk_m15'] },
   ],
   n_trend15: [
     { title: L('Правило', 'Regel', 'Rule'), desc: L('Тренд берётся с M5: EMA растёт (или падает) последние 3 свечи M5, цена по ту же сторону, ADX не меньше … и DI по направлению. Вход на таймфрейме стратегии (лучше S15): за последние … свечей цена откатила к быстрой EMA, в откате была свеча против тренда, и теперь первая свеча по тренду закрылась за EMA и за прошлой свечой, но не дальше … ATR от EMA. Экспирация 1 мин = 4 свечи S15. Секундной истории нет — проверка только на демо.', 'Trend vom M5: EMA steigt (oder fällt) über die letzten 3 M5-Kerzen, Preis auf derselben Seite, ADX mindestens … und DI in Richtung. Einstieg im Zeitrahmen der Strategie (am besten S15): in den letzten … Kerzen ist der Preis zur schnellen EMA zurückgelaufen, im Rücklauf gab es eine Gegenkerze, und jetzt schließt die erste Trendkerze jenseits der EMA und der Vorkerze, aber höchstens … ATR von der EMA. Ablauf 1 Min = 4 S15-Kerzen. Keine Sekunden-Historie – nur auf Demo prüfbar.', 'Trend from M5: the EMA rises (or falls) over the last 3 M5 candles, price on the same side, ADX at least … and DI in line. Entry on the strategy timeframe (S15 is best): within the last … candles price pulled back to the fast EMA, the pullback had a counter candle, and now the first trend candle closes beyond the EMA and the previous candle, but at most … ATR from the EMA. Expiry 1 min = 4 S15 candles. No second history – demo testing only.'), keys: ['expiry', 'tr_tf', 'tr_ma', 'tr_cross', 'tr_cross_tf', 'tr_cross_vol', 'tr_cross_flat', 'tr_confirm', 'tr_turn', 'tr_nopull', 'tr_mode_adx', 'tr_saw', 'tr_slope_pct', 'tr_fresh', 'tr_m5_ema', 'tr_adx', 'tr_ema', 'tr_pull', 'tr_ext', 'tr_buy', 'tr_sell'] },
@@ -621,7 +631,7 @@ function liveMode(name, settings) {
   if (name === 'n_adxonly' || name === 'n_serrev' || name === 'n_trend15' || name === 'n_market') return 'closed';
   if (name === 'n_preclose') return 'live';
   if (name === 'n_run') return 'closed';
-  if (name === 'n_pin') return Number(p.pn_early) > 0 ? 'both' : 'closed';
+  if (name === 'n_pin') return p.pn_early_on !== false && Number(p.pn_early) > 0 ? 'both' : 'closed';
   if (name === 'n_tweezer') return Number(p.tw_early) > 0 ? 'both' : 'closed';
   if (name === 'n_spike5') return Number(p.sp_early) > 0 ? 'both' : 'closed';
   if (name === 'n_fractal') return p.fr_early ? 'both' : 'closed';
@@ -913,7 +923,7 @@ function pinAt(c, a, q, p) {
   const k = c[q], rg = k.high - k.low; if (!(rg > 0)) return null;
   if (bodyK(k) > (Number(p.pn_stop) || 0.5) * mb) return null;
   const tail = D > 0 ? k.high - Math.max(k.open, k.close) : Math.min(k.open, k.close) - k.low;
-  if (tail / rg * 100 < (Number(p.pn_tail) || 0)) return null;
+  if (p.pn_tail_on !== false && tail / rg * 100 < (Number(p.pn_tail) || 0)) return null; // 28.11.2026 (user): tail switchable – off = any small stop candle
   return { D, n, big: big.length, stopPct: Math.round(bodyK(k) / mb * 100), tail: Math.round(tail / rg * 100) };
 }
 
@@ -1362,13 +1372,29 @@ const S = {
     const per = Number(p.rk_period) || 50, cl = c.map(k => k.close), m = p.rk_ma === 'SMA' ? I.sma(cl, per) : I.ema(cl, per);
     const sb = Math.max(1, Number(p.rk_slope) || 3);
     if (m[i] == null || m[i - 1] == null || m[i - sb] == null) return null;
-    const d = Math.sign(c[i].close - m[i]); if (!d || Math.sign(c[i - 1].close - m[i - 1]) === d) return null;
+    const d = Math.sign(c[i].close - m[i]); if (!d) return null; let kind = 'cross';
+    // 27.11.2026 (user): pierce = pullback. The line is under the candles (above for down), the candle's wick pierces it and the
+    // candle closes back on the trend side -> signal with the trend (rk_pierce, on by default).
+    if (Math.sign(c[i - 1].close - m[i - 1]) === d) { if (p.rk_pierce === false) return null;
+      const pierce = d > 0 ? c[i].low < m[i] : c[i].high > m[i], before = Math.sign(c[i - 2].close - m[i - 2]) === d;
+      if (!pierce || !before) return null; kind = 'pierce'; }
     if ((m[i] - m[i - sb]) * d <= 0) return null;
+    // 27.11.2026 (user): no signal in the reversal zone – Stochastic 14/3/3 on the entry TF: no CALL at or above rk_st_hi (80),
+    // no PUT at or below 100 - rk_st_hi (20). 0 = off.
+    const SH = p.rk_st_hi == null ? 80 : Number(p.rk_st_hi); if (SH > 0) { const sk = I.stoch(c, 14, 3, 3).k[i]; if (sk != null && (d > 0 ? sk >= SH : sk <= 100 - SH)) return null; }
     // EMA slope % (user 15.11.2026): the line moved at least rk_slope_pct % of an ATR over those candles. 0 = off.
     const sp = Number(p.rk_slope_pct) || 0; if (sp && (m[i] - m[i - sb]) * d / atr * 100 < sp) return null;
     const fresh = Number(p.rk_fresh) || 0; if (fresh && Math.abs(c[i].close - m[i]) > fresh * atr) return null;
+    // 27.11.2026 (user): the trend must be confirmed on M5 and on M15 (each switchable): CALL only when both go up, PUT only when both go down.
+    // Trend on a TF = EMA 9 above EMA 21 and the close above EMA 9 on its closed candles, the mirror for down.
+    const conf = [], now = serverNow();
+    for (const [on, tm] of [[p.rk_m5 !== false, 5], [p.rk_m15 !== false, 15]]) { if (!on) continue;
+      const src = (x.ctx && x.ctx['M' + tm] && x.ctx['M' + tm].length >= 30 ? x.ctx['M' + tm] : I.resample((x.ctx && x.ctx.M1) || c, tm)).filter(z => z.time + tm * 60 <= now + 60);
+      if (!src || src.length < 25) return null; const tc = src.map(z => z.close), f9 = I.ema(tc, 9), s21 = I.ema(tc, 21), q = tc.length - 1;
+      const tdir = f9[q] > s21[q] && tc[q] > f9[q] ? 1 : f9[q] < s21[q] && tc[q] < f9[q] ? -1 : 0; if (tdir !== d) return null; conf.push('M' + tm); }
+    const trTxt = conf.length ? `, ${conf.join(' и ')} ${d > 0 ? 'вверх' : 'вниз'}` : '';
     const nm = (p.rk_ma === 'SMA' ? 'SMA ' : 'EMA ') + per;
-    return Object.assign(sig(d, 75, L(`цена пересекла ${nm} ${d > 0 ? 'снизу вверх' : 'сверху вниз'}, линия идёт ${d > 0 ? 'вверх' : 'вниз'}`, `Preis kreuzt ${nm} ${d > 0 ? 'nach oben' : 'nach unten'}, Linie läuft ${d > 0 ? 'aufwärts' : 'abwärts'}`, `price crossed ${nm} ${d > 0 ? 'upwards' : 'downwards'}, line heading ${d > 0 ? 'up' : 'down'}`)), { noFlip: true });
+    return Object.assign(sig(d, 75, L(`${kind === 'pierce' ? `прокол ${nm} ${d > 0 ? 'вниз' : 'вверх'} и возврат, свеча закрылась ${d > 0 ? 'выше' : 'ниже'} линии (откат)` : `цена пересекла ${nm} ${d > 0 ? 'снизу вверх' : 'сверху вниз'}`}, линия идёт ${d > 0 ? 'вверх' : 'вниз'}${trTxt}`, `Preis kreuzt ${nm} ${d > 0 ? 'nach oben' : 'nach unten'}, Linie läuft ${d > 0 ? 'aufwärts' : 'abwärts'}`, `price crossed ${nm} ${d > 0 ? 'upwards' : 'downwards'}, line heading ${d > 0 ? 'up' : 'down'}`)), { noFlip: true });
   },
   // Start of the move: EMA slope (user 15.11.2026: separate strategy with slope, bounce and trend). START = the trend MA's
   // slope (% of an ATR over es_bars candles of es_tf in the signal direction) just rose to es_slope or more – the move starts;
@@ -1427,26 +1453,221 @@ const S = {
   // 24.11.2026 (user): MA cross 2/5 on M2 = entry trigger; direction confirmed by the same MAs (fast above/below slow) on M5 and M15,
   // each switchable. Only closed candles. History 16.7 days OTC: ~50 % at 2/4/6 min with any combination – no proven edge.
   n_macross(x, p) {
+    // 26.11.2026 (user): BOTH = NEW and CLASSIC at once – NEW first (stricter, earlier), else CLASSIC; one signal per trigger candle.
+    if (p.ma_mode === 'BOTH') return S.n_macross(x, { ...p, ma_mode: 'NEW' }) || S.n_macross(x, { ...p, ma_mode: 'CLASSIC' });
     const now = serverNow(), m1 = x.c; if (!m1 || m1.length < 60) return null;
     const closed = m1.filter(z => z.time + 60 <= now), F = Math.max(1, Number(p.ma_fast) || 2), SL = Math.max(F + 1, Number(p.ma_slow) || 5), TY = p.ma_type === 'SMA' ? 'SMA' : 'EMA';
-    const tf = parseInt(String(p.ma_tf || 'M2').slice(1), 10) || 2;
+    // 26.11.2026 (user): one setting – the strategy's timeframe (M2) is the search TF; M2/M5/M15 are built exactly from M1 (2/5/15 whole minutes from the TF boundary, like the terminal).
+    const tf = parseInt(String((x.userTf && x.userTf[0] === 'M' ? x.userTf : null) || p.ma_tf || 'M2').slice(1), 10) || 2;
     const side = (c, i) => { const cl = c.map(z => z.close), f = I.ma(cl, F, TY), s = I.ma(cl, SL, TY); const k = i < 0 ? cl.length + i : i; return f[k] > s[k] ? 1 : f[k] < s[k] ? -1 : 0; };
-    const c2 = I.resample(closed, tf); if (!c2 || c2.length < SL + 3) return null;
+    // 26.11.2026 (user, experiment): ma_early s before the cross candle closes – the forming trigger candle is checked as if it
+    // closed now (built from the live M1 incl. the forming minute). May not confirm at the close. 0 = only closed candles.
+    // 26.11.2026 (user): ma_mode CLASSIC = the first version (24.11) for comparison – only the trigger cross + the switchable
+    // higher-TF filters; no early signal, no candle colour / size / gap check, entry as then (next minute).
+    const classic = p.ma_mode === 'CLASSIC';
+    const early = classic ? 0 : Math.max(0, Number(p.ma_early) || 0); let c2 = null, left = 0;
+    if (early > 0) { const lv = I.resample(m1, tf, true), lk = lv && lv[lv.length - 1];
+      if (lk && lk.time + tf * 60 > now) { left = lk.time + tf * 60 - now; if (left <= early) c2 = lv; } }
+    if (!c2) { c2 = I.resample(closed, tf); left = 0; }
+    if (!c2 || c2.length < SL + 3) return null;
     const a = side(c2, -1), b = side(c2, -2); if (!a || !b || a === b) return null; const d = a;
     if (d > 0 ? p.ma_buy === false : p.ma_sell === false) return null;
+    // 28.11.2026 (user): ma_trade TREND / FLAT / ALL – market state on the strategy TF by ADX(14): ADX >= ma_adx = trend, below = sideways.
+    const MT = p.ma_trade || 'ALL'; if (MT !== 'ALL') { const ax = I.adx(c2, 14), av = ax[ax.length - 1]; if (!av) return null; const isTr = av.adx >= (Number(p.ma_adx) || 20); if (MT === 'TREND' ? !isTr : isTr) return null; }
+    // 26.11.2026 (user): M2 is the trigger – the closed cross candle itself must be in the signal colour (green for CALL, red for PUT).
+    // 26.11.2026 (user, AUD/USD 16:20): a near-doji (+0.3 pip) gave a 0.07-pip "cross" inside an M2 downtrend. A real turn:
+    // the cross candle's body >= ma_body ATR(14) of the trigger TF and the fast MA clearly above/below the slow (>= 0.1 ATR).
+    if (!classic) { const k = c2[c2.length - 1], at = I.atr(c2, 14)[c2.length - 1], cl = c2.map(z => z.close), fm = I.ma(cl, F, TY), sm = I.ma(cl, SL, TY), n = cl.length - 1;
+      if (!(d * (k.close - k.open) > 0)) return null;
+      if (at > 0 && (Math.abs(k.close - k.open) < (Number(p.ma_body) || 0) * at || d * (fm[n] - sm[n]) < 0.1 * at)) return null; }
+    // 26.11.2026 (user): two switchable filters on the trigger TF (both modes). Saw: over the last ma_saw_n candles the price must
+    // have gone at least ma_saw % of its path in a straight line (|net| / sum of bodies). ATR: ATR(14) now >= ma_atr x its own
+    // average of the last 50 candles (a live market, not a sleeping one – relative to the pair itself).
+    if (p.ma_saw_on) { const N = Math.max(3, Number(p.ma_saw_n) || 6), q = c2.slice(-N), path = q.reduce((t, k) => t + Math.abs(k.close - k.open), 0);
+      const eff = path > 0 ? 100 * Math.abs(q[q.length - 1].close - q[0].open) / path : 0; if (eff < (Number(p.ma_saw) || 35)) return null; }
+    if (p.ma_atr_on) { const at = I.atr(c2, 14), n = at.length - 1; let sm = 0, k = 0; for (let j = Math.max(0, n - 49); j <= n; j++) if (at[j] > 0) { sm += at[j]; k++; }
+      if (!(at[n] > 0) || !k || at[n] < (Number(p.ma_atr) || 0.8) * sm / k) return null; }
     // 24.11.2026 (user, off by default): history 16.8 d OTC – both rules together at 2 min 54 / 55 % (~93/day), not proven.
     if (p.ma_prev) { const pc = c2[c2.length - 2]; if (!pc || (pc.close - pc.open) * d <= 0) return null; } // a candle of the signal colour right before the cross candle
+    // 27.11.2026 (user): «Разворот M15 пропускать» – no signal when M15 turned to the signal side only on its last closed candle
+    // (history: those were the weakest, 48 / 47 %; ~18 % of the signals).
+    if (p.ma_m15ok) { const h = I.resample(closed, 15); if (!h || h.length < SL + 4) return null; const n15 = h.length - 1; if (side(h, n15) === d && side(h, n15 - 1) !== d) return null; }
     if (p.ma_m15age) { const h = I.resample(closed, 15); if (!h || h.length < SL + 6) return null; let age = 0; for (let k = h.length - 1; k >= SL + 1 && side(h, k) === d; k--) age++; if (age < 2 || age > 3) return null; } // M15 in the signal direction for 2–3 candles
-    // 29.11.2026 (user): RSI filter on the entry TF (closed candle): CALL only if mid <= RSI <= max, PUT only if 100-max <= RSI <= 100-mid.
+    // 29.11.2026 (user): RSI filter on the trigger TF (cross candle, both modes): CALL only if mid <= RSI <= max, PUT only if 100-max <= RSI <= 100-mid.
     let rsiTxt = '';
     if (p.ma_rsi) { const n = Math.max(2, Number(p.ma_rsi_n) || 14), r = I.rsi(c2.map(z => z.close), n)[c2.length - 1]; if (r == null) return null;
       const mid = Number(p.ma_rsi_mid ?? 50), mx = Number(p.ma_rsi_max) || 100, v = d > 0 ? r : 100 - r; if (v < mid || v > mx) return null; rsiTxt = `RSI ${Math.round(r)}`; }
     const conf = [], htf = {}; // 24.11.2026 (user): M15 (and M5) direction shown on the card even when its confirmation is off
-    for (const [on, tm] of [[p.ma_m5 !== false, 5], [p.ma_m15 !== false, 15]]) { const h = I.resample(closed, tm), sd = h && h.length >= SL + 2 ? side(h, -1) : 0; htf['M' + tm] = sd; if (!on) continue;
+    // 26.11.2026 (user): filters = the other TFs of M2 / M5 / M15 (the trigger TF itself is never a filter), each switchable.
+    for (const [on, tm] of [[p.ma_m2f !== false, 2], [p.ma_m5 !== false, 5], [p.ma_m15 !== false, 15]].filter(z => z[1] !== tf)) { const h = I.resample(closed, tm), sd = h && h.length >= SL + 2 ? side(h, -1) : 0; htf['M' + tm] = sd; if (!on) continue;
       if (!sd || sd !== d) return null; conf.push('M' + tm); }
-    const txt = L(`пересечение ${TY} ${F}/${SL} на M${tf} ${d > 0 ? 'вверх' : 'вниз'}${conf.length ? ', ' + conf.join(' и ') + ' в ту же сторону' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`,
+    const txt = L(`${left > 0 ? `⏰ за ${Math.round(left)} с до закрытия: ` : ''}пересечение ${TY} ${F}/${SL} на M${tf} ${d > 0 ? 'вверх' : 'вниз'}${conf.length ? ', ' + conf.join(' и ') + ' в ту же сторону' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`,
       `${TY} ${F}/${SL} Kreuzung auf M${tf}${conf.length ? ', ' + conf.join('+') + ' gleich' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`, `${TY} ${F}/${SL} cross on M${tf}${conf.length ? ', ' + conf.join('+') + ' agree' : ''}${rsiTxt ? ', ' + rsiTxt : ''}`);
-    return Object.assign(sig(d, 85, txt), { htf, noFlip: true, bar: c2[c2.length - 1].time, expiry: Number(p.expiry) || 120 });
+    // 26.11.2026 (user): enter right at the close of the cross candle, not a minute later in the middle of the next M2 candle
+    // (the price often turned back during that minute). A cross candle that closed more than 20 s ago is no longer offered.
+    if (classic) return Object.assign(sig(d, 85, txt), { htf, classic: true, noFlip: true, bar: c2[c2.length - 1].time, tfLabel: 'M' + tf, expiry: Number(p.expiry) || 120 });
+    const ent = c2[c2.length - 1].time + tf * 60; if (now - ent > 20) return null;
+    return Object.assign(sig(d, 85, txt), { htf, noFlip: true, bar: c2[c2.length - 1].time, entry: ent, tfLabel: 'M' + tf, expiry: Number(p.expiry) || 120 });
+  },
+  // 26.11.2026 (user): Stochastic %K / %D cross only in the extreme zones (default 90 / 10) on the strategy TF, built exactly from
+  // closed M1. %K crosses down through %D with both above st_hi = PUT; up with both below st_lo = CALL. Entry at the close of
+  // that candle; a cross candle that closed more than 20 s ago is no longer offered. No other filters. Not a success probability.
+  n_stochx(x, p) {
+    const now = serverNow(), m1 = x.c; if (!m1 || m1.length < 60) return null;
+    const closed = m1.filter(z => z.time + 60 <= now), tf = parseInt(String((x.userTf && x.userTf[0] === 'M' ? x.userTf : null) || 'M2').slice(1), 10) || 2;
+    const K = Math.max(2, Number(p.st_k) || 14), KS = Math.max(1, Number(p.st_ks) || 3), DS = Math.max(1, Number(p.st_d) || 3), HI = Number(p.st_hi) || 90, LO = Number(p.st_lo) || 10;
+    const c = tf === 1 ? closed : I.resample(closed, tf); if (!c || c.length < K + KS + DS + 3) return null;
+    const st = I.stoch(c, K, KS, DS), N = c.length - 1;
+    const sAt = n => { // stochastic extreme-zone signal on candle n (0 = none)
+    const k0 = st.k[n - 1], k1 = st.k[n], d0 = st.d[n - 1], d1 = st.d[n];
+    if ([k0, k1, d0, d1].some(v => v == null)) return 0;
+    let d = 0; const SZ = p.st_strict !== false; // strict zone switch (26.11.2026)
+    // 26.11.2026 (user: signal came while the Stochastic was still falling): st_confirm = wait for the turn – the cross happened on
+    // the previous candle in the zone, and on this closed candle %K is still beyond %D and BOTH lines turned (D rises for CALL).
+    if (p.st_confirm !== false) {
+      if (n < 2) return 0; const k2 = st.k[n - 2], d2 = st.d[n - 2]; if (k2 == null || d2 == null) return 0;
+      // 26.11.2026 (user: zone must be strict): the cross itself – both lines before AND on the cross candle – lies beyond HI / LO.
+      if (k2 >= d2 && k0 < d0 && Math.min(k2, d2, ...(SZ ? [k0, d0] : [])) >= HI && k1 < d1 && k1 < k0 && d1 < d0) d = -1;
+      else if (k2 <= d2 && k0 > d0 && Math.max(k2, d2, ...(SZ ? [k0, d0] : [])) <= LO && k1 > d1 && k1 > k0 && d1 > d0) d = 1;
+    } else if (k0 >= d0 && k1 < d1 && Math.min(k0, d0, ...(SZ ? [k1, d1] : [])) >= HI) d = -1;
+    else if (k0 <= d0 && k1 > d1 && Math.max(k0, d0, ...(SZ ? [k1, d1] : [])) <= LO) d = 1;
+    if (!d || (d > 0 ? p.st_buy === false : p.st_sell === false)) return 0;
+    // 26.11.2026 (user): st_engulf = the signal candle must also be an engulfing candle in the signal direction (its body covers the
+    // previous opposite-colour body: CALL – green after red, open <= prev close and close >= prev open; PUT mirrored).
+    if (p.st_engulf !== false) { const a = c[n - 1], b = c[n], ba = a.close - a.open, bb = b.close - b.open;
+      if (!(d * bb > 0 && d * ba < 0 && Math.abs(bb) >= Math.abs(ba) && (d > 0 ? b.open <= a.close && b.close >= a.open : b.open >= a.close && b.close <= a.open))) return 0; }
+    return d; };
+    // 27.11.2026 (user): st_macd = confirm by MACD (st_mf/st_ms/st_mg, 8/21/5): the signal comes on the candle where the MACD
+    // histogram crosses zero in the signal direction (= MACD line crosses its signal line; above zero / green for CALL), and the
+    // stochastic extreme-zone signal happened on this candle or up to st_mwin candles before.
+    let n = N, d = 0, ago = 0;
+    if (p.st_macd) { const mc = I.macd(c.map(z => z.close), Number(p.st_mf) || 8, Number(p.st_ms) || 21, Number(p.st_mg) || 5).hist, h0 = mc[N - 1], h1 = mc[N];
+      const md = h0 != null && h1 != null ? (h0 <= 0 && h1 > 0 ? 1 : h0 >= 0 && h1 < 0 ? -1 : 0) : 0; if (!md) return null;
+      const W = Math.max(1, Number(p.st_mwin) || 5); for (let j = N; j >= Math.max(3, N - W + 1); j--) { const v = sAt(j); if (v === md) { d = v; ago = N - j; break; } if (v === -md) break; }
+    } else d = sAt(N);
+    if (!d) return null; const k1 = st.k[N], d1 = st.d[N];
+    const ent = c[n].time + tf * 60; if (now - ent > 20) return null;
+    const txt = L(`Стохастик ${K}/${KS}/${DS} на M${tf}: %K пересёк %D ${d > 0 ? `вверх ниже ${LO}` : `вниз выше ${HI}`}${p.st_confirm !== false ? ', обе линии повернули' : ''}${p.st_engulf !== false ? ', свеча поглощения' : ''}${p.st_macd ? `, MACD ${Number(p.st_mf) || 8}/${Number(p.st_ms) || 21}/${Number(p.st_mg) || 5} пересёк ноль ${d > 0 ? 'вверх' : 'вниз'}${ago ? ` (стохастик ${ago} св. назад)` : ''}` : ''} (K ${k1.toFixed(0)}, D ${d1.toFixed(0)}) → ${d > 0 ? 'вверх' : 'вниз'}`,
+      `Stochastik M${tf}: %K kreuzt %D ${d > 0 ? 'nach oben unter ' + LO : 'nach unten über ' + HI}`, `Stochastic M${tf}: %K crossed %D ${d > 0 ? 'up below ' + LO : 'down above ' + HI}`);
+    return Object.assign(sig(d, 85, txt), { noFlip: true, bar: c[n].time, entry: ent, tfLabel: 'M' + tf, expiry: Number(p.expiry) || 120 });
+  },
+  // 27.11.2026 (user): Alligator cross. SMMA of the median price: jaw 13 shift 8, teeth 8 shift 5, lips 5 shift 3 (editable).
+  // WAKE = lips cross teeth on the closed candle while teeth are already on the same side of the jaw (lines fan out);
+  // LT = lips cross teeth, jaw ignored. TF = the strategy's chosen TF (built from M1).
+  n_alligator(x, p) {
+    const now = serverNow(), m1 = x.c; if (!m1 || m1.length < 60) return null;
+    const closed = m1.filter(z => z.time + 60 <= now), tf = parseInt(String((x.userTf && x.userTf[0] === 'M' ? x.userTf : null) || 'M1').slice(1), 10) || 1;
+    const c = tf === 1 ? closed : I.resample(closed, tf); const n = c.length - 1;
+    const JL = Math.max(2, +p.al_jaw || 13), JS = Math.max(0, +p.al_jaw_s || 8), TL = Math.max(2, +p.al_teeth || 8), TS = Math.max(0, +p.al_teeth_s || 5), LL = Math.max(1, +p.al_lips || 5), LS = Math.max(0, +p.al_lips_s || 3);
+    if (n < JL + JS + 5) return null;
+    const smma = (v, len) => { const o = Array(v.length).fill(null); let s = 0; for (let i = 0; i < v.length; i++) { if (i < len) { s += v[i]; if (i === len - 1) o[i] = s / len; } else o[i] = (o[i - 1] * (len - 1) + v[i]) / len; } return o; };
+    const med = c.map(k => (k.high + k.low) / 2), J = smma(med, JL), T = smma(med, TL), Lp = smma(med, LL);
+    const at = (a, sh, i) => a[i - sh], j1 = at(J, JS, n), t0 = at(T, TS, n - 1), t1 = at(T, TS, n), l0 = at(Lp, LS, n - 1), l1 = at(Lp, LS, n);
+    if ([j1, t0, t1, l0, l1].some(v => v == null)) return null;
+    const cr = l0 <= t0 && l1 > t1 ? 1 : l0 >= t0 && l1 < t1 ? -1 : 0; if (!cr) return null;
+    if ((p.al_mode || 'WAKE') === 'WAKE' && (t1 - j1) * cr <= 0) return null;
+    const d = cr; if (d > 0 ? p.al_buy === false : p.al_sell === false) return null;
+    const txt = L(`аллигатор на M${tf}: губы пересекли зубы ${d > 0 ? 'вверх' : 'вниз'}${(p.al_mode || 'WAKE') === 'WAKE' ? ', линии раскрываются' : ''} → ${d > 0 ? 'вверх' : 'вниз'}`,
+      `Alligator M${tf}: Lippen kreuzen Zähne ${d > 0 ? 'nach oben' : 'nach unten'}`, `Alligator M${tf}: lips crossed teeth ${d > 0 ? 'up' : 'down'}`);
+    return Object.assign(sig(d, 85, txt), { noFlip: true, bar: c[n].time, tf: 'M' + tf, expiry: Number(p.expiry) || 120 });
+  },
+  // 28.11.2026 (user): Alligator leaving a narrow range. Before: af_n candles in a narrow range (high-low of them <= af_rng x the
+  // average candle range of the 100 candles before) with the Alligator asleep (lines tangled / not fanned on >= af_sleep % of those
+  // candles). Now: the first candle where the lines open in one direction (lips > teeth > jaw for CALL, the reverse for PUT),
+  // optionally the close beyond the range (af_brk) and a candle of the signal colour (af_col). Not a success probability.
+  n_algflat(x, p) {
+    const now = serverNow(), m1 = x.c; if (!m1 || m1.length < 60) return null;
+    const closed = m1.filter(z => z.time + 60 <= now), tf = parseInt(String((x.userTf && x.userTf[0] === 'M' ? x.userTf : null) || 'M1').slice(1), 10) || 1;
+    const c = tf === 1 ? closed : I.resample(closed, tf); if (!c) return null; const n = c.length - 1;
+    const JL = Math.max(2, +p.af_jaw || 13), JS = Math.max(0, +p.af_jaw_s || 8), TL = Math.max(2, +p.af_teeth || 8), TS = Math.max(0, +p.af_teeth_s || 5), LL = Math.max(1, +p.af_lips || 5), LS = Math.max(0, +p.af_lips_s || 3);
+    const N = Math.max(4, +p.af_n || 12); if (n < N + JL + JS + 30) return null;
+    const smma = (v, len) => { const o = Array(v.length).fill(null); let s = 0; for (let i = 0; i < v.length; i++) { if (i < len) { s += v[i]; if (i === len - 1) o[i] = s / len; } else o[i] = (o[i - 1] * (len - 1) + v[i]) / len; } return o; };
+    const med = c.map(k => (k.high + k.low) / 2), J = smma(med, JL), T = smma(med, TL), Lp = smma(med, LL);
+    const fan = i => { const j = J[i - JS], t = T[i - TS], l = Lp[i - LS]; if (j == null || t == null || l == null) return null; return l > t && t > j ? 1 : l < t && t < j ? -1 : 0; };
+    const d = fan(n), f0 = fan(n - 1); if (!d || f0 == null || f0 === d) return null;
+    if (d > 0 ? p.af_buy === false : p.af_sell === false) return null;
+    const fl = c.slice(n - N, n); let hi = -Infinity, lo = Infinity; for (const k of fl) { hi = Math.max(hi, k.high); lo = Math.min(lo, k.low); }
+    const base = c.slice(Math.max(0, n - N - 100), n - N), avg = base.reduce((t, k) => t + (k.high - k.low), 0) / Math.max(1, base.length); if (!(avg > 0)) return null;
+    // 28.11.2026 (user): af_flat off = every first opening of the Alligator (not only after a narrow range); a narrow range before is then only named on the card.
+    const R = (hi - lo) / avg; let sl = 0; for (let i = n - N; i < n; i++) if (!fan(i)) sl++;
+    const isFlat = R <= (Number(p.af_rng) || 3) && 100 * sl / N >= (p.af_sleep == null ? 60 : +p.af_sleep), onlyFlat = p.af_flat !== false;
+    if (onlyFlat && !isFlat) return null;
+    const k = c[n]; if (p.af_col !== false && !((k.close - k.open) * d > 0)) return null;
+    // 28.11.2026 (user): too late entries – af_far: no signal when the close is already more than af_far ATR(14) beyond the jaw;
+    // af_zone: no CALL when Stochastic 14/3/3 >= af_zone or Williams %R(14) >= -(100 - af_zone), PUT mirrored. 0 = off.
+    const FAR = p.af_far == null ? 1.5 : +p.af_far, ZN = p.af_zone == null ? 80 : +p.af_zone;
+    if (FAR > 0) { const at = I.atr(c, 14)[n], jv = J[n - JS]; if (at > 0 && jv != null && (k.close - jv) * d > FAR * at) return null; }
+    if (ZN > 0) { const sk = I.stoch(c, 14, 3, 3).k[n]; let hh = -Infinity, ll = Infinity; for (let j = n - 13; j <= n; j++) { hh = Math.max(hh, c[j].high); ll = Math.min(ll, c[j].low); }
+      const wr = hh > ll ? -100 * (hh - k.close) / (hh - ll) : -50;
+      if (d > 0 ? (sk != null && sk >= ZN) || wr >= -(100 - ZN) : (sk != null && sk <= 100 - ZN) || wr <= -ZN) return null; }
+    if (onlyFlat && p.af_brk !== false && !(d > 0 ? k.close > hi : k.close < lo)) return null;
+    const txt = L(`аллигатор на M${tf} раскрылся ${d > 0 ? 'вверх' : 'вниз'}${isFlat ? ` после узкого флэта ${N} свечей (диапазон ${R.toFixed(1)} ср. свечи)` : ''}${onlyFlat && p.af_brk !== false ? ', закрытие за границей флэта' : ''}`,
+      `Alligator M${tf} öffnet ${d > 0 ? 'nach oben' : 'nach unten'} nach engem Seitwärtsmarkt`, `Alligator M${tf} opens ${d > 0 ? 'up' : 'down'} after a narrow range`);
+    return Object.assign(sig(d, 85, txt), { noFlip: true, bar: k.time, tf: 'M' + tf, expiry: Number(p.expiry) || 120 });
+  },
+  // 28.11.2026 (user, YouTube video): M1 candles, 2 min expiry. Signal on the candle where MACD (kt_mf/kt_ms/kt_mg = 11/12/8) line
+  // crosses its signal line (within kt_win candles), when also: the last kt_cnd closed candles have the signal colour, Williams %R
+  // (kt_wr = 11) is in the neutral zone (between -kt_wr_lo and -kt_wr_hi, i.e. -80…-20), and the latest confirmed fractal points the
+  // direction (a low fractal = below the candles for CALL, a high fractal for PUT; not older than kt_frw candles). Not a success probability.
+  n_katy(x, p) {
+    const now = serverNow(), m1 = x.c; if (!m1 || m1.length < 60) return null;
+    const closed = m1.filter(z => z.time + 60 <= now), tf = parseInt(String((x.userTf && x.userTf[0] === 'M' ? x.userTf : null) || 'M1').slice(1), 10) || 1;
+    const c = tf === 1 ? closed : I.resample(closed, tf); if (!c || c.length < 40) return null; const n = c.length - 1;
+    const mc = I.macd(c.map(z => z.close), Math.max(1, +p.kt_mf || 11), Math.max(2, +p.kt_ms || 12), Math.max(1, +p.kt_mg || 8)).hist;
+    // 28.11.2026 (user): MACD cross enters too late – trigger switchable: Stochastic kt_sk/kt_sks/kt_sd (14/3/3) %K × %D on the last
+    // candle (kt_st_on) and / or MACD (kt_macd_on). Both on = the Stochastic cross is the trigger, MACD only has to be on the same
+    // side (line above / below its signal). Only MACD on = the MACD cross is the trigger. Both off = no signal.
+    const W = Math.max(1, +p.kt_win || 1), stOn = p.kt_st_on !== false, mOn = p.kt_macd_on === true; let d = 0, trig = '';
+    const mX = () => { for (let j = n; j > n - W && j > 0; j--) { const h0 = mc[j - 1], h1 = mc[j]; if (h0 == null || h1 == null) continue; if (h0 <= 0 && h1 > 0) return 1; if (h0 >= 0 && h1 < 0) return -1; } return 0; };
+    if (stOn) { const st = I.stoch(c, Math.max(2, +p.kt_sk || 14), Math.max(1, +p.kt_sks || 3), Math.max(1, +p.kt_sd || 3)), k0 = st.k[n - 1], k1 = st.k[n], d0 = st.d[n - 1], d1 = st.d[n];
+      if ([k0, k1, d0, d1].some(v => v == null)) return null; d = k0 <= d0 && k1 > d1 ? 1 : k0 >= d0 && k1 < d1 ? -1 : 0; if (!d) return null;
+      trig = `стохастик ${+p.kt_sk || 14}/${+p.kt_sks || 3}/${+p.kt_sd || 3} пересечение ${d > 0 ? 'вверх' : 'вниз'} (K ${k1.toFixed(0)})`;
+      if (mOn) { if (mc[n] == null || mc[n] * d <= 0) return null; trig += `, MACD ${d > 0 ? 'выше' : 'ниже'} сигнальной`; } }
+    else if (mOn) { d = mX(); if (!d || (d > 0 ? mc[n] <= 0 : mc[n] >= 0)) return null; trig = `MACD ${+p.kt_mf || 11}/${+p.kt_ms || 12}/${+p.kt_mg || 8} пересечение ${d > 0 ? 'вверх' : 'вниз'}`; }
+    else return null;
+    if (d > 0 ? p.kt_buy === false : p.kt_sell === false) return null;
+    const CN = Math.max(0, +p.kt_cnd || 0); for (let j = n; j > n - CN; j--) if (!((c[j].close - c[j].open) * d > 0)) return null;
+    const WN = Math.max(2, +p.kt_wr || 11); let hh = -Infinity, ll = Infinity; for (let j = n - WN + 1; j <= n; j++) { hh = Math.max(hh, c[j].high); ll = Math.min(ll, c[j].low); }
+    const wr = hh > ll ? -100 * (hh - c[n].close) / (hh - ll) : -50; const WH = p.kt_wr_hi == null ? 20 : +p.kt_wr_hi, WL = p.kt_wr_lo == null ? 80 : +p.kt_wr_lo;
+    if (wr > -WH || wr < -WL) return null;
+    let frTxt = '';
+    // 28.11.2026 (user): as in the video – the signal only on the 2nd or 3rd candle after the fractal candle (a fractal is confirmed
+    // 2 candles later), so: a fractal of the signal side (low for CALL, high for PUT) whose candle is 2…kt_frw (3) candles back.
+    if (p.kt_fr !== false) { const MX = Math.max(2, +p.kt_frw || 3), q = c.slice(-(MX + 3)), fr = I.fractals(q).filter(f => f.type === (d > 0 ? 'low' : 'high'));
+      const f = fr.filter(z => { const ag = q.length - 1 - z.i; return ag >= 2 && ag <= MX; }).pop(); if (!f) return null;
+      frTxt = `, фрактал ${d > 0 ? 'снизу' : 'сверху'} ${q.length - 1 - f.i} св. назад`; }
+    const txt = L(`${trig} на M${tf}${CN ? `, ${CN} ${d > 0 ? 'зелёные' : 'красные'} свечи` : ''}, Williams %R ${wr.toFixed(0)} (нейтрально)${frTxt}`,
+      `MACD-Kreuzung ${d > 0 ? 'nach oben' : 'nach unten'}, Williams %R ${wr.toFixed(0)}`, `MACD cross ${d > 0 ? 'up' : 'down'}, Williams %R ${wr.toFixed(0)}`);
+    return Object.assign(sig(d, 85, txt), { noFlip: true, bar: c[n].time, tf: 'M' + tf, expiry: Number(p.expiry) || 120 });
+  },
+  // 27.11.2026 (user): range edge, regular Forex pairs only (never OTC). Price in the top / bottom fx_zone of the M15 range of the
+  // last fx_rng hours, M5 stochastic 14/3/3 beyond fx_st / 100-fx_st, M1 trigger = reversal candle (2 one way, 1 back) or tweezer
+  // (0.2 ATR) pointing back into the range -> signal towards the middle. Hours local UTC+1. History OANDA 1 year, 10 pairs:
+  // best hours + pairs + stoch 90/10, 15 min: 57.0 % (chosen) / 55.4 % (check half), ~10 a day.
+  n_fxedge(x, p) {
+    const isOtc = x.otc || /_otc$/i.test(String(x.asset || '')); if (isOtc && !p.fx_otc) return null; // 27.11.2026 (user): OTC only as an experiment (fx_otc)
+    const now = serverNow(), m1 = (x.c || []).filter(z => z.time + 60 <= now); if (m1.length < 30) return null;
+    const sym = String(x.asset || '').replace(/_otc$/i, '').replace(/[^A-Z]/gi, '').toUpperCase();
+    if ((p.fx_pairs || 'BEST') === 'BEST' && !isOtc && !['EURUSD', 'GBPUSD', 'GBPJPY', 'USDJPY', 'EURGBP'].includes(sym)) return null;
+    const n = m1.length - 1, k = m1[n], hr = new Date((k.time + 3600) * 1000).getUTCHours(), hm = p.fx_hours || 'BEST';
+    if (hm === 'BEST' && ![2, 3, 14, 15, 17, 21, 22, 23].includes(hr)) return null;
+    if (hm === 'NO_BAD' && [0, 5, 6, 8, 16].includes(hr)) return null;
+    const ctx = x.ctx || {}, m15 = (ctx.M15 && ctx.M15.length > 20 ? ctx.M15 : I.resample(m1, 15)).filter(z => z.time + 900 <= now + 60), m5 = (ctx.M5 && ctx.M5.length > 25 ? ctx.M5 : I.resample(m1, 5)).filter(z => z.time + 300 <= now + 60);
+    const NB = Math.max(4, Math.round((Number(p.fx_rng) || 4) * 4)); if (m15.length < NB || m5.length < 22) return null;
+    let hi = -Infinity, lo = Infinity; for (const z of m15.slice(-NB)) { hi = Math.max(hi, z.high); lo = Math.min(lo, z.low); }
+    const rng = hi - lo; if (!(rng > 0)) return null; const pos = (k.close - lo) / rng, Z = Number(p.fx_zone) || 0.15;
+    const zone = pos >= 1 - Z ? 1 : pos <= Z ? -1 : 0; if (!zone) return null;
+    const st = I.stoch(m5, 14, 3, 3), K = st.k[st.k.length - 1], LV = Number(p.fx_st) || 90; if (K == null || !(zone > 0 ? K >= LV : K <= 100 - LV)) return null;
+    const col = z => (z.close > z.open ? 1 : z.close < z.open ? -1 : 0), d = -zone;
+    let trig = '';
+    if (col(k) === d && col(m1[n - 1]) === -d && col(m1[n - 2]) === -d) trig = L('разворотная свеча', 'Umkehrkerze', 'reversal candle');
+    else { const a = I.atr(m1, 14)[n], pv = m1[n - 1]; if (a > 0 && n > 11) { let h10 = -Infinity, l10 = Infinity; for (let j = n - 10; j <= n; j++) { h10 = Math.max(h10, m1[j].high); l10 = Math.min(l10, m1[j].low); }
+      if (d < 0 && col(pv) > 0 && col(k) < 0 && Math.abs(k.high - pv.high) <= 0.2 * a && Math.max(k.high, pv.high) >= h10) trig = L('пинцет', 'Pinzette', 'tweezers');
+      if (d > 0 && col(pv) < 0 && col(k) > 0 && Math.abs(k.low - pv.low) <= 0.2 * a && Math.min(k.low, pv.low) <= l10) trig = L('пинцет', 'Pinzette', 'tweezers'); } }
+    if (!trig) return null; if (d > 0 ? p.fx_buy === false : p.fx_sell === false) return null;
+    const txt = L(`цена у ${zone > 0 ? 'верха' : 'низа'} диапазона M15 за ${NB / 4} ч (${Math.round(pos * 100)} %), стохастик M5 ${Math.round(K)}, ${trig.ru || trig} → ${d > 0 ? 'вверх' : 'вниз'} к середине`,
+      `Preis am ${zone > 0 ? 'oberen' : 'unteren'} Rand der M15-Spanne, Stoch M5 ${Math.round(K)}`, `price at the ${zone > 0 ? 'top' : 'bottom'} of the M15 range, stoch M5 ${Math.round(K)}`);
+    return Object.assign(sig(d, 85, txt), { noFlip: true, bar: k.time, expiry: Number(p.expiry) || 900 });
   },
   n_tweezer(x, p) {
     const tf = p.tw_tf || 'M1', pm = parseInt(tf.slice(1), 10) || 1, now = serverNow(), m1 = x.c; if (!m1 || m1.length < 40) return null;
@@ -1460,6 +1681,8 @@ const S = {
     if (Math.abs(k.high - pv.high) <= tol && col(pv) > 0 && col(k) < 0 && Math.max(k.high, pv.high) >= hiN) d = -1;
     else if (Math.abs(k.low - pv.low) <= tol && col(pv) < 0 && col(k) > 0 && Math.min(k.low, pv.low) <= loN) d = 1;
     if (!d || (d > 0 ? p.tw_buy === false : p.tw_sell === false)) return null;
+    // 27.11.2026 (user): protection from the saw – before the tweezer at least tw_run candles of one colour in a row (candle 1 included).
+    const RUN = Number(p.tw_run) || 0; if (RUN > 1) { let r = 0; for (let j = q - 1; j >= 0 && col(c[j]) === col(pv); j--) r++; if (r < RUN) return null; }
     let tr = '';
     if (p.tw_trend && p.tw_trend !== 'OFF') { const tm = parseInt(String(p.tw_trend).slice(1), 10) || 5, tc = I.resample(m1.filter(z => z.time + 60 <= now), tm);
       if (!tc || tc.length < 22) return null; const cl = tc.map(z => z.close), f = I.ema(cl, 9), sl = I.ema(cl, 21), n = cl.length - 1;
@@ -1473,7 +1696,7 @@ const S = {
   n_pin(x, p) {
     const tf = p.pn_tf || 'M1', pm = parseInt(tf.slice(1), 10) || 1, now = serverNow();
     const m1 = x.c; if (!m1 || m1.length < 40) return null;
-    const early = Number(p.pn_early) || 0;
+    const early = p.pn_early_on === false ? 0 : Number(p.pn_early) || 0; // 28.11.2026 (user): early signal on/off
     // Candles of the TF incl. the forming one (live) when early is on; else only closed.
     const all = pm === 1 ? m1.slice() : I.resample(m1, pm, true);
     let last = all.length - 1; const formingK = all[last].time + pm * 60 > now;
@@ -1487,13 +1710,18 @@ const S = {
     const at = j => pinAt(c, a, j, p);
     const r = at(q); if (!r) return null;
     const d = -r.D; if (d > 0 ? p.pn_buy === false : p.pn_sell === false) return null;
+    // 28.11.2026 (user): only with the trend – EMA pn_ema (50) on this TF: price above a rising EMA = only CALL (the small candle
+    // ends a pullback down), below a falling EMA = only PUT; flat / against = no signal.
+    let trTxt = ''; if (p.pn_ema_on) { const per = Math.max(5, Number(p.pn_ema) || 50), e = I.ema(c.map(z => z.close), per);
+      if (e[q] == null || e[q - 3] == null) return null; const t = c[q].close > e[q] && e[q] > e[q - 3] ? 1 : c[q].close < e[q] && e[q] < e[q - 3] ? -1 : 0;
+      if (t !== d) return null; trTxt = `, по тренду EMA ${per}`; }
     const back = Math.max(r.n, Math.ceil((Number(p.expiry) || 180) / 60 / pm));
     for (let j = Math.max(21, q - back); j < q; j++) if (pinAt(c, a, j, p)) return null;
     const isEarly = q === last && formingK, TF = 'M' + pm;
     const txt = L(`${isEarly ? `⏰ за ${Math.round(left)} с до закрытия: ` : ''}импульс ${r.n} свечей ${r.D > 0 ? 'вверх' : 'вниз'} на ${TF} (${r.big} больших от ${p.pn_big_atr} ATR), свеча-остановка: тело ${r.stopPct} % от средних, хвост ${r.tail} % → разворот`,
       `${isEarly ? `⏰ ${Math.round(left)} s vor Schluss: ` : ''}Impuls ${r.n} Kerzen ${r.D > 0 ? 'aufwärts' : 'abwärts'} auf ${TF} (${r.big} große ab ${p.pn_big_atr} ATR), Stoppkerze: Körper ${r.stopPct} % der großen, Docht ${r.tail} % → Umkehr`,
       `${isEarly ? `⏰ ${Math.round(left)} s before the close: ` : ''}impulse of ${r.n} candles ${r.D > 0 ? 'up' : 'down'} on ${TF} (${r.big} big from ${p.pn_big_atr} ATR), stop candle: body ${r.stopPct} % of the big ones, wick ${r.tail} % → reversal`);
-    return Object.assign(sig(d, 75, txt), { noFlip: true, bar: c[q].time, expiry: Number(p.expiry) || 180, ...(isEarly ? { entry: c[q].time + pm * 60 } : {}) });
+    return Object.assign(sig(d, 75, trTxt ? { ...txt, ru: txt.ru + trTxt } : txt), { noFlip: true, bar: c[q].time, expiry: Number(p.expiry) || 180, ...(isEarly ? { entry: c[q].time + pm * 60 } : {}) });
   },
   // Signal 1 against the jump at the close of the first minute; signal 2 with the jump at the close of minute 1 + after.
   // Early: in the last sp_early seconds of that minute (Pocket Option time), entry at the minute's close.
@@ -1722,9 +1950,11 @@ function evaluate(candlesByTf, enabled, settings) {
     // the first one wins. None chosen = the strategy's own settings.
     const chosen = (settings.strat_presets?.[name] || []).map(n => PRESETS[name]?.[n]).filter(Boolean);
     const sets = chosen.length ? chosen.map(pr => ({ p: { ...base, ...pr.values }, pr })) : [{ p: base, pr: null }];
-    for (const tf of settings.strat_tfs?.[name] || ['M1']) {
+    // 26.11.2026: n_macross builds M2/M5/M15 itself from M1 – fed M2 candles it made fake 4-minute candles (wrong crosses).
+    for (const tf of (name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat') ? ['M1'] : (settings.strat_tfs?.[name] || ['M1'])) {
       const c = candlesByTf[tf]; if (!c || c.length < 60) continue;
-      const x = (ctxs[tf] ??= ctx(c)); x.tfMin = (parseInt(tf.slice(1), 10) || 1) / (tf[0] === 'S' ? 60 : 1); // S15 = 0.25 min, not 15 (19.11.2026: gave 45-min expiries)
+      const x = (ctxs[tf] ??= ctx(c)); if (name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat') x.userTf = (settings.strat_tfs?.[name] || [])[0]; // the TF chosen for the strategy = its search TF
+      x.tfMin = (parseInt(tf.slice(1), 10) || 1) / (tf[0] === 'S' ? 60 : 1); // S15 = 0.25 min, not 15 (19.11.2026: gave 45-min expiries). 27.11.2026: was commented out by mistake in 1.0.243 – n_levelstoch / n_lsweather gave nothing
       x.ctx = candlesByTf.ctx; x.otc = !!candlesByTf.otc; x.asset = candlesByTf.asset; // higher timeframes from their own history (M5/M15), for multi-timeframe strategies
       // Lab strategies have their own three stages, risk checks run in the engine; no general filters here.
       if (LAB.STRAT[name]) {
@@ -1742,7 +1972,7 @@ function evaluate(candlesByTf, enabled, settings) {
         if (r && r.dir) {
           wkey = `${candlesByTf.asset || '?'}|${tf}|${c[c.length - 1].time}|${r.bar || ''}|${r.dir}`;
           if (set === sets[0] || !wfound) { whyAdd(name, wkey, 'found'); wfound = true; }
-          if (name === 'n_spike5' || name === 'n_tweezer' || name === 'n_macross' || passesFilters(x, set.p, r, META[name][1]) && marketOk(x, set.p, set.p.follow_move && !r.noFlip ? -r.dir : r.dir)) { s = r; p = set.p; pr = set.pr; break; }
+          if (name === 'n_spike5' || name === 'n_tweezer' || name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat' || passesFilters(x, set.p, r, META[name][1]) && marketOk(x, set.p, set.p.follow_move && !r.noFlip ? -r.dir : r.dir)) { s = r; p = set.p; pr = set.pr; break; }
           wlast = 'filters';
         }
       }
@@ -1752,11 +1982,11 @@ function evaluate(candlesByTf, enabled, settings) {
       if (x.rg === undefined) x.rg = I.regime(c, c.length - 1, settings);
       // Backtest 04.11.2026 (17 OTC pairs, 5 days M1): CHAOS 36 % (n 70, CI up to 47 %) → skipped by default (chaos_skip);
       // the type mapping gave no gain (trend strategies not better in TREND, reversal ones not better in RANGE) → opt-in.
-      if (name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && x.rg && x.rg.regime === 'CHAOS' && settings.chaos_skip !== false) { whyAdd(name, wkey, 'chaos'); continue; }
+      if (name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat' && x.rg && x.rg.regime === 'CHAOS' && settings.chaos_skip !== false) { whyAdd(name, wkey, 'chaos'); continue; }
       // General market strictness for all strategies and pairs (mkt_level 0–3, user 08.11.2026): weak markets are skipped.
       // ATR now / the pair's average ATR in the window, ADX, and a big candle among the last 10 (× average range).
       const ML = MKT_LEVELS[Number(settings.mkt_level) || 0];
-      if (ML && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross') {
+      if (ML && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat') {
         if (x.mkt === undefined) {
           const n = c.length - 1, a = x.atr, ad = x.adx[n];
           let sum = 0, cnt = 0; for (let j = 14; j < n; j++) if (a[j] > 0) { sum += a[j]; cnt++; }
@@ -1768,7 +1998,7 @@ function evaluate(candlesByTf, enabled, settings) {
       }
       // Small candles (rg_vol, 0 = off): average size of the last 5 candles / average of the pair's other candles on this timeframe.
       const minVol = Number(settings.rg_vol ?? 0.7);
-      if (minVol > 0 && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross') {
+      if (minVol > 0 && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat') {
         if (x.volRatio === undefined) {
           const sz = k => k.high - k.low, n5 = c.length - 5;
           const a5 = c.slice(n5).reduce((t, k) => t + sz(k), 0) / 5, rest = c.slice(0, n5).reduce((t, k) => t + sz(k), 0) / n5;
@@ -1778,7 +2008,7 @@ function evaluate(candlesByTf, enabled, settings) {
       }
       // regime_mode: off | auto (by strategy type) | trend (only in TREND) | range (only in RANGE, ADX below rg_range_adx).
       const rm = settings.regime_mode || (settings.regime_filter ? 'auto' : 'off');
-      if (x.rg && rm !== 'off' && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross') {
+      if (x.rg && rm !== 'off' && name !== 'n_sharp' && name !== 'n_levelstoch' && name !== 'n_lsweather' && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat') {
         const want = rm === 'auto' ? (META[name][1] === 'trend' ? 'TREND' : 'RANGE') : rm.toUpperCase();
         if (x.rg.regime !== want) { whyAdd(name, wkey, 'regime'); continue; }
         if (want === 'RANGE' && x.rg.adx >= (Number(settings.rg_range_adx) || 25)) { whyAdd(name, wkey, 'regime'); continue; }
@@ -1798,7 +2028,7 @@ function evaluate(candlesByTf, enabled, settings) {
       const n = parseInt(tf.slice(1), 10) || 1, tfSec = tf[0] === 'S' ? n : n * 60; // S10 = 10 s, M5 = 300 s
       let expiry = s.expiry || p.expiry; if (!expiry || expiry === 'auto') expiry = tfSec;
       whyAdd(name, wkey, 'passed');
-      out.push({ ...s, strategy: name, tf, mode, expiry: Number(expiry), strength: clamp(s.strength), whyKey: wkey });
+      out.push({ ...s, strategy: name, tf: s.tfLabel || tf, mode, expiry: Number(expiry), strength: clamp(s.strength), whyKey: wkey });
     }
   }
   return out;
@@ -1906,7 +2136,7 @@ const HELP = {
       L('Строже — не значит прибыльнее: см. таблицу проверки. Проверяйте только на демо.', 'Strenger heißt nicht profitabler: siehe Prüftabelle. Nur auf Demo testen.', 'Stricter does not mean more profitable: see the test table. Test on demo only.'),
     ],
   }],
-}, LABELS = {}, OWN_LOGIC = ['n_macross', 'n_tweezer', 'n_spike5', 'n_levelrev', 'n_deeprev', 'n_strongtrend', 'n_trendpull', 'n_levelstoch', 'n_lsweather', 'n_bbrsi', 'n_adxonly', 'n_serrev', 'n_trend15', 'n_preclose', 'n_fractal', 'n_market', 'n_emastart', 'n_run', 'n_pin'];
+}, LABELS = {}, OWN_LOGIC = ['n_algflat', 'n_katy', 'n_fxedge', 'n_alligator', 'n_stochx', 'n_macross', 'n_tweezer', 'n_spike5', 'n_levelrev', 'n_deeprev', 'n_strongtrend', 'n_trendpull', 'n_levelstoch', 'n_lsweather', 'n_bbrsi', 'n_adxonly', 'n_serrev', 'n_trend15', 'n_preclose', 'n_fractal', 'n_market', 'n_emastart', 'n_run', 'n_pin'];
 // Move start: EMA slope (user 15.11.2026).
 LABELS.n_emastart = {
   es_mode: L('Режим сигнала', 'Signalart', 'Signal mode'), es_tf: L('Таймфрейм скользящей', 'Zeitrahmen des Durchschnitts', 'Moving average timeframe'),
@@ -1953,32 +2183,122 @@ HELP.n_run = [{ title: L3('Описание стратегии', 'Strategiebesch
   L3('Три независимых режима, у каждого свой таймфрейм, экспирация, CALL/PUT и фильтры. Если два режима на одной свече дали разные направления — сигнала нет. M5/M15 проверяются только в момент закрытия своей свечи. В причине — расстояние до ближайшей точки разворота против сигнала (в ATR) и DI. На истории (OTC): серия с запасом 2–4 ATR 51–56 %, зоны ≈ 50 %, откат M15 52–55 %. Это не доказательство.',
     'Drei unabhängige Modi mit eigenem Zeitrahmen, Ablauf, CALL/PUT und Filtern. Geben zwei Modi auf einer Kerze verschiedene Richtungen – kein Signal. M5/M15 nur beim Schluss ihrer Kerze. Im Grund: Abstand zum nächsten Wendepunkt gegen das Signal (ATR) und DI. Historie (OTC): Serie mit 2–4 ATR Raum 51–56 %, Zonen ≈ 50 %, Rücklauf M15 52–55 %. Kein Beweis.',
     'Three independent modes, each with its own TF, expiry, CALL/PUT and filters. Opposite directions on one candle = no signal. M5/M15 only at their candle close. The reason shows the distance to the nearest swing against the signal (ATR) and DI. History (OTC): series with 2–4 ATR room 51–56 %, zones ≈ 50 %, M15 pullback 52–55 %. Not proof.')] }];
+LABELS.n_stochx = {
+  expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), st_k: L3('%K, период', '%K Periode', '%K period'), st_ks: L3('%K, сглаживание', '%K Glättung', '%K smoothing'), st_d: L3('%D, период', '%D Periode', '%D period'),
+  st_hi: L3('Верхняя зона (PUT), выше …', 'Obere Zone (PUT), über …', 'Upper zone (PUT), above …'), st_lo: L3('Нижняя зона (CALL), ниже …', 'Untere Zone (CALL), unter …', 'Lower zone (CALL), below …'),
+  st_strict: L3('Строгая зона: само пересечение тоже за границей (обе линии)', 'Strenge Zone: auch die Kreuzung jenseits der Grenze', 'Strict zone: the cross itself beyond the level'),
+  st_engulf: L3('Свеча сигнала — поглощение в сторону сигнала', 'Signalkerze = Engulfing', 'Signal candle = engulfing'),
+  st_confirm: L3('Ждать разворота: сигнал на следующей свече, когда обе линии уже повернули', 'Auf Umkehr warten (nächste Kerze, beide Linien gedreht)', 'Wait for the turn (next candle, both lines turned)'),
+  st_macd: L3('Подтверждение MACD: сигнал, когда гистограмма пересекла ноль в сторону сигнала (линии MACD пересеклись)', 'MACD-Bestätigung: Histogramm kreuzt Null', 'MACD confirmation: histogram crosses zero'),
+  st_mf: L3('MACD: быстрая', 'MACD schnell', 'MACD fast'), st_ms: L3('MACD: медленная', 'MACD langsam', 'MACD slow'), st_mg: L3('MACD: сигнальная', 'MACD Signal', 'MACD signal'),
+  st_mwin: L3('MACD ждёт стохастик не дольше … свечей', 'MACD wartet höchstens … Kerzen', 'MACD waits at most … candles'),
+  st_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), st_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
+GROUPS.n_stochx = [
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Таймфрейм поиска — таймфрейм стратегии (M2 по умолчанию). Вход — на закрытии свечи пересечения.', 'Such-ZR = ZR der Strategie.', 'Search TF = strategy TF.'), keys: ['expiry', 'st_buy', 'st_sell'] },
+  { title: L3('Стохастик', 'Stochastik', 'Stochastic'), desc: L3('%K пересекает %D только в крайней зоне: оба выше верхней границы — PUT, оба ниже нижней — CALL. Границы можно ставить 85/15, 90/10 и т. д.', '%K kreuzt %D nur in der Extremzone.', '%K crosses %D only in the extreme zone.'), keys: ['st_strict', 'st_confirm', 'st_engulf', 'st_hi', 'st_lo', 'st_k', 'st_ks', 'st_d', 'st_macd', 'st_mf', 'st_ms', 'st_mg', 'st_mwin'] },
+];
 LABELS.n_macross = {
   expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), ma_tf: L3('Таймфрейм входа', 'Einstiegs-ZR', 'Entry TF'), ma_type: L3('Тип скользящих', 'MA-Typ', 'MA type'),
   ma_fast: L3('Быстрая скользящая, длина', 'Schnelle MA, Länge', 'Fast MA length'), ma_slow: L3('Медленная скользящая, длина', 'Langsame MA, Länge', 'Slow MA length'),
+  ma_m15ok: L3('Разворот M15 пропускать: нет сигнала, если M15 повернул только на последней свече', 'M15-Umkehr überspringen', 'Skip a fresh M15 turn'),
   ma_m15age: L3('M15 держит направление 2–3 свечи (не свежий и не старый)', 'M15 seit 2–3 Kerzen in Richtung', 'M15 in direction for 2–3 candles'), ma_prev: L3('Перед пересечением есть свеча цвета сигнала', 'Vor der Kreuzung eine Kerze in Signalfarbe', 'A signal-coloured candle before the cross'),
+  ma_saw_on: L3('Отсекать пилу (на таймфрейме триггера)', 'Säge ausfiltern', 'Filter out saw'), ma_saw: L3('Пила: цена прошла по прямой не меньше … % пути', 'Säge: mind. … % gerade', 'Saw: at least … % straight'), ma_saw_n: L3('Пила: за последние … свечей', 'Säge: letzte … Kerzen', 'Saw: last … candles'),
+  ma_atr_on: L3('Живой рынок по ATR', 'Lebendiger Markt (ATR)', 'Live market (ATR)'), ma_atr: L3('ATR не меньше … × своего среднего за 50 свечей', 'ATR mind. … × Mittel (50)', 'ATR at least … x its 50-candle average'),
+  ma_trade: L3('Торговать: TREND — только по тренду, FLAT — только в боковике (при выборе M5/M15 выключаются сами, при уходе с FLAT — включаются), ALL — везде (тренд/боковик по ADX 14 на таймфрейме стратегии)', 'Handeln: TREND – nur im Trend, FLAT – nur Seitwärts, ALL – überall (ADX 14)', 'Trade: TREND – only in a trend, FLAT – only sideways, ALL – both (ADX 14)'),
+  ma_adx: L3('Тренд, если ADX от …, ниже — боковик', 'Trend ab ADX …, darunter seitwärts', 'Trend if ADX from …, below = sideways'),
+  ma_mode: L3('Режим: NEW — с проверками свечи и ранним сигналом, CLASSIC — первая версия (только пересечение + фильтры), BOTH — оба сразу (карточка CLASSIC с меткой «КЛАССИКА»)', 'Modus: NEW / CLASSIC (erste Version)', 'Mode: NEW / CLASSIC (first version)'), ma_m2f: L3('Фильтр M2 (когда триггер не M2)', 'Filter M2', 'M2 filter'),
+  ma_early: L3('Ранний сигнал: за … с до закрытия свечи пересечения (0 = только по закрытию)', 'Frühes Signal: … s vor Schluss der Kreuzungskerze (0 = nur beim Schluss)', 'Early signal: … s before the cross candle closes (0 = only at the close)'),
+  ma_body: L3('Свеча пересечения не меньше … ATR (отсекает «доджи»-пересечения, 0 = выкл)', 'Kreuzungskerze mind. … ATR', 'Cross candle at least … ATR'),
   ma_m5: L3('Подтверждение M5', 'Bestätigung M5', 'Confirm M5'), ma_m15: L3('Подтверждение M15', 'Bestätigung M15', 'Confirm M15'),
   ma_rsi: L3('Фильтр RSI', 'RSI-Filter', 'RSI filter'), ma_rsi_n: L3('Период RSI', 'RSI-Periode', 'RSI period'),
   ma_rsi_mid: L3('CALL: RSI не ниже … (PUT: не выше 100 − …)', 'CALL: RSI mindestens … (PUT: höchstens 100 − …)', 'CALL: RSI at least … (PUT: at most 100 − …)'),
   ma_rsi_max: L3('CALL: RSI не выше … (перекупленность; PUT: не ниже 100 − …)', 'CALL: RSI höchstens … (PUT: mindestens 100 − …)', 'CALL: RSI at most … (PUT: at least 100 − …)'),
   ma_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), ma_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
 GROUPS.n_macross = [
-  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('', '', ''), keys: ['expiry', 'ma_tf', 'ma_buy', 'ma_sell'] },
-  { title: L3('Скользящие', 'Gleitende Durchschnitte', 'Moving averages'), desc: L3('Вход — пересечение быстрой и медленной на таймфрейме входа. На M5 / M15 те же скользящие должны смотреть в ту же сторону (быстрая выше медленной для CALL).', 'Einstieg = Kreuzung; M5/M15 müssen in dieselbe Richtung zeigen.', 'Entry = cross; M5/M15 must point the same way.'), keys: ['ma_type', 'ma_fast', 'ma_slow', 'ma_m5', 'ma_m15', 'ma_m15age', 'ma_prev'] },
-  { title: L3('RSI', 'RSI', 'RSI'), desc: L3('RSI считается на таймфрейме входа по закрытой свече пересечения. CALL — только если RSI от 50 до 70 (импульс вверх, но ещё не перекуплен), PUT — от 30 до 50.', 'RSI auf dem Einstiegs-ZR: CALL bei 50–70, PUT bei 30–50.', 'RSI on the entry TF: CALL at 50–70, PUT at 30–50.'), keys: ['ma_rsi', 'ma_rsi_n', 'ma_rsi_mid', 'ma_rsi_max'] },
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('', '', ''), keys: ['expiry', 'ma_mode', 'ma_trade', 'ma_adx', 'ma_early', 'ma_buy', 'ma_sell'] },
+  { title: L3('Скользящие', 'Gleitende Durchschnitte', 'Moving averages'), desc: L3('Вход — пересечение быстрой и медленной на таймфрейме входа. На M5 / M15 те же скользящие должны смотреть в ту же сторону (быстрая выше медленной для CALL).', 'Einstieg = Kreuzung; M5/M15 müssen in dieselbe Richtung zeigen.', 'Entry = cross; M5/M15 must point the same way.'), keys: ['ma_type', 'ma_fast', 'ma_slow', 'ma_body', 'ma_saw_on', 'ma_saw', 'ma_saw_n', 'ma_atr_on', 'ma_atr', 'ma_m2f', 'ma_m5', 'ma_m15', 'ma_m15ok', 'ma_m15age', 'ma_prev'] },
+  { title: L3('RSI', 'RSI', 'RSI'), desc: L3('RSI считается на таймфрейме входа по свече пересечения. CALL — только если RSI от 50 до 70 (импульс вверх, но ещё не перекуплен), PUT — от 30 до 50.', 'RSI auf dem Einstiegs-ZR: CALL bei 50–70, PUT bei 30–50.', 'RSI on the entry TF: CALL at 50–70, PUT at 30–50.'), keys: ['ma_rsi', 'ma_rsi_n', 'ma_rsi_mid', 'ma_rsi_max'] },
 ];
 HELP.n_macross = [{ title: L3('История', 'Historie', 'History'), body: [
   L3('EMA 2/5 на M2, история OTC 16,7 дня, все пары: без подтверждения ~50 %, с M5, M15 или обоими — 49–51 % на экспирации 2, 4 и 6 мин. SMA так же. Два правила вместе («M15 держит направление 2–3 свечи» + «перед пересечением свеча цвета сигнала»): ~93 в день, на 2 мин 54 / 55 %, на 4–6 мин ~50 %. Найдено перебором ~10 вариантов, не доказано — перепроверить через неделю. Это не вероятность успеха.',
     'EMA 2/5 M2, OTC-Historie: 49–51 % mit jeder Bestätigung. Keine Erfolgswahrscheinlichkeit.', 'EMA 2/5 M2, OTC history: 49–51 % with any confirmation. Not a success probability.')] }];
+HELP.n_alligator = [{ title: L3('История', 'Historie', 'History'), body: [L3('История OTC 19,5 дня, все пары, M1: WAKE (13/8, 8/5, 5/3) ~480 в день, 50–51 % на 1–5 мин; LT ~2000 в день, ~50 %. Быстрые 8/5, 5/3, 3/2 — так же. Это не вероятность успеха, преимущества на истории нет.', 'OTC-Historie M1: ~50 %. Keine Erfolgswahrscheinlichkeit.', 'OTC history M1: ~50 %. Not a success probability.')] }];
+LABELS.n_alligator = {
+  expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), al_mode: L3('Сигнал: WAKE = губы × зубы и линии раскрываются, LT = только губы × зубы', 'WAKE = Lippen × Zähne + Fächer, LT = nur Lippen × Zähne', 'WAKE = lips × teeth + fan, LT = lips × teeth only'),
+  al_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), al_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals'),
+  al_jaw: L3('Челюсть, длина', 'Kiefer, Länge', 'Jaw length'), al_jaw_s: L3('Челюсть, сдвиг', 'Kiefer, Versatz', 'Jaw shift'),
+  al_teeth: L3('Зубы, длина', 'Zähne, Länge', 'Teeth length'), al_teeth_s: L3('Зубы, сдвиг', 'Zähne, Versatz', 'Teeth shift'),
+  al_lips: L3('Губы, длина', 'Lippen, Länge', 'Lips length'), al_lips_s: L3('Губы, сдвиг', 'Lippen, Versatz', 'Lips shift') };
+GROUPS.n_alligator = [
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Таймфрейм — галочка вверху (M1 по умолчанию).', 'Zeitrahmen oben (M1).', 'Timeframe above (M1).'), keys: ['expiry', 'al_mode', 'al_buy', 'al_sell'] },
+  { title: L3('Аллигатор', 'Alligator', 'Alligator'), desc: L3('Сглаженные средние (SMMA) по середине свечи со сдвигом вперёд. Стандарт 13/8, 8/5, 5/3.', 'SMMA des Medianpreises, versetzt. Standard 13/8, 8/5, 5/3.', 'SMMA of the median price, shifted. Default 13/8, 8/5, 5/3.'), keys: ['al_jaw', 'al_jaw_s', 'al_teeth', 'al_teeth_s', 'al_lips', 'al_lips_s'] },
+];
+LABELS.n_algflat = {
+  expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'),
+  af_far: L3('Поздно: не давать сигнал, если цена дальше … ATR от челюсти (0 = выкл)', 'Zu spät: kein Signal, wenn Preis weiter als … ATR vom Kiefer (0 = aus)', 'Too late: no signal beyond … ATR from the jaw (0 = off)'),
+  af_zone: L3('Зона разворота: CALL нет при стохастике 14/3/3 от … или Williams выше −(100−…); PUT наоборот (0 = выкл)', 'Umkehrzone: Stochastik ab … (0 = aus)', 'Reversal zone: stochastic from … (0 = off)'),
+  af_flat: L3('Только после узкого флэта (выкл — любое раскрытие аллигатора)', 'Nur nach engem Seitwärtsmarkt', 'Only after a narrow range'),
+  af_n: L3('Флэт: свечей', 'Seitwärts: Kerzen', 'Range: candles'),
+  af_rng: L3('Флэт узкий: диапазон не больше … средних свечей', 'Enge Spanne: höchstens … Durchschnittskerzen', 'Narrow: range at most … average candles'),
+  af_sleep: L3('Аллигатор спал (линии переплетены) на … % свечей флэта', 'Alligator schlief auf … % der Kerzen', 'Alligator asleep on … % of the candles'),
+  af_brk: L3('Свеча закрылась за границей флэта (только в режиме «после флэта»)', 'Schluss außerhalb der Spanne', 'Close beyond the range'),
+  af_col: L3('Свеча цвета сигнала', 'Kerze in Signalfarbe', 'Candle of the signal colour'),
+  af_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), af_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals'),
+  af_jaw: L3('Челюсть, длина', 'Kiefer, Länge', 'Jaw length'), af_jaw_s: L3('Челюсть, сдвиг', 'Kiefer, Versatz', 'Jaw shift'),
+  af_teeth: L3('Зубы, длина', 'Zähne, Länge', 'Teeth length'), af_teeth_s: L3('Зубы, сдвиг', 'Zähne, Versatz', 'Teeth shift'),
+  af_lips: L3('Губы, длина', 'Lippen, Länge', 'Lips length'), af_lips_s: L3('Губы, сдвиг', 'Lippen, Versatz', 'Lips shift') };
+GROUPS.n_algflat = [
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Сигнал — на первой свече, где линии аллигатора раскрылись в одну сторону после узкого флэта. Таймфрейм — галочка вверху (M1).', 'Signal bei der ersten Öffnung nach engem Seitwärtsmarkt.', 'Signal on the first opening after a narrow range.'), keys: ['expiry', 'af_far', 'af_zone', 'af_brk', 'af_col', 'af_buy', 'af_sell'] },
+  { title: L3('Флэт', 'Seitwärts', 'Range'), desc: L3('Узкий боковик перед сигналом.', 'Enger Seitwärtsmarkt davor.', 'Narrow range before.'), keys: ['af_flat', 'af_n', 'af_rng', 'af_sleep'] },
+  { title: L3('Аллигатор', 'Alligator', 'Alligator'), desc: L3('Стандарт 13/8, 8/5, 5/3.', 'Standard 13/8, 8/5, 5/3.', 'Standard 13/8, 8/5, 5/3.'), keys: ['af_jaw', 'af_jaw_s', 'af_teeth', 'af_teeth_s', 'af_lips', 'af_lips_s'] },
+];
+HELP.n_algflat = [{ title: L3('Как работает', 'Wie es funktioniert', 'How it works'), body: [L3('Перед сигналом: узкий флэт (по умолчанию 12 свечей, диапазон не больше 3 средних свечей), аллигатор спит. Сигнал: линии впервые раскрылись в одну сторону (губы > зубы > челюсть для CALL). Это не вероятность успеха.', 'Enge Spanne, dann Öffnung des Alligators.', 'Narrow range, then the Alligator opens.')] }];
+LABELS.n_katy = {
+  expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'),
+  kt_st_on: L3('Стохастик: сигнал на пересечении %K и %D', 'Stochastik: Signal bei %K × %D', 'Stochastic: signal on %K × %D'),
+  kt_sk: L3('Стохастик: %K', 'Stochastik %K', 'Stochastic %K'), kt_sks: L3('Стохастик: сглаживание', 'Stochastik Glättung', 'Stochastic slowing'), kt_sd: L3('Стохастик: %D', 'Stochastik %D', 'Stochastic %D'),
+  kt_macd_on: L3('MACD: включён (вместе со стохастиком — только фильтр по стороне; без стохастика — сигнал на пересечении MACD)', 'MACD an', 'MACD on'),
+  kt_mf: L3('MACD: быстрая', 'MACD schnell', 'MACD fast'), kt_ms: L3('MACD: медленная', 'MACD langsam', 'MACD slow'), kt_mg: L3('MACD: сигнальная', 'MACD Signal', 'MACD signal'),
+  kt_win: L3('Пересечение MACD не старше … свечей (1 = на последней)', 'MACD-Kreuzung höchstens … Kerzen alt', 'MACD cross at most … candles old'),
+  kt_wr: L3('Williams %R: период', 'Williams %R: Periode', 'Williams %R period'),
+  kt_wr_hi: L3('Williams %R: перекупленность выше −…', 'Williams %R: überkauft über −…', 'Williams %R: overbought above −…'),
+  kt_wr_lo: L3('Williams %R: перепроданность ниже −…', 'Williams %R: überverkauft unter −…', 'Williams %R: oversold below −…'),
+  kt_cnd: L3('Свечей цвета сигнала подряд перед входом (0 = выкл)', 'Kerzen in Signalfarbe vor dem Einstieg (0 = aus)', 'Candles of the signal colour before entry (0 = off)'),
+  kt_fr: L3('Фрактал указывает направление (снизу — CALL, сверху — PUT)', 'Fraktal zeigt die Richtung', 'Fractal points the direction'),
+  kt_frw: L3('Сигнал на 2-й … свече после свечи фрактала (3 = на 2-й или 3-й)', 'Signal auf der 2. … Kerze nach dem Fraktal', 'Signal on the 2nd … candle after the fractal'),
+  kt_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), kt_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
+GROUPS.n_katy = [
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Свечи M1 (галочка таймфрейма вверху), экспирация 2 мин. Сигнал — на пересечении стохастика (или MACD, если стохастик выключен), когда остальные условия выполнены.', 'M1, 2 min.', 'M1, 2 min.'), keys: ['expiry', 'kt_cnd', 'kt_buy', 'kt_sell'] },
+  { title: L3('MACD', 'MACD', 'MACD'), desc: L3('Как в видео: 11 / 12 / 8.', 'Wie im Video: 11/12/8.', 'As in the video: 11/12/8.'), keys: ['kt_macd_on', 'kt_mf', 'kt_ms', 'kt_mg', 'kt_win'] },
+  { title: L3('Стохастик', 'Stochastik', 'Stochastic'), desc: L3('Стандарт 14 / 3 / 3. Сигнал — на свече, где %K пересёк %D.', 'Standard 14/3/3.', 'Standard 14/3/3.'), keys: ['kt_st_on', 'kt_sk', 'kt_sks', 'kt_sd'] },
+  { title: L3('Williams %R', 'Williams %R', 'Williams %R'), desc: L3('Период 11; сигнал только в нейтральной зоне (между −80 и −20).', 'Periode 11, nur neutrale Zone.', 'Period 11, neutral zone only.'), keys: ['kt_wr', 'kt_wr_hi', 'kt_wr_lo'] },
+  { title: L3('Фрактал', 'Fraktal', 'Fractal'), desc: L3('Стандартный фрактал (5 свечей). Последний подтверждённый фрактал: снизу — для CALL, сверху — для PUT.', 'Standard-Fraktal (5 Kerzen).', 'Standard fractal (5 candles).'), keys: ['kt_fr', 'kt_frw'] },
+];
+HELP.n_katy = [{ title: L3('Откуда', 'Herkunft', 'Source'), body: [L3('Стратегия из видео на YouTube (Williams %R 11, MACD 11/12/8, фрактал, M1, 2 мин). Это не вероятность успеха; результат на истории смотрите в «История».', 'Strategie aus einem YouTube-Video.', 'Strategy from a YouTube video.')] }];
+LABELS.n_fxedge = {
+  expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), fx_hours: L3('Часы (UTC+1): BEST = 2,3,14,15,17,21,22,23; NO_BAD = без 0,5,6,8,16; ALL = все', 'Stunden: BEST / NO_BAD / ALL', 'Hours: BEST / NO_BAD / ALL'),
+  fx_pairs: L3('Пары: BEST = EUR/USD, GBP/USD, GBP/JPY, USD/JPY, EUR/GBP; ALL = все обычные', 'Paare: BEST / ALL', 'Pairs: BEST / ALL'),
+  fx_rng: L3('Диапазон M15 за … часов', 'M15-Spanne der letzten … Stunden', 'M15 range of the last … hours'), fx_zone: L3('Край диапазона: верхние / нижние …', 'Rand der Spanne: oberste / unterste …', 'Range edge: top / bottom …'),
+  fx_st: L3('Стохастик M5 за … (и 100 − …)', 'Stochastik M5 über … (und 100 − …)', 'Stochastic M5 beyond … (and 100 − …)'),
+  fx_otc: L3('Эксперимент: также OTC-пары (на истории OTC ~50 %)', 'Experiment: auch OTC-Paare (~50 % in der Historie)', 'Experiment: OTC pairs too (~50 % in history)'),
+  fx_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), fx_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
+GROUPS.n_fxedge = [
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Только обычные пары (не OTC). Таймфрейм M1 — галочка вверху.', 'Nur normale Paare (kein OTC).', 'Regular pairs only (no OTC).'), keys: ['expiry', 'fx_hours', 'fx_pairs', 'fx_otc', 'fx_buy', 'fx_sell'] },
+  { title: L3('Край диапазона', 'Rand der Spanne', 'Range edge'), desc: L3('Цена в крайней части диапазона M15, стохастик M5 в крайней зоне, на M1 разворотная свеча или пинцет → сигнал к середине диапазона.', 'Preis am Rand der M15-Spanne, Stoch M5 extrem, Umkehrkerze/Pinzette auf M1 → Richtung Mitte.', 'Price at the M15 range edge, stoch M5 extreme, reversal candle/tweezer on M1 → towards the middle.'), keys: ['fx_rng', 'fx_zone', 'fx_st'] },
+];
+HELP.n_fxedge = [{ title: L3('История', 'Historie', 'History'), body: [
+  L3('Форекс OANDA, год (11.2025–11.2026), 10 пар, вход на закрытии свечи M1. Без отбора: 51,8 / 51,4 % на 15 мин (~178 в день). Часы и пары выбраны по 1-й половине года, проверены на 2-й: часы BEST + пары BEST + стохастик 90/10, 15 мин — 57,0 / 55,4 % (~10 в день); только часы BEST — 54,6 / 53,1 %. На OTC эта схема не работала (~50 %). Безубыток: выплата 80 % — 55,6 %, 85 % — 54 %, 92 % — 52 %. Это не вероятность успеха.',
+    'Forex OANDA 1 Jahr, 10 Paare: beste Stunden + Paare + Stoch 90/10, 15 Min: 57,0 / 55,4 %. Auf OTC ~50 %.', 'Forex OANDA 1 year, 10 pairs: best hours + pairs + stoch 90/10, 15 min: 57.0 / 55.4 %. On OTC ~50 %.')] }];
 LABELS.n_tweezer = {
   expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), tw_tf: L3('Таймфрейм пинцета', 'Zeitrahmen', 'Timeframe'), tw_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), tw_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals'),
   tw_tol: L3('Максимумы / минимумы совпадают в пределах … ATR', 'Hochs / Tiefs gleich innerhalb … ATR', 'Highs / lows equal within … ATR'),
+  tw_run: L3('Перед пинцетом минимум … свечей одного цвета подряд (защита от пилы, 0 = выкл)', 'Vor der Pinzette mindestens … gleichfarbige Kerzen (0 = aus)', 'At least … same-colour candles before the tweezer (0 = off)'),
   tw_ext: L3('Пинцет на экстремуме последних … свечей', 'Am Extrem der letzten … Kerzen', 'At the extreme of the last … candles'),
   tw_trend: L3('Только по тренду старшего ТФ (OFF = выкл)', 'Nur mit dem Trend des höheren ZR (OFF = aus)', 'Only with the higher-TF trend (OFF = off)'),
   tw_early: L3('Ранний сигнал: за … с до закрытия второй свечи (0 = только по закрытию)', 'Frühes Signal: … s vor Schluss der 2. Kerze (0 = nur beim Schluss)', 'Early signal: … s before the 2nd candle closes (0 = only at the close)') };
 GROUPS.n_tweezer = [
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('', '', ''), keys: ['expiry', 'tw_tf', 'tw_buy', 'tw_sell', 'tw_early'] },
-  { title: L3('Пинцет', 'Pinzette', 'Tweezers'), desc: L3('Свеча 1 по движению, свеча 2 обратного цвета с тем же максимумом (вершина) или минимумом (дно). Сигнал — против свечи 1. Тренд — EMA 9/21 на выбранном ТФ.', 'Kerze 1 mit der Bewegung, Kerze 2 Gegenfarbe mit gleichem Hoch/Tief. Signal gegen Kerze 1.', 'Candle 1 with the move, candle 2 opposite colour with the same high/low. Signal against candle 1.'), keys: ['tw_tol', 'tw_ext', 'tw_trend'] },
+  { title: L3('Пинцет', 'Pinzette', 'Tweezers'), desc: L3('Свеча 1 по движению, свеча 2 обратного цвета с тем же максимумом (вершина) или минимумом (дно). Сигнал — против свечи 1. Тренд — EMA 9/21 на выбранном ТФ.', 'Kerze 1 mit der Bewegung, Kerze 2 Gegenfarbe mit gleichem Hoch/Tief. Signal gegen Kerze 1.', 'Candle 1 with the move, candle 2 opposite colour with the same high/low. Signal against candle 1.'), keys: ['tw_tol', 'tw_ext', 'tw_run', 'tw_trend'] },
 ];
 HELP.n_tweezer = [{ title: L3('История', 'Historie', 'History'), body: [
   L3('Пинцет M1 на истории OTC (15,8 дня, все пары, ~1400 в день): 49–51 % на экспирации 1–5 мин, ровнее всего 2 мин (50 / 51 %). Это не вероятность успеха, преимущества на истории нет.',
@@ -1989,12 +2309,16 @@ LABELS.n_pin = {
   pn_big_n: L3('Из них больших, минимум', 'Davon große, mindestens', 'Of them big, at least'), pn_big_atr: L3('Большая = тело от … ATR', 'Groß = Körper ab … ATR', 'Big = body from … ATR'),
   pn_min_atr: L3('Каждая свеча импульса не меньше … ATR (0 = выкл)', 'Jede Impulskerze mindestens … ATR (0 = aus)', 'Every impulse candle at least … ATR (0 = off)'),
   pn_stop: L3('Свеча-остановка: тело не больше … × среднего тела больших', 'Stoppkerze: Körper höchstens … × mittlerer großer Körper', 'Stop candle: body at most … × average big body'),
+  pn_ema_on: L3('Только по тренду скользящей: цена выше растущей — только CALL, ниже падающей — только PUT', 'Nur mit dem Trend der EMA', 'Only with the EMA trend'),
+  pn_ema: L3('Скользящая тренда (EMA), период', 'Trend-EMA, Periode', 'Trend EMA period'),
+  pn_tail_on: L3('Требовать хвост у маленькой свечи (выкл = любая маленькая свеча, даже без хвоста)', 'Docht verlangen (aus = jede kleine Kerze)', 'Require a wick (off = any small candle)'),
+  pn_early_on: L3('Ранний сигнал (выкл = только после закрытия маленькой свечи)', 'Frühes Signal (aus = nur nach dem Schluss)', 'Early signal (off = only after the close)'),
   pn_tail: L3('Хвост в сторону импульса, % от размера свечи-остановки', 'Docht in Impulsrichtung, % der Stoppkerze', 'Wick towards the impulse, % of the stop candle'),
   pn_early: L3('Ранний сигнал: за … с до закрытия пин-бара (0 = только по закрытию)', 'Frühes Signal: … s vor Schluss der Pinbar (0 = nur beim Schluss)', 'Early signal: … s before the pin bar closes (0 = only at the close)') };
 GROUPS.n_pin = [
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('', '', ''), keys: ['expiry', 'pn_tf', 'pn_buy', 'pn_sell'] },
   { title: L3('Импульс', 'Impuls', 'Impulse'), desc: L3('Серия свечей одного цвета; размеры — от ATR до импульса.', 'Serie einer Farbe; Größen vom ATR vor dem Impuls.', 'A one-colour series; sizes from the ATR before the impulse.'), keys: ['pn_imp_n', 'pn_big_n', 'pn_big_atr', 'pn_min_atr'] },
-  { title: L3('Свеча-остановка', 'Stoppkerze', 'Stop candle'), desc: L3('Маленькое тело и хвост в сторону импульса. Сигнал — против импульса.', 'Kleiner Körper und Docht in Impulsrichtung. Signal gegen den Impuls.', 'Small body and a wick towards the impulse. Signal against the impulse.'), keys: ['pn_stop', 'pn_tail', 'pn_early'] },
+  { title: L3('Свеча-остановка', 'Stoppkerze', 'Stop candle'), desc: L3('Маленькое тело и хвост в сторону импульса. Сигнал — против импульса.', 'Kleiner Körper und Docht in Impulsrichtung. Signal gegen den Impuls.', 'Small body and a wick towards the impulse. Signal against the impulse.'), keys: ['pn_stop', 'pn_tail_on', 'pn_tail', 'pn_early_on', 'pn_early', 'pn_ema_on', 'pn_ema'] },
 ];
 HELP.n_pin = [{ title: L3('Таблица: результаты на истории', 'Tabelle: Ergebnisse der Historie', 'Table: history results'), body: [
   L3('3 свечи / 3 больших / 0,8 ATR — 53–56 % на 1–2 мин (141–205 в день). Одна большая свеча — ≤ 50 %. Разворот после свечи ≥ 2 ATR — 42–48 %. Каждая ≥ 0,5 ATR — 52–54 % (126 в день). Это не вероятность успеха.',

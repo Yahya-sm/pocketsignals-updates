@@ -38,8 +38,21 @@ function rememberPoMode(url) {
 // withTimeframe: the chart timeframe was saved into the account too; the page picks it up by reloading.
 // exp: expiry in seconds to set in the trading panel after the switch (0 = leave it); used once.
 // trade: 'CALL' / 'PUT' from the card button ⚡ – used once, never after a reload (the moment would be gone).
-let poExp = 0, poLang = 'ru', poTradeDir = null;
-function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null) {
+let poExp = 0, poLang = 'ru', poTradeDir = null, poMark = null;
+// 27.11.2026 (user): plaque over the PocketOption chart (like on the phone) – ▲ CALL / ▼ PUT, pair, price, expiry; stays until
+// the expiry + 1 min, also after a page reload; a click on it hides it.
+function markScript(m) {
+  if (!m || Date.now() / 1000 > m.until) return "(()=>{const h=document.getElementById('__psMark');if(h)h.remove();})()";
+  const up = m.dir === 'CALL', fmt = s => s >= 60 ? (s % 60 ? (s / 60).toFixed(1) : s / 60) + 'м' : s + 'с';
+  const txt = `${up ? '▲ CALL' : '▼ PUT'}${m.price ? ' ' + m.price : ''} · ${fmt(m.exp)}`; // 27.11.2026 (user): short and small
+  const ms = Math.max(1000, Math.round((m.until - Date.now() / 1000) * 1000));
+  return `(()=>{let h=document.getElementById('__psMark');if(!h){h=document.createElement('div');h.id='__psMark';h.title='нажмите, чтобы скрыть';h.onclick=()=>h.remove();document.body.appendChild(h);}
+h.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:2147483647;padding:3px 9px;border-radius:8px;font:700 12px sans-serif;opacity:.9;color:#fff;cursor:pointer;box-shadow:0 2px 8px #0006;background:${up ? '#16a34a' : '#dc2626'}';
+h.textContent=${JSON.stringify(txt)};clearTimeout(window.__psMarkT);window.__psMarkT=setTimeout(()=>h.remove(),${ms});})()`;
+}
+function showMark() { if (poWin && !poWin.isDestroyed()) poWin.webContents.executeJavaScript(markScript(poMark)).catch(() => {}); }
+function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null, mark = null) {
+  if (mark) poMark = mark;
   // If the list has no exact match, reload: the asset was already saved into the account chart.
   // Only a direct switch may reload, so a fresh page load never ends up in a reload loop.
   poTarget = name; // null: just open PocketOption (e.g. to log in)
@@ -55,7 +68,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
     }).catch(() => {});
   };
   if (poWin && !poWin.isDestroyed()) {
-    poWin.show(); poWin.focus();
+    poWin.show(); poWin.focus(); if (mark) setTimeout(showMark, 600);
     if (withTimeframe) { setTimeout(() => poWin.webContents.reload(), 700); return; } // give the server time to store it
     if (/pocketoption\.com\/.+\/cabinet/.test(poWin.webContents.getURL()) && !poWin.webContents.isLoading()) run(true);
     else poTradeDir = null; // page not ready: no trade seconds later
@@ -74,7 +87,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
   poWin.webContents.on('did-navigate', (_e, url) => rememberPoMode(url));
   poWin.webContents.on('did-navigate-in-page', (_e, url) => rememberPoMode(url));
   // Wait for the trading UI (the user may need to log in once; the session is kept).
-  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) run(); });
+  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); } });
   poWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 

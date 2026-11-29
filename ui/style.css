@@ -759,3 +759,29 @@ body.nocards .setfold.nosig { display: none !important; }
 
 .pselrow { flex-wrap: nowrap; padding: 2px 0; font-size: 12px; gap: 6px; } .pselrow button { width: 28px; height: 24px; font-size: 16px; border-radius: 8px; } .pselrow b { min-width: 28px; font-size: 13px; }
 
+
+/* 26.11.2026 (user): mini chart on cards – half the width, taller, not stretched */
+.m5chart svg { width: 50%; height: 64px; margin: 0 0 0 auto; }
+/* 26.11.2026 (user): compact badge row on «Скользящие 2/5» cards */
+.pairmeta { gap: 2px !important; }
+.pairmeta .m5 { padding: 0 3px; font-size: 10px; }
+/* 26.11.2026 (user): strategy name in the empty left half of the mini chart */
+.m5chart .m5name { position: absolute; left: 6px; top: 24px; bottom: 4px; width: 46%; display: flex; align-items: center; font-size: 11px; font-weight: 700; line-height: 1.2; opacity: .85; overflow: hidden; }
+/* 26.11.2026: pattern settings blocks */
+.rcfg .pblk { margin: 4px 0; border: 1px solid rgba(127,127,127,.18); border-radius: 8px; padding: 2px 8px; }
+.rcfg .pblk > summary { cursor: pointer; font-weight: 700; font-size: 12px; padding: 4px 0; }
+.rcfg .pblk .rset { padding-bottom: 4px; }
+
+/* 28.11.2026: pattern settings inside the pattern row */
+.pset .psub{margin:0 0 6px 26px}
+.pset .psub > summary{font-size:12px;opacity:.85;cursor:pointer}
+.pset .psub .rset{padding-top:4px}
+.pradar .psub > summary { font-size: 11px; color: var(--muted); cursor: pointer; padding: 2px 0; }
+
+/* 28.11.2026 (user): narrow window – «Без сигнала», «Последние сделки», «Отбор сигналов» sit at the bottom, the empty space above them */
+@media (max-width: 1099px) {
+  #signals.tab.active { display: flex; flex-direction: column; min-height: 100%; }
+  #signals .labgrid { flex: 1; display: flex; flex-direction: column; }
+  #signals .labmain { flex: 1; display: flex; flex-direction: column; }
+  #signals #labNoSig { margin-top: auto; }
+}

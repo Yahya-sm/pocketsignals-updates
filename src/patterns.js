@@ -33,7 +33,7 @@ const isPivL = (c, j, w) => { for (let k = j - w; k <= j + w; k++) if (k !== j &
 function pivots(c, a, b, w, high) { const r = []; for (let j = Math.max(a, w); j <= b; j++) if (high ? isPivH(c, j, w) : isPivL(c, j, w)) r.push(j); return r; }
 
 // 23.11.2026 (user): user options – three soldiers: min body (ATR) and reversal instead of continuation.
-const OPT = { soldAtr: 1.0, soldBig: 1, soldRev: false }; // each candle body >= 0.3 ATR, at least soldBig of the 3 >= soldAtr (impulse)
+const OPT = { soldAtr: 1.0, soldBig: 1, soldRev: false, prBig: 1.0, prTail: 2, twTol: 0.1, pn: { impN: 1, bigN: 2, bigAtr: 0.8, minAtr: 0, stop: 0.5, tailOn: false, tail: 50, emaOn: false, ema: 50 } }; // twTol: tweezer highs/lows equal within … ATR (27.11.2026) // prBig / prTail: «правильный пинцет» (26.11.2026) // each candle body >= 0.3 ATR, at least soldBig of the 3 >= soldAtr (impulse)
 function setOpts(o) { Object.assign(OPT, o || {}); }
 
 const D = {
@@ -65,9 +65,32 @@ const D = {
     if (big < OPT.soldBig) return null;
     if (OPT.soldRev) return { dir: -X, stop: X > 0 ? c[i].high : c[i].low }; // reversal after three big candles
     return { dir: X, stop: X > 0 ? c[i - 2].low : c[i - 2].high }; },
-  tweezer(c, i, a) { const p = c[i - 1], k = c[i];
-    if (Math.abs(k.high - p.high) <= 0.1 * a && col(p) > 0 && col(k) < 0 && Math.max(k.high, p.high) >= hi(c, i - 10, i)) return { dir: -1, stop: Math.max(k.high, p.high) };
-    if (Math.abs(k.low - p.low) <= 0.1 * a && col(p) < 0 && col(k) > 0 && Math.min(k.low, p.low) <= lo(c, i - 10, i)) return { dir: 1, stop: Math.min(k.low, p.low) };
+  // 28.11.2026 (user): «Пинцет» = end of a move – impulse of big candles, then a small candle (the same rule and settings as the
+  // strategy «Разворот после импульса»). OPT.pn: impN candles in a row, bigN of them >= bigAtr ATR, every one >= minAtr ATR (0 = off),
+  // small candle body <= stop x the average big body, optional tail >= tail % of its range, optional EMA trend (only with the trend).
+  tweezer(c, i, a) { const o = OPT.pn, D = col(c[i - 1]); if (!D) return null;
+    let s0 = i - 1; while (s0 > 0 && col(c[s0 - 1]) === D) s0--;
+    const n = i - s0; if (n < Math.max(1, o.impN) || s0 < 20) return null;
+    const ser = c.slice(s0, i), big = ser.filter(k => body(k) >= o.bigAtr * a); if (big.length < Math.max(0, o.bigN)) return null;
+    const bb = big.length ? big : ser, mb = bb.reduce((t, k) => t + body(k), 0) / bb.length; // bigN 0 = no big candle needed, compare with the run average if (o.minAtr > 0 && ser.some(k => body(k) < o.minAtr * a)) return null;
+    const k = c[i], r = rng(k); if (!(r > 0) || body(k) > o.stop * mb) return null;
+    if (o.tailOn && (D > 0 ? upW(k) : loW(k)) / r * 100 < o.tail) return null;
+    if (o.emaOn) { const per = Math.max(5, o.ema), from = Math.max(0, i - per * 4), cl = c.slice(from, i + 1).map(z => z.close), kk = 2 / (per + 1);
+      let e = cl[0], e3 = null; for (let j = 1; j < cl.length; j++) { e = cl[j] * kk + e * (1 - kk); if (j === cl.length - 4) e3 = e; }
+      const t = k.close > e && e3 != null && e > e3 ? 1 : k.close < e && e3 != null && e < e3 ? -1 : 0; if (t !== -D) return null; }
+    return { dir: -D, stop: D > 0 ? k.high : k.low }; },
+  // 26.11.2026 (user): «правильный пинцет» – big candle with the move, then a pin bar at the extreme (long tail, small body;
+  // the longer the tail the better), then right away a big candle back. Signal on the close of the third candle.
+  pinrev(c, i, a) { const b1 = c[i - 2], pn = c[i - 1], b3 = c[i]; if (!(a > 0)) return null;
+    for (const d of [1, -1]) { // d = signal direction
+      // big = body >= prBig x the average body of the 10 candles before (how the eye sees "big"), not a share of ATR.
+      let ab = 0; for (let j = i - 12; j < i - 2; j++) ab += body(c[j]); ab /= 10;
+      if (col(b1) !== -d || col(b3) !== d || !(ab > 0) || body(b1) < OPT.prBig * ab || body(b3) < OPT.prBig * ab) continue;
+      const tail = d > 0 ? loW(pn) : upW(pn), other = d > 0 ? upW(pn) : loW(pn), r = rng(pn); if (!(r > 0)) continue;
+      if (tail < OPT.prTail * body(pn) || tail < 0.6 * r) continue;
+      const ext = d > 0 ? pn.low <= lo(c, i - 11, i) : pn.high >= hi(c, i - 11, i); if (!ext) continue;
+      if (d > 0 ? b3.close <= Math.max(pn.open, pn.close) : b3.close >= Math.min(pn.open, pn.close)) continue;
+      return { dir: d, stop: d > 0 ? pn.low : pn.high }; }
     return null; },
   inside(c, i, a) { const p = c[i - 1], k = c[i], X = col(p); if (!X || rng(p) < a || k.high >= p.high || k.low <= p.low) return null;
     return { dir: X, stop: X > 0 ? p.low : p.high }; },
@@ -150,8 +173,7 @@ const LIST = [
   ['engulf', 'c', 2, 2, 'Поглощение', 'Engulfing'], ['hammer', 'c', 2, 2, 'Молот / повешенный', 'Hammer / hanging man'],
   ['star', 'c', 2, 2, 'Падающая звезда / перевёрнутый молот', 'Shooting star / inverted hammer'], ['doji', 'c', 2, 2, 'Доджи после серии', 'Doji after a run'],
   ['harami', 'c', 2, 2, 'Харами', 'Harami'], ['mstar', 'c', 2, 2, 'Утренняя / вечерняя звезда', 'Morning / evening star'],
-  ['soldiers', 'c', 2, 2, 'Три солдата / три вороны', 'Three soldiers / crows'], ['tweezer', 'c', 2, 2, 'Пинцет', 'Tweezers'],
-  ['inside', 'c', 2, 2, 'Внутренний бар', 'Inside bar'],
+  ['soldiers', 'c', 2, 2, 'Три солдата / три вороны', 'Three soldiers / crows'], ['tweezer', 'c', 2, 3, 'Пинцет: большие свечи → маленькая', 'Tweezer: big candles → small one'], ['inside', 'c', 2, 2, 'Внутренний бар', 'Inside bar'],
   ['double', 'g', 3, 3, 'Двойная вершина / дно', 'Double top / bottom'], ['triple', 'g', 3, 3, 'Тройная вершина / дно', 'Triple top / bottom'],
   ['hs', 'g', 3, 3, 'Голова и плечи', 'Head and shoulders'], ['triangle', 'g', 3, 3, 'Треугольник: пробой', 'Triangle breakout'],
   ['flag', 'g', 3, 3, 'Флаг / вымпел', 'Flag / pennant'], ['retest', 'g', 3, 3, 'Пробой уровня с ретестом', 'Breakout and retest'],
@@ -162,7 +184,7 @@ const LIST = [
 ].map(([id, g, life, exp, ru, en]) => ({ id, g, life, exp, ru, en }));
 
 // History check 21.11.2026 (13.5 days, 53 OTC pairs, entry on the close, expiry EXP): first / second half, %. Not a probability.
-const WR = {"pin": "50/49", "pinimp": "53/54", "engulf": "50/50", "hammer": "50/50", "star": "50/50", "doji": "50/50", "harami": "50/51", "mstar": "49/49", "soldiers": "50/51", "tweezer": "50/51", "inside": "50/50", "double": "50/50", "triple": "50/51", "hs": "50/53", "triangle": "49/48", "flag": "50/52", "retest": "49/51", "bounce": "50/49", "channel": "50/50", "squeeze": "50/50", "bbout": "50/49", "rsidiv": "50/50", "correction": "50/50"};
+const WR = {"pin": "50/49", "pinimp": "53/54", "engulf": "50/50", "hammer": "50/50", "star": "50/50", "doji": "50/50", "harami": "50/51", "mstar": "49/49", "soldiers": "50/51", "tweezer": "51/49", "inside": "50/50", "double": "50/50", "triple": "50/51", "hs": "50/53", "triangle": "49/48", "flag": "50/52", "retest": "49/51", "bounce": "50/49", "channel": "50/50", "squeeze": "50/50", "bbout": "50/49", "rsidiv": "50/50", "correction": "50/50"};
 LIST.forEach(p => { p.wr = WR[p.id]; });
 
 const MIN = 110; // candles needed before i (the squeeze looks 100 back)

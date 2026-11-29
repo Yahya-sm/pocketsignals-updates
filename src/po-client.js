@@ -128,6 +128,10 @@ class POClient extends EventEmitter {
   _onEvent(ev, data) {
     switch (ev) {
       case 'successauth':
+        // 27.11.2026 (user: the chart twitched every ~2 min): PocketOption re-sends successauth on the SAME connection about every
+        // 130 s. Treating it as a new login cleared all live prices / subscriptions and restarted the scan each time. Now a repeat
+        // on an already authorised connection changes nothing (a real reconnect sets authed = false first, so it still resets).
+        if (this.authed && this.clockKnown) { this.authedAt = this.authedAt || Date.now(); this.reauths = (this.reauths || 0) + 1; break; }
         this.authed = true; this.lastError = null; this._log('Login angenommen ✓'); this.emit('status', 'connected');
         this.fails = 0; this.demoErrs = 0; this.authedAt = Date.now();
         // A different server than the stored one worked: keep it (the engine saves it).

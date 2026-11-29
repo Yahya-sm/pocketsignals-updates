@@ -380,7 +380,9 @@ const MORE = {
     pass(2, 'agreement', { n, s: score }); out.score = score;
   },
   pro_bot({ c, p, i, a, k, fail, pass, out }) {
-    const m5 = I.resample(c, 5, false), j = m5.length - 1; if (j < 55) return fail(0, 'no_data', { n: m5.length });
+    // 28.11.2026: PocketOption gives ~150 M1 candles = ~30 M5; then take the loaded M5 history (p._m5, closed up to this candle).
+    let m5 = I.resample(c, 5, false); if (m5.length < 56 && Array.isArray(p._m5)) { const tEnd = k.time + 60; const h5 = p._m5.filter(z => z.time + 300 <= tEnd); if (h5.length > m5.length) m5 = h5; }
+    const j = m5.length - 1; if (j < 55) return fail(0, 'no_data', { n: m5.length });
     const e50 = I.ema(closes(m5), p.trend_ema || 50), sl = (e50[j] - e50[j - 3]) / a, d = sl > 0 && m5[j].close > e50[j] ? 1 : sl < 0 && m5[j].close < e50[j] ? -1 : 0;
     const ad = I.adx(c, p.adx_period || 14)[i], adx = ad ? ad.adx : 0; Object.assign(out.feats, { m5_slope_atr: sl, adx });
     if (!d || adx < p.adx_min) return fail(0, 'no_trend_m5', { a: f0(adx) });
@@ -799,6 +801,7 @@ for (const s of CATALOG.filter(s => s.impl)) {
       if (!cc || cc.length < 2) { note(s.id, asset, { status: 'NO_DATA', stage: 0, rejects: [{ code: 'no_data', v: { n: 0 } }] }); return null; }
       logic = 'ludo_m1'; p = { ...p, ...(LUDO_MODES[p.ludo_mode] || {}), ma_filter: false, ma_slope: 0 };
     }
+    if (s.impl === 'pro_bot' && x.ctx && x.ctx.M5) p = { ...p, _m5: x.ctx.M5 };
     const r = run(logic, cc, p, asset);
     note(s.id, asset, r);
     if (r.status !== 'SIGNAL') return null;
