@@ -770,7 +770,9 @@ class Engine extends EventEmitter {
       byTf.ctx = this.ctxCandles.get(h.asset);
       byTf.otc = /_otc$/i.test(h.asset); byTf.asset = h.asset;
       // Stale-data limit = stale_sec on top of the scan interval (a closed candle is only seen at the next scan).
-      LAB.setStale(Number(this.settings.stale_sec ?? 5) === 0 ? 0 : Number(this.settings.stale_sec ?? 5) + (this.scanInterval || 60));
+      // 30.11.2026 (user: Pro Bot almost always "данные устарели"): with a 5 s scan the limit shrank to 10 s, but PocketOption
+      // delivers the closed M1 candle of many pairs 15–25 s after the close (live log). At least 30 s on top of stale_sec now.
+      LAB.setStale(Number(this.settings.stale_sec ?? 5) === 0 ? 0 : Number(this.settings.stale_sec ?? 5) + Math.max(this.scanInterval || 60, 30));
       for (const sig of strategies.evaluate(byTf, names, this.settings)) {
         // The pin bar strategy has its own minimum score (pb_min_score) instead of the general minimum strength.
         if (!this._ownTrendLogic(sig) && sig.strength < (this.settings.min_strength || 0)) continue;

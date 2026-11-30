@@ -113,7 +113,7 @@ const DEFAULTS = {
     rs_m_zone: false, rs_z_tf: 'M5', rs_z_exp: 120, rs_z_buy: true, rs_z_sell: true, rs_z_n: 2, rs_z_touch: 2, rs_z_width: 0.5, rs_z_gap: 5,
     rs_m_pull: false, rs_p_tf: 'M5', rs_p_exp: 120, rs_p_buy: true, rs_p_sell: true, rs_p_trend: 3, rs_p_max: 2, rs_p_depth: 50, rs_p_di: true, rs_p_adx: 0 },
   n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_m15ok: false, ma_prev: false, ma_buy: true, ma_sell: true, ma_body: 0.3, ma_early: 15, ma_trade: 'ALL', ma_adx: 20, ma_mode: 'NEW', ma_m2f: true, ma_saw_on: false, ma_saw: 35, ma_saw_n: 6, ma_atr_on: false, ma_atr: 0.8, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70 },
-  n_stochx: { expiry: 120, st_k: 14, st_ks: 3, st_d: 3, st_hi: 90, st_lo: 10, st_buy: true, st_sell: true, st_confirm: true, st_engulf: true, st_strict: true, st_macd: true, st_mf: 8, st_ms: 21, st_mg: 5, st_mwin: 5 },
+  n_stochx: { expiry: 120, st_k: 14, st_ks: 3, st_d: 3, st_hi: 90, st_lo: 10, st_buy: true, st_sell: true, st_confirm: true, st_engulf: true, st_strict: true, st_macd: true, st_mzero: false, st_mcross: true, st_mf: 8, st_ms: 21, st_mg: 5, st_mwin: 5 },
   n_alligator: { expiry: 120, al_mode: 'WAKE', al_buy: true, al_sell: true, al_jaw: 13, al_jaw_s: 8, al_teeth: 8, al_teeth_s: 5, al_lips: 5, al_lips_s: 3 },
   n_algflat: { expiry: 120, af_flat: false, af_far: 1.5, af_zone: 80, af_n: 12, af_rng: 3, af_sleep: 60, af_brk: true, af_col: true, af_buy: true, af_sell: true, af_jaw: 13, af_jaw_s: 8, af_teeth: 8, af_teeth_s: 5, af_lips: 5, af_lips_s: 3 },
   n_katy: { expiry: 120, kt_st_on: true, kt_sk: 14, kt_sks: 3, kt_sd: 3, kt_macd_on: false, kt_mf: 11, kt_ms: 12, kt_mg: 8, kt_win: 1, kt_wr: 11, kt_wr_hi: 20, kt_wr_lo: 80, kt_cnd: 2, kt_fr: true, kt_frw: 3, kt_buy: true, kt_sell: true },
@@ -1541,13 +1541,23 @@ const S = {
     // histogram crosses zero in the signal direction (= MACD line crosses its signal line; above zero / green for CALL), and the
     // stochastic extreme-zone signal happened on this candle or up to st_mwin candles before.
     let n = N, d = 0, ago = 0;
-    if (p.st_macd) { const mc = I.macd(c.map(z => z.close), Number(p.st_mf) || 8, Number(p.st_ms) || 21, Number(p.st_mg) || 5).hist, h0 = mc[N - 1], h1 = mc[N];
-      const md = h0 != null && h1 != null ? (h0 <= 0 && h1 > 0 ? 1 : h0 >= 0 && h1 < 0 ? -1 : 0) : 0; if (!md) return null;
-      const W = Math.max(1, Number(p.st_mwin) || 5); for (let j = N; j >= Math.max(3, N - W + 1); j--) { const v = sAt(j); if (v === md) { d = v; ago = N - j; break; } if (v === -md) break; }
+    // 30.11.2026 (user): two separate MACD options. st_mzero = histogram crosses zero (as Pocket Option draws it: the MACD line
+    // fast − slow EMA as bars); st_mcross = MACD line crosses its signal line. Both on = both events within st_mwin candles, the
+    // later one on this candle. Both off with st_macd on = the old rule (line × signal).
+    let mzero = '', mcross = '';
+    if (p.st_macd) { const M = I.macd(c.map(z => z.close), Number(p.st_mf) || 8, Number(p.st_ms) || 21, Number(p.st_mg) || 5), W = Math.max(1, Number(p.st_mwin) || 5);
+      const zc = j => { const a = M.line[j - 1], b = M.line[j]; return a != null && b != null ? (a <= 0 && b > 0 ? 1 : a >= 0 && b < 0 ? -1 : 0) : 0; };
+      const lc = j => { const a = M.hist[j - 1], b = M.hist[j]; return a != null && b != null ? (a <= 0 && b > 0 ? 1 : a >= 0 && b < 0 ? -1 : 0) : 0; };
+      const useZ = !!p.st_mzero, useC = p.st_mcross !== false || !useZ, ev = [...(useZ ? [zc] : []), ...(useC ? [lc] : [])];
+      const md = ev.map(e => e(N)).find(v => v) || 0; if (!md) return null; // an enabled MACD event on this candle
+      const last = e => { for (let j = N; j >= Math.max(1, N - W + 1); j--) { const v = e(j); if (v === md) return N - j; if (v === -md) return -1; } return -1; };
+      const ag = ev.map(last); if (ag.some(v => v < 0)) return null; // every enabled event in the signal direction within W candles
+      if (useZ) mzero = ag[0] ? ` (${ag[0]} св. назад)` : ''; if (useC) mcross = ag[useZ ? 1 : 0] ? ` (${ag[useZ ? 1 : 0]} св. назад)` : '';
+      mzero = useZ ? 'гистограмма пересекла ноль' + mzero : ''; mcross = useC ? 'линии MACD пересеклись' + mcross : ''; for (let j = N; j >= Math.max(3, N - W + 1); j--) { const v = sAt(j); if (v === md) { d = v; ago = N - j; break; } if (v === -md) break; }
     } else d = sAt(N);
     if (!d) return null; const k1 = st.k[N], d1 = st.d[N];
     const ent = c[n].time + tf * 60; if (now - ent > 20) return null;
-    const txt = L(`Стохастик ${K}/${KS}/${DS} на M${tf}: %K пересёк %D ${d > 0 ? `вверх ниже ${LO}` : `вниз выше ${HI}`}${p.st_confirm !== false ? ', обе линии повернули' : ''}${p.st_engulf !== false ? ', свеча поглощения' : ''}${p.st_macd ? `, MACD ${Number(p.st_mf) || 8}/${Number(p.st_ms) || 21}/${Number(p.st_mg) || 5} пересёк ноль ${d > 0 ? 'вверх' : 'вниз'}${ago ? ` (стохастик ${ago} св. назад)` : ''}` : ''} (K ${k1.toFixed(0)}, D ${d1.toFixed(0)}) → ${d > 0 ? 'вверх' : 'вниз'}`,
+    const txt = L(`Стохастик ${K}/${KS}/${DS} на M${tf}: %K пересёк %D ${d > 0 ? `вверх ниже ${LO}` : `вниз выше ${HI}`}${p.st_confirm !== false ? ', обе линии повернули' : ''}${p.st_engulf !== false ? ', свеча поглощения' : ''}${p.st_macd ? `, MACD ${Number(p.st_mf) || 8}/${Number(p.st_ms) || 21}/${Number(p.st_mg) || 5} ${d > 0 ? 'вверх' : 'вниз'}: ${[mzero, mcross].filter(Boolean).join(' и ')}${ago ? ` (стохастик ${ago} св. назад)` : ''}` : ''} (K ${k1.toFixed(0)}, D ${d1.toFixed(0)}) → ${d > 0 ? 'вверх' : 'вниз'}`,
       `Stochastik M${tf}: %K kreuzt %D ${d > 0 ? 'nach oben unter ' + LO : 'nach unten über ' + HI}`, `Stochastic M${tf}: %K crossed %D ${d > 0 ? 'up below ' + LO : 'down above ' + HI}`);
     return Object.assign(sig(d, 85, txt), { noFlip: true, bar: c[n].time, entry: ent, tfLabel: 'M' + tf, expiry: Number(p.expiry) || 120 });
   },
@@ -2189,13 +2199,15 @@ LABELS.n_stochx = {
   st_strict: L3('Строгая зона: само пересечение тоже за границей (обе линии)', 'Strenge Zone: auch die Kreuzung jenseits der Grenze', 'Strict zone: the cross itself beyond the level'),
   st_engulf: L3('Свеча сигнала — поглощение в сторону сигнала', 'Signalkerze = Engulfing', 'Signal candle = engulfing'),
   st_confirm: L3('Ждать разворота: сигнал на следующей свече, когда обе линии уже повернули', 'Auf Umkehr warten (nächste Kerze, beide Linien gedreht)', 'Wait for the turn (next candle, both lines turned)'),
-  st_macd: L3('Подтверждение MACD: сигнал, когда гистограмма пересекла ноль в сторону сигнала (линии MACD пересеклись)', 'MACD-Bestätigung: Histogramm kreuzt Null', 'MACD confirmation: histogram crosses zero'),
+  st_macd: L3('Подтверждение MACD (что именно — две кнопки ниже)', 'MACD-Bestätigung (was genau – zwei Schalter unten)', 'MACD confirmation (what exactly – two switches below)'),
+  st_mzero: L3('MACD: гистограмма пересекла 0 в сторону сигнала', 'MACD: Histogramm kreuzt 0 in Signalrichtung', 'MACD: histogram crosses 0 in the signal direction'),
+  st_mcross: L3('MACD: линии MACD пересеклись (MACD через сигнальную)', 'MACD: Linien gekreuzt (MACD über Signal)', 'MACD: lines crossed (MACD through signal)'),
   st_mf: L3('MACD: быстрая', 'MACD schnell', 'MACD fast'), st_ms: L3('MACD: медленная', 'MACD langsam', 'MACD slow'), st_mg: L3('MACD: сигнальная', 'MACD Signal', 'MACD signal'),
   st_mwin: L3('MACD ждёт стохастик не дольше … свечей', 'MACD wartet höchstens … Kerzen', 'MACD waits at most … candles'),
   st_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), st_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
 GROUPS.n_stochx = [
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Таймфрейм поиска — таймфрейм стратегии (M2 по умолчанию). Вход — на закрытии свечи пересечения.', 'Such-ZR = ZR der Strategie.', 'Search TF = strategy TF.'), keys: ['expiry', 'st_buy', 'st_sell'] },
-  { title: L3('Стохастик', 'Stochastik', 'Stochastic'), desc: L3('%K пересекает %D только в крайней зоне: оба выше верхней границы — PUT, оба ниже нижней — CALL. Границы можно ставить 85/15, 90/10 и т. д.', '%K kreuzt %D nur in der Extremzone.', '%K crosses %D only in the extreme zone.'), keys: ['st_strict', 'st_confirm', 'st_engulf', 'st_hi', 'st_lo', 'st_k', 'st_ks', 'st_d', 'st_macd', 'st_mf', 'st_ms', 'st_mg', 'st_mwin'] },
+  { title: L3('Стохастик', 'Stochastik', 'Stochastic'), desc: L3('%K пересекает %D только в крайней зоне: оба выше верхней границы — PUT, оба ниже нижней — CALL. Границы можно ставить 85/15, 90/10 и т. д.', '%K kreuzt %D nur in der Extremzone.', '%K crosses %D only in the extreme zone.'), keys: ['st_strict', 'st_confirm', 'st_engulf', 'st_hi', 'st_lo', 'st_k', 'st_ks', 'st_d', 'st_macd', 'st_mzero', 'st_mcross', 'st_mf', 'st_ms', 'st_mg', 'st_mwin'] },
 ];
 LABELS.n_macross = {
   expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), ma_tf: L3('Таймфрейм входа', 'Einstiegs-ZR', 'Entry TF'), ma_type: L3('Тип скользящих', 'MA-Typ', 'MA type'),
