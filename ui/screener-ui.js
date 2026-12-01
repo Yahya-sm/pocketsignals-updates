@@ -6,7 +6,7 @@
   const tx = o => (o ? (o[LANG] || o.ru || '') : '');
   const box = () => document.getElementById('scrBox');
   const active = () => { const s = document.getElementById('screener'); return s && s.classList.contains('active'); };
-  let sub = 'matrix', cell = null; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
+  let sub = 'matrix', cell = null, alOpen = false; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   const arrows = s => s == null ? '<span class="z0">·</span>' : s > 0 ? `<span class="zu">${'▲'.repeat(s)}</span>` : s < 0 ? `<span class="zd">${'▼'.repeat(-s)}</span>` : '<span class="z0">–</span>';
   const recCls = r => !r ? '' : /BUY/.test(r.code) ? 'rbuy' : /SELL/.test(r.code) ? 'rsell' : 'rwait';
@@ -35,10 +35,28 @@
   const byStrength = (a, k) => [...a].sort((x, y) => (y[k] == null ? -1 : Math.abs(y[k] - (k === 'pct' ? 50 : 0))) - (x[k] == null ? -1 : Math.abs(x[k] - (k === 'pct' ? 50 : 0))));
   const sinceTxt = r => { if (!r.since) return ''; const m = Math.floor((Date.now() - r.since) / 60000);
     return `<small class="zsince ${r.skew > 0 ? 'zu' : 'zd'}">${m < 1 ? T('только что', 'gerade eben', 'just now') : T(`уже ${m} мин`, `seit ${m} min`, `for ${m} min`)}</small>`; };
+  // 02.12.2026 (user): «in one direction» in the pair list – under the badge a small line: how many of the chosen timeframes
+  // (from M1 on) have MA10/20/50 pointing the same way; pairs where all of them agree come first. Settings in a thin spoiler.
+  const alLine = r => { const a = r.al; if (!a || !a.n) return '';
+    const full = a.k >= a.n, m = full && a.since ? Math.floor((Date.now() - a.since) / 60000) : null;
+    return `<small class="zal ${full ? (a.dir > 0 ? 'zu full' : 'zd full') : ''}">${a.k ? (a.dir > 0 ? '▲ ' : '▼ ') + a.tfs.join('·') : '–'} ${a.k}/${a.n}${full ? ' · ' + (m < 1 ? T('только что', 'gerade eben', 'just now') : T(`${m} мин`, `${m} min`, `${m} min`)) : ''}</small>`; };
+  function alSpoiler(S) {
+    const smX = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!smX) return '';
+    const smP = smX.params || {}, smOn = ((state.settings && state.settings.strategies) || []).includes('n_scrma');
+    const tfs = [['M1', smP.sm_m1 !== false], ['M5', smP.sm_m5 !== false], ['M15', smP.sm_m15 !== false], ['M30', !!smP.sm_m30], ['H1', !!smP.sm_h1], ['H4', !!smP.sm_h4], ['D1', !!smP.sm_d1]];
+    const on = tfs.filter(z => z[1]).map(z => z[0]), lbl = on.length ? (on.length > 1 ? on[0] + '–' + on[on.length - 1] : on[0]) : '–';
+    return `<details class="zsmd" ${alOpen ? 'open' : ''}><summary>${T('В одну сторону', 'In eine Richtung', 'One way')}: ${lbl} (${on.length})${S.alOn === false ? ' · ' + T('выкл', 'aus', 'off') : ''}${smOn ? ' · ' + T('в ленту', 'im Feed', 'to feed') : ''}</summary>
+      <label class="zsmrow"><input type="checkbox" data-zal="1" ${S.alOn !== false ? 'checked' : ''}> ${T('Показывать в парах', 'In der Paarliste zeigen', 'Show in the pair list')}</label>
+      <label class="zsmrow"><input type="checkbox" data-zsm="1" ${smOn ? 'checked' : ''}> ${T('Сигналы в ленту (стратегия «Скринер: MA в одну сторону»)', 'Signale in den Feed', 'Signals to the feed')}</label>
+      <div class="zsmtf">${T('от M1 до', 'von M1 bis', 'from M1 to')} ${tfs.map(([l, v], i) => `<button class="zmini ${v ? 'on' : ''}" data-zsmtf="${i}">${l}</button>`).join('')}</div>
+      <small class="hint">${T('MA10/20/50 на всех выбранных таймфреймах смотрят в одну сторону. Без бэктеста.', 'MA10/20/50 auf allen gewählten Zeitrahmen gleich. Ohne Backtest.', 'MA10/20/50 agree on all chosen timeframes. Not backtested.')}</small></details>`;
+  }
   function listHtml(S) {
-    const rows = byStrength(S.list || [], 'total').map(r => `<div class="zrow" data-zpo="${esc(r.symbol)}"><b>${esc(r.name)}${sinceTxt(r)}</b><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>
+    const full = r => r.al && r.al.n && r.al.k >= r.al.n ? 1 : 0;
+    const sorted = byStrength(S.list || [], 'total').sort((x, y) => full(y) - full(x));
+    const rows = sorted.map(r => `<div class="zrow ${full(r) ? 'zfull' : ''}" data-zpo="${esc(r.symbol)}"><b>${esc(r.name)}${sinceTxt(r)}</b><span class="zbcol"><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>${S.alOn !== false ? alLine(r) : ''}</span>
       <button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button>${r.key ? `<button class="zx" data-zoff="${esc(r.key)}" data-zname="${esc(r.name)}" title="${T('Не сканировать эту пару', 'Paar nicht scannen', 'Do not scan this pair')}">✕</button>` : ''}</div>`).join('');
-    return tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
+    return alSpoiler(S) + tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
   }
   function overviewHtml(S) {
     const rows = byStrength(S.list || [], 'pct').map(r => { const u = r.pct;
@@ -85,16 +103,7 @@
       if (document.activeElement && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
       const S = state.screener;
       if (!S || !S.on) { setHtml(el, `<p class="hint">${T('Скринер показывает матрицу индикаторов (MA, MACD, Bollinger, Ишимоку, стохастик, Williams, ZigZag) по таймфреймам M1–D1, рекомендацию по каждому и список пар. Загружает дополнительные свечи, поэтому включается отдельно.', 'Indikator-Matrix M1–D1. Lädt zusätzliche Kerzen, daher separat einschalten.', 'Indicator matrix M1–D1. Loads extra candles, so it is switched on separately.')}</p><button class="zon" data-zon="1">${T('Включить скринер', 'Screener einschalten', 'Switch the screener on')}</button>`); return; }
-      // 02.12.2026 (user): signals from the screener's MA rows = strategy n_scrma, switched on/off here (or in the strategy list).
-      const smOn = ((state.settings && state.settings.strategies) || []).includes('n_scrma');
-      // 02.12.2026 (user): the timeframes that must agree – chips right here (strategy params sm_m1 … sm_h1).
-      const smX = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'), smP = (smX && smX.params) || {};
-      // 02.12.2026 (user): «how many timeframes in a row» – a tap on M15 = M1 + M5 + M15 must agree; a tap on D1 = all from M1 to D1.
-      const smTf = [['sm_m1', 'M1', smP.sm_m1 !== false], ['sm_m5', 'M5', smP.sm_m5 !== false], ['sm_m15', 'M15', smP.sm_m15 !== false], ['sm_m30', 'M30', !!smP.sm_m30], ['sm_h1', 'H1', !!smP.sm_h1], ['sm_h4', 'H4', !!smP.sm_h4], ['sm_d1', 'D1', !!smP.sm_d1]];
-      const smCnt = smTf.filter(z => z[2]).length;
-      const smChips = smX ? `<div class="zsmtf"><span>${T('В одну сторону — от M1 до:', 'In eine Richtung – von M1 bis:', 'One way – from M1 to:')}</span>${smTf.map(([k, l, v], i) => `<button class="ztfb ${v ? 'on' : ''}" data-zsmtf="${i}">${l}</button>`).join('')}<small>${T(`${smCnt} таймфр. подряд`, `${smCnt} Zeitrahmen`, `${smCnt} timeframes`)}</small></div>` : '';
-      const smBar = `<div class="zsm ${smOn ? 'on' : ''}"><div><b>${T('Сигналы: MA в одну сторону', 'Signale: MAs in eine Richtung', 'Signals: MAs one way')}</b><small>${T('MA10/20/50 на выбранных ниже таймфреймах смотрят в одну сторону → сигнал CALL/PUT в ленту. Какие MA и экспирация — в Настройки → Стратегии → «Скринер: MA в одну сторону». Без бэктеста.', 'MA10/20/50 auf M1+M5+M15 gleich → Signal. Ohne Backtest.', 'MA10/20/50 on M1+M5+M15 agree → signal. Not backtested.')}</small></div><input type="checkbox" class="sw" data-zsm="1" ${smOn ? 'checked' : ''}></div>`;
-      const seg = smBar + smChips + `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      const seg = `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : matrixHtml(S)) + settingsHtml(S));
     } catch (e) { console.error(e); }
   };
@@ -118,12 +127,14 @@
     else if (b.dataset.zpo) { openPair(b.dataset.zpo); return; }
     box().dataset.h = ''; window.scrRender();
   });
+  document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('zsmd')) alOpen = e.target.open; }, true);
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'zPair') { cell = null; call({ action: 'settings', patch: { scr_pair: t.value } }); call({ action: 'scan' }); t.blur(); }
     else if (t.dataset && t.dataset.zsm) { const cur = new Set((state.settings && state.settings.strategies) || []); t.checked ? cur.add('n_scrma') : cur.delete('n_scrma');
       if (state.settings) state.settings.strategies = [...cur]; call({ action: 'settings', patch: { strategies: [...cur] } }); t.blur();
       try { toast(t.checked ? T('Сигналы «MA в одну сторону» включены', 'Signale eingeschaltet', 'Signals on') : T('Сигналы «MA в одну сторону» выключены', 'Signale ausgeschaltet', 'Signals off')); } catch {} box().dataset.h = ''; window.scrRender(); }
+    else if (t.dataset && t.dataset.zal) { call({ action: 'settings', patch: { scr_al: t.checked } }); if (state.screener) state.screener.alOn = t.checked; t.blur(); box().dataset.h = ''; window.scrRender(); }
     else if (t.dataset && t.dataset.zalert) { call({ action: 'settings', patch: { scr_alert: t.checked } }); if (state.screener) state.screener.alert = t.checked; t.blur(); }
     else if (t.dataset && t.dataset.zset) { const v = Number(t.value); if (v >= 0) call({ action: 'settings', patch: { [t.dataset.zset]: v } }); t.blur(); }
   });

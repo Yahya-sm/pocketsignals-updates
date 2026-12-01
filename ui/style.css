@@ -833,3 +833,16 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zsm small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 #scrBox .zsm.on { border-color: var(--call); }
 #scrBox .zsmtf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -2px 0 10px; font-size: 13px; }
+
+/* 02.12.2026: «in one direction» – thin spoiler, small chips, line under the badge */
+#scrBox .zsmd { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
+#scrBox .zsmd summary { cursor: pointer; padding: 3px 2px; list-style-position: inside; }
+#scrBox .zsmd[open] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+#scrBox .zsmrow { display: flex; align-items: center; gap: 6px; margin: 5px 0; color: var(--text); }
+#scrBox .zsmd .zsmtf { margin: 6px 0 4px; gap: 4px; color: var(--text); }
+#scrBox .zmini { padding: 2px 7px; min-height: 0; font-size: 11px; border-radius: 7px; border: 1px solid var(--line); background: none; color: var(--muted); font-weight: 700; }
+#scrBox .zmini.on { background: var(--accent); color: #0D1117; border-color: var(--accent); }
+#scrBox .zbcol { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+#scrBox .zal { font-size: 10px; color: var(--muted); white-space: nowrap; }
+#scrBox .zal.full { font-weight: 700; }
+#scrBox .zrow.zfull { border-color: var(--accent); }

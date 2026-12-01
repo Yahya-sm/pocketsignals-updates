@@ -387,6 +387,8 @@ class Engine extends EventEmitter {
     const need = [];
     if (pair) for (const [, m] of SCR.TFS) if (m > 1) need.push([pair.symbol, m]);
     if (tfm > 1) for (const a of list) if (!pair || a.symbol !== pair.symbol) need.push([a.symbol, tfm]);
+    // 02.12.2026 (user): «in one direction» in the pair list – every pair needs the chosen timeframes (M1 … D1)
+    if (this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
     const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
     let k = 0;
     for (const [sym, m] of need) {
@@ -409,6 +411,21 @@ class Engine extends EventEmitter {
     const sec = m * 60, cut = Math.ceil(m1[0].time / sec) * sec, tail = I.resample(m1.filter(k => k.time >= cut), m, true);
     return tail && tail.length ? [...d.c.filter(k => k.time < cut), ...tail].slice(-220) : d.c;
   }
+  // Timeframes / MAs of «in one direction» = the n_scrma strategy settings (chips in the screener set them).
+  _scrAlCfg() {
+    const sp = strategies.paramsFor('n_scrma', this.settings);
+    const ALT = [['sm_m1', 1], ['sm_m5', 5], ['sm_m15', 15], ['sm_m30', 30], ['sm_h1', 60], ['sm_h4', 240], ['sm_d1', 1440]];
+    const tfs = ALT.filter(([k], i) => (i < 3 ? sp[k] !== false : !!sp[k])).map(z => z[1]);
+    const mas = [[sp.sm_ma10 !== false, 10], [sp.sm_ma20 !== false, 20], [sp.sm_ma50 !== false, 50], [!!sp.sm_ma100, 100]].filter(z => z[0]).map(z => z[1]);
+    return { tfs, mas, need: sp.sm_strict ? 2 : 1 };
+  }
+  // How many of the chosen timeframes, from the first one on, have all chosen MAs pointing the same way (k of n).
+  _scrAlign(sym, cfg) {
+    const side = c => { let d = 0; for (const n of cfg.mas) { const v = SCR.maScore(c, n); if (v == null || Math.abs(v) < cfg.need) return 0; const s = Math.sign(v); if (d && s !== d) return 0; d = s; } return d; };
+    let dir = 0, k = 0; const names = [];
+    for (const m of cfg.tfs) { const s = side(this._scrCandles(sym, m)); if (!s || (dir && s !== dir)) break; dir = s; k++; names.push(m === 60 ? 'H1' : m === 240 ? 'H4' : m === 1440 ? 'D1' : 'M' + m); }
+    return { dir: k ? dir : 0, k, n: cfg.tfs.length, tfs: names };
+  }
   screenerState() {
     if (!this.settings.scr_on) return { on: false };
     if (this._scrCache && Date.now() - this._scrCache.at < 2000) return this._scrCache.v;
@@ -423,14 +440,18 @@ class Engine extends EventEmitter {
     // event when a pair reaches it (sound/toast in the app if scr_alert is on).
     const thr = Math.min(100, Math.max(50, Number(this.settings.scr_thr) || 90)), now = Date.now();
     this._scrSkew = this._scrSkew || new Map(); this._scrFresh = this._scrFresh || [];
+    const alOn = this.settings.scr_al !== false, alCfg = alOn ? this._scrAlCfg() : null; this._scrAlSince = this._scrAlSince || new Map();
     const rows = list.map(a => { const r = SCR.evalTf(this._scrCandles(a.symbol, tfm), opt), n = (r.up || 0) + (r.down || 0), pct = n ? Math.round(100 * r.up / n) : null;
       const dir = pct == null ? 0 : pct >= thr ? 1 : pct <= 100 - thr ? -1 : 0, key = a.symbol + '|' + tf, old = this._scrSkew.get(key);
       if (pct != null && (!old || old.dir !== dir)) { this._scrSkew.set(key, { dir, since: now });
         if (dir && old) { this._scrFresh.push({ id: key + '|' + now, symbol: a.symbol, name: a.name, tf, dir, pct, at: now }); if (this._scrFresh.length > 20) this._scrFresh.shift(); } }
       const sk = this._scrSkew.get(key);
-      return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null }; });
+      let al = null;
+      if (alCfg && alCfg.tfs.length && alCfg.mas.length) { al = this._scrAlign(a.symbol, alCfg); const full = al.k >= al.n && al.n > 0 ? al.dir : 0, o = this._scrAlSince.get(a.symbol);
+        if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
+      return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
     const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10) };
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10), alOn };
     this._scrCache = { at: Date.now(), v };
     return v;
   }
