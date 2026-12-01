@@ -399,8 +399,15 @@ class Engine extends EventEmitter {
     }
   }
   _scrCandles(sym, m) {
-    if (m === 1) { const c = this.candles.get(sym); return c ? this._withLive(sym, c, 60).slice(-220) : null; }
-    const d = this.scrData && this.scrData.get(sym + '|' + m); return d && d.c ? this._withLive(sym, d.c, m * 60) : null;
+    const c1 = this.candles.get(sym), m1 = c1 ? this._withLive(sym, c1, 60) : null;
+    if (m === 1) return m1 ? m1.slice(-220) : null;
+    const d = this.scrData && this.scrData.get(sym + '|' + m); if (!d || !d.c) return null;
+    // 02.12.2026 (user: M5 and higher never changed): the stored history is refreshed only every 1–10 min and PocketOption's
+    // history ends a few minutes before now. The tail (from the first full TF boundary covered by the fresh M1 candles,
+    // which update every scan) is rebuilt from M1, so every timeframe moves with the market.
+    if (!m1 || m1.length < 2 || d.c.some(k => k.time % (m * 60))) return d.c; // broker candles on other boundaries (e.g. D1 time zone): leave as they are
+    const sec = m * 60, cut = Math.ceil(m1[0].time / sec) * sec, tail = I.resample(m1.filter(k => k.time >= cut), m, true);
+    return tail && tail.length ? [...d.c.filter(k => k.time < cut), ...tail].slice(-220) : d.c;
   }
   screenerState() {
     if (!this.settings.scr_on) return { on: false };
@@ -410,7 +417,8 @@ class Engine extends EventEmitter {
     const opt = { w_trend: this.settings.scr_w_trend, w_mom: this.settings.scr_w_mom, w_vol: this.settings.scr_w_vol, vol: this.settings.scr_vol };
     Object.keys(opt).forEach(k => { if (opt[k] == null || opt[k] === '') delete opt[k]; else opt[k] = Number(opt[k]); });
     const strip = r => ({ cells: r.cells, total: r.total, rec: r.rec, why: r.why, up: r.up, down: r.down, hot: r.hot, n: r.n });
-    const matrix = pair ? SCR.TFS.map(([name, m]) => ({ tf: name, ...strip(SCR.evalTf(this._scrCandles(pair.symbol, m), opt)) })) : [];
+    // last = open time of the newest candle (shown under the TF like in the reference app; red when old)
+    const matrix = pair ? SCR.TFS.map(([name, m]) => { const c = this._scrCandles(pair.symbol, m); return { tf: name, last: c && c.length ? c[c.length - 1].time : null, sec: m * 60, ...strip(SCR.evalTf(c, opt)) }; }) : [];
     // 01.12.2026 (user): skew = share of indicators up ≥ scr_thr % (or down ≥ scr_thr %); since when it holds, and a "fresh"
     // event when a pair reaches it (sound/toast in the app if scr_alert is on).
     const thr = Math.min(100, Math.max(50, Number(this.settings.scr_thr) || 90)), now = Date.now();
@@ -420,7 +428,7 @@ class Engine extends EventEmitter {
       if (pct != null && (!old || old.dir !== dir)) { this._scrSkew.set(key, { dir, since: now });
         if (dir && old) { this._scrFresh.push({ id: key + '|' + now, symbol: a.symbol, name: a.name, tf, dir, pct, at: now }); if (this._scrFresh.length > 20) this._scrFresh.shift(); } }
       const sk = this._scrSkew.get(key);
-      return { symbol: a.symbol, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null }; });
+      return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null }; });
     const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
       w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10) };
     this._scrCache = { at: Date.now(), v };

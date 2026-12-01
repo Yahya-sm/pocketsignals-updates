@@ -826,3 +826,5 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zov > span { display: flex; flex-direction: column; line-height: 1.15; }
 #scrBox .zsince { display: block; font-size: 10px; font-weight: 600; }
 #scrBox .zrow b .zsince { margin-top: 2px; }
+#scrBox .zmat th small.zold { color: var(--put); }
+#scrBox .zx { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-weight: 700; }

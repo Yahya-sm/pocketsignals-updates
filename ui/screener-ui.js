@@ -14,7 +14,10 @@
 
   function matrixHtml(S) {
     const m = S.matrix || [];
-    const head = `<tr><th></th>${m.map(c => `<th>${c.tf}<small>${c.n ? c.n + ' св.' : '–'}</small></th>`).join('')}</tr>`;
+    // 02.12.2026: under each TF the time of its newest candle (like the reference app); red = older than 2 candles + 2 min.
+    const hm = t => new Date(t * 1000).toLocaleTimeString(LANG === 'en' ? 'en-GB' : LANG, { hour: '2-digit', minute: '2-digit' });
+    const old = c => c.last && Date.now() / 1000 - c.last > 2 * c.sec + 120;
+    const head = `<tr><th></th>${m.map(c => `<th>${c.tf}<small class="${old(c) ? 'zold' : ''}" title="${c.n || 0} ${T('свечей', 'Kerzen', 'candles')}">${c.last ? hm(c.last) : '–'}</small></th>`).join('')}</tr>`;
     const body = S.rows.map(r => `<tr class="${r === 'ZigZag' ? 'zz' : ''}"><td>${NAMES[r] || r}${r === 'ZigZag' ? `<small>${T('не голосует', 'stimmt nicht ab', 'no vote')}</small>` : ''}</td>${m.map(c => {
       const v = c.cells && c.cells[r]; const k = r + '|' + c.tf; return `<td data-zc="${k}" class="${cell === k ? 'sel' : ''}">${arrows(v ? v.s : null)}</td>`; }).join('')}</tr>`).join('');
     let det = '';
@@ -34,8 +37,8 @@
     return `<small class="zsince ${r.skew > 0 ? 'zu' : 'zd'}">${m < 1 ? T('только что', 'gerade eben', 'just now') : T(`уже ${m} мин`, `seit ${m} min`, `for ${m} min`)}</small>`; };
   function listHtml(S) {
     const rows = byStrength(S.list || [], 'total').map(r => `<div class="zrow" data-zpo="${esc(r.symbol)}"><b>${esc(r.name)}${sinceTxt(r)}</b><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>
-      <button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button></div>`).join('');
-    return tfSel(S) + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
+      <button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button>${r.key ? `<button class="zx" data-zoff="${esc(r.key)}" data-zname="${esc(r.name)}" title="${T('Не сканировать эту пару', 'Paar nicht scannen', 'Do not scan this pair')}">✕</button>` : ''}</div>`).join('');
+    return tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
   }
   function overviewHtml(S) {
     const rows = byStrength(S.list || [], 'pct').map(r => { const u = r.pct;
@@ -88,6 +91,12 @@
   };
 
   document.addEventListener('click', e => {
+    // 02.12.2026 (user): ✕ = switch the pair off in the general pair selection (same as Settings → Markets), so it is not scanned at all.
+    const x = e.target.closest('#scrBox [data-zoff]');
+    if (x) { e.stopPropagation(); if (typeof setPairs === 'function') setPairs([], [x.dataset.zoff]);
+      if (state.screener && state.screener.list) state.screener.list = state.screener.list.filter(r => r.key !== x.dataset.zoff);
+      try { toast(T(`${x.dataset.zname}: не сканируется. Вернуть — Настройки → Рынки`, `${x.dataset.zname}: wird nicht gescannt`, `${x.dataset.zname}: not scanned`)); } catch {}
+      box().dataset.h = ''; window.scrRender(); return; }
     const b = e.target.closest('#scrBox [data-zsub],#scrBox [data-zc],#scrBox [data-ztf],#scrBox [data-zon],#scrBox [data-zpo]'); if (!b) { if (e.target.closest('[data-tab=screener]')) setTimeout(window.scrRender, 0); return; }
     if (b.dataset.zsub) { sub = b.dataset.zsub; try { localStorage.setItem('scrSub', sub); } catch {} }
     else if (b.dataset.zc) cell = cell === b.dataset.zc ? null : b.dataset.zc;
