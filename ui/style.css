@@ -785,3 +785,40 @@ body.nocards .setfold.nosig { display: none !important; }
   #signals .labmain { flex: 1; display: flex; flex-direction: column; }
   #signals #labNoSig { margin-top: auto; }
 }
+
+/* Screener (01.12.2026) */
+#scrBox .zseg { margin: 6px 0 10px; }
+#scrBox .zbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+#scrBox .zbar select { flex: 1; min-width: 140px; padding: 8px; border-radius: 10px; background: var(--card); color: var(--text); border: 1px solid var(--line); font-size: 15px; }
+#scrBox .zpo, #scrBox .ztfb, #scrBox .zon, #scrBox .zoff { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 700; }
+#scrBox .ztfb.on { background: var(--accent); color: #0D1117; }
+#scrBox .zon { width: 100%; padding: 12px; background: var(--accent); color: #0D1117; }
+#scrBox .zwrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
+#scrBox .zmat { width: 100%; border-collapse: collapse; font-size: 13px; }
+#scrBox .zmat th { font-weight: 700; padding: 4px 3px; text-align: center; white-space: nowrap; }
+#scrBox .zmat th small { display: block; font-weight: 400; color: var(--muted); font-size: 10px; }
+#scrBox .zmat td { padding: 6px 3px; text-align: center; white-space: nowrap; letter-spacing: -1px; cursor: pointer; border-radius: 6px; }
+#scrBox .zmat td:first-child { text-align: left; letter-spacing: 0; font-size: 14px; cursor: default; }
+#scrBox .zmat td small { display: block; color: var(--muted); font-size: 10px; }
+#scrBox .zmat tr.zz td { opacity: .65; }
+#scrBox .zmat td.sel { background: rgba(255,255,255,.08); }
+#scrBox .zu { color: var(--call); } #scrBox .zd { color: var(--put); } #scrBox .z0 { color: var(--muted); }
+#scrBox .zdet { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 13px; }
+#scrBox h4 { margin: 14px 0 6px; }
+#scrBox .zrec { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+#scrBox .zrec .ztf { display: inline-block; min-width: 38px; color: var(--muted); font-weight: 700; }
+#scrBox .zrec small { margin-left: 8px; color: var(--muted); }
+#scrBox .zwhy { font-size: 12px; color: var(--muted); margin-top: 3px; }
+#scrBox .rbuy { color: var(--call); } #scrBox .rsell { color: var(--put); } #scrBox .rwait { color: var(--text); }
+#scrBox .zrow { display: flex; align-items: center; gap: 8px; padding: 10px; margin: 6px 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+#scrBox .zrow b { flex: 1; text-align: left; }
+#scrBox .zbadge { padding: 6px 10px; border-radius: 10px; border: 1px solid currentColor; font-weight: 700; font-size: 13px; }
+#scrBox .zovh { display: flex; justify-content: space-between; margin: 8px 4px; font-weight: 700; }
+#scrBox .zov { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+#scrBox .zov > span { width: 96px; font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scrBox .zovbar { flex: 1; display: flex; height: 28px; border-radius: 10px; overflow: hidden; background: #8a4b4b; }
+#scrBox .zovbar b { background: #4f8a6a; display: flex; align-items: center; padding-left: 8px; font-size: 13px; min-width: 0; }
+#scrBox .zovbar em { flex: 1; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-style: normal; font-weight: 700; font-size: 13px; }
+#scrBox .zfold { margin-top: 14px; }
+#scrBox .zset { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+#scrBox .zset input { width: 80px; padding: 6px; border-radius: 8px; background: var(--card); color: var(--text); border: 1px solid var(--line); }

@@ -9,6 +9,7 @@ const I = require('./indicators');
 const PAT = require('./patterns'); // pattern radar (21.11.2026)
 // Market-regime thresholds (settings, see I.regime).
 const LAB = require('./lab');
+const SCR = require('./screener'); // screener matrix M1–D1 (01.12.2026)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
 const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat']; // + its copy with market weather filters (14.11.2026)
 const HIDDEN = strategies.list.filter(k => !KEEP.includes(k) && !LAB.STRAT[k]);
@@ -375,6 +376,48 @@ class Engine extends EventEmitter {
 
   // History candles (period sec) completed with candles built from the live prices: the tick candles replace the
   // history from their second bucket on (the first one is usually incomplete). Without ticks: history unchanged.
+  // ---------- Screener (01.12.2026, user): indicator matrix M1–D1, voting, pair list, market overview ----------
+  // Only while the screener is switched on (scr_on). The chosen pair gets all timeframes; the pair list / overview gets the
+  // chosen timeframe for every scanned pair. M1 = the scan's own candles; M5–D1 = own requests (150 candles each),
+  // refreshed at most every 1–10 minutes depending on the timeframe.
+  _scrPair(list) { const p = this.settings.scr_pair; return list.find(a => a.symbol === p) || list[0] || null; }
+  _scrRequests(list) {
+    this.scrData = this.scrData || new Map(); this.scrReq = this.scrReq || new Map();
+    const pair = this._scrPair(list), tfm = (SCR.TFS.find(t => t[0] === (this.settings.scr_tf || 'M1')) || SCR.TFS[0])[1];
+    const need = [];
+    if (pair) for (const [, m] of SCR.TFS) if (m > 1) need.push([pair.symbol, m]);
+    if (tfm > 1) for (const a of list) if (!pair || a.symbol !== pair.symbol) need.push([a.symbol, tfm]);
+    const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
+    let k = 0;
+    for (const [sym, m] of need) {
+      const key = sym + '|' + m, d = this.scrData.get(key) || {};
+      if (d.at && Date.now() - d.at < REF[m] * 1000) continue;
+      if (d.pending && Date.now() - d.pending < 20000) continue;
+      this.scrData.set(key, { ...d, pending: Date.now() });
+      setTimeout(() => { this.scrReq.set(this.po.loadHistory(sym, m * 60, m * 60 * 150), { sym, m }); }, 1500 + k++ * 60);
+      if (k >= 12) break; // at most 12 requests per scan
+    }
+  }
+  _scrCandles(sym, m) {
+    if (m === 1) { const c = this.candles.get(sym); return c ? this._withLive(sym, c, 60).slice(-220) : null; }
+    const d = this.scrData && this.scrData.get(sym + '|' + m); return d && d.c ? this._withLive(sym, d.c, m * 60) : null;
+  }
+  screenerState() {
+    if (!this.settings.scr_on) return { on: false };
+    if (this._scrCache && Date.now() - this._scrCache.at < 2000) return this._scrCache.v;
+    const list = this.selectedAssets(), pair = this._scrPair(list), tf = this.settings.scr_tf || 'M1';
+    const tfm = (SCR.TFS.find(t => t[0] === tf) || SCR.TFS[0])[1];
+    const opt = { w_trend: this.settings.scr_w_trend, w_mom: this.settings.scr_w_mom, w_vol: this.settings.scr_w_vol, vol: this.settings.scr_vol };
+    Object.keys(opt).forEach(k => { if (opt[k] == null || opt[k] === '') delete opt[k]; else opt[k] = Number(opt[k]); });
+    const strip = r => ({ cells: r.cells, total: r.total, rec: r.rec, why: r.why, up: r.up, down: r.down, hot: r.hot, n: r.n });
+    const matrix = pair ? SCR.TFS.map(([name, m]) => ({ tf: name, ...strip(SCR.evalTf(this._scrCandles(pair.symbol, m), opt)) })) : [];
+    const rows = list.map(a => { const r = SCR.evalTf(this._scrCandles(a.symbol, tfm), opt); return { symbol: a.symbol, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, hot: r.hot }; });
+    const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })) };
+    this._scrCache = { at: Date.now(), v };
+    return v;
+  }
+
   _withLive(asset, candles, sec) {
     const t = this.ticks.get(asset);
     if (!t || t.length < 2) return candles;
@@ -644,6 +687,7 @@ class Engine extends EventEmitter {
     });
     // Spread the requests a little so the server is not flooded.
     list.forEach((a, i) => setTimeout(() => this.po.loadHistory(a.symbol, 60, 60 * 300), i * 40));
+    if (this.settings.scr_on) this._scrRequests(list);
     // Trend candles in the trend timeframe itself (PocketOption sends at most ~150 candles per request,
     // too few one-minute candles for M10+). Fetched at most once a minute per pair.
     // + the radar's trend TF (radar_ttf, user 21.11.2026) so M10/M15 trends work in the radar too.
@@ -711,6 +755,13 @@ class Engine extends EventEmitter {
     if (!h || !h.asset || !Array.isArray(h.data)) return;
     const sreq = this.secReq.get(h.index);
     if (sreq) { this.secReq.delete(h.index); this._onSecondHistory(h, sreq.sec); return; }
+    const zreq = this.scrReq && this.scrReq.get(h.index);
+    if (zreq) { // screener candles M5–D1 (01.12.2026)
+      this.scrReq.delete(h.index);
+      const c = h.data.map(k => ({ time: k.time, open: k.open, high: k.high, low: k.low, close: k.close })).sort((a, b) => a.time - b.time);
+      this.scrData.set(zreq.sym + '|' + zreq.m, { at: Date.now(), c: c.slice(-220) }); this._scrCache = null;
+      return;
+    }
     const creq = this.ctxReq.get(h.index);
     if (creq) { // M5/M15 history: closed candles only, the newest from the live prices
       this.ctxReq.delete(h.index);
@@ -1424,7 +1475,7 @@ class Engine extends EventEmitter {
     const done =this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS');
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
-      radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null,
+      radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),

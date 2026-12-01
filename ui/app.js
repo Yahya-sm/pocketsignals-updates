@@ -125,6 +125,7 @@ function render() {
   renderRadar();
   renderLive();
   if (window.labRender) window.labRender();
+  if (window.scrRender) window.scrRender();
   $('#liveCount').textContent = open || '';
   // No (working) PocketOption session yet: ask to log in; the app takes the session over automatically.
   $('#loginBox').hidden = !['no_ssid', 'expired'].includes(state.status) || (!isDesktop && !isAndroid);

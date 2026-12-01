@@ -19,7 +19,7 @@ const api = async (p, opts = {}) => {
 
 // Local-only paths (same as .gitignore) plus anything outside the project's own files.
 const SKIP = [/^\.github-token$/, /\.keystore$/, /^data\//, /^node_modules\//, /^build-pc\//, /^android\/build\//,
-  /^android\/app\/src\/main\/assets\/www\//, /^updates\//, /\.(apk|idsig|exe|zip)$/i, /^ui\/icon-512\.png$/];
+  /^android\/app\/src\/main\/assets\/www\//, /^updates\//, /\.(apk|idsig|exe|zip|signalupdate)$/i, /^ui\/icon-512\.png$/];
 
 function files(dir = ROOT, rel = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {

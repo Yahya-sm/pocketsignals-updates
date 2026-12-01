@@ -1,7 +1,7 @@
 // Strategy Lab texts (13.11.2026), all three languages with the same keys (tools/test-lab.js checks it).
 (function () {
   const ru = {
-    tab_catalog: 'Каталог', acct_demo: 'Демо', acct_real: 'Реальный', real_badge: 'РЕАЛЬНЫЙ СЧЁТ',
+    tab_screener: 'Скринер', tab_catalog: 'Каталог', acct_demo: 'Демо', acct_real: 'Реальный', real_badge: 'РЕАЛЬНЫЙ СЧЁТ',
     real_confirm: 'Вы переключаетесь на реальный счёт. Сделки будут на реальные деньги. Переключить?',
     mode_manual: 'Ручная', mode_paper: 'Paper',
     rk_loss: 'Убыток дня', rk_trades: 'Сделки сегодня', rk_streak: 'Серия убытков', rk_lat: 'Задержка данных', rk_pay: 'Мин. выплата',
@@ -38,7 +38,7 @@
     fav_empty: 'Здесь только избранные стратегии. Отметьте нужные звёздочкой ☆ в Каталоге.',
   };
   const de = {
-    tab_catalog: 'Katalog', acct_demo: 'Demo', acct_real: 'Real', real_badge: 'ECHTGELDKONTO',
+    tab_screener: 'Screener', tab_catalog: 'Katalog', acct_demo: 'Demo', acct_real: 'Real', real_badge: 'ECHTGELDKONTO',
     real_confirm: 'Sie wechseln auf das Echtgeldkonto. Trades laufen mit echtem Geld. Wechseln?',
     mode_manual: 'Manuell', mode_paper: 'Paper',
     rk_loss: 'Tagesverlust', rk_trades: 'Trades heute', rk_streak: 'Verlustserie', rk_lat: 'Datenverzögerung', rk_pay: 'Min. Auszahlung',
@@ -75,7 +75,7 @@
     fav_empty: 'Hier stehen nur Favoriten. Markieren Sie Strategien im Katalog mit dem Stern ☆.',
   };
   const en = {
-    tab_catalog: 'Catalog', acct_demo: 'Demo', acct_real: 'Real', real_badge: 'REAL ACCOUNT',
+    tab_screener: 'Screener', tab_catalog: 'Catalog', acct_demo: 'Demo', acct_real: 'Real', real_badge: 'REAL ACCOUNT',
     real_confirm: 'You are switching to the real account. Trades will use real money. Switch?',
     mode_manual: 'Manual', mode_paper: 'Paper',
     rk_loss: 'Daily loss', rk_trades: 'Trades today', rk_streak: 'Loss streak', rk_lat: 'Data delay', rk_pay: 'Min. payout',
