@@ -116,7 +116,7 @@ const DEFAULTS = {
   n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_m15ok: false, ma_prev: false, ma_buy: true, ma_sell: true, ma_body: 0.3, ma_early: 15, ma_trade: 'ALL', ma_adx: 20, ma_mode: 'NEW', ma_m2f: true, ma_saw_on: false, ma_saw: 35, ma_saw_n: 6, ma_atr_on: false, ma_atr: 0.8, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70 },
   n_stochx: { expiry: 120, st_k: 14, st_ks: 3, st_d: 3, st_hi: 90, st_lo: 10, st_buy: true, st_sell: true, st_confirm: true, st_engulf: true, st_strict: true, st_macd: true, st_mzero: false, st_mcross: true, st_mf: 8, st_ms: 21, st_mg: 5, st_mwin: 5 },
   n_alligator: { expiry: 120, al_mode: 'WAKE', al_buy: true, al_sell: true, al_jaw: 13, al_jaw_s: 8, al_teeth: 8, al_teeth_s: 5, al_lips: 5, al_lips_s: 3 },
-  n_scrma: { expiry: 120, sm_ma10: true, sm_ma20: true, sm_ma50: true, sm_ma100: false, sm_m1: true, sm_m5: true, sm_m15: true, sm_m30: false, sm_h1: false, sm_strict: false, sm_buy: true, sm_sell: true },
+  n_scrma: { expiry: 120, sm_ma10: true, sm_ma20: true, sm_ma50: true, sm_ma100: false, sm_m1: true, sm_m5: true, sm_m15: true, sm_m30: false, sm_h1: false, sm_h4: false, sm_d1: false, sm_strict: false, sm_buy: true, sm_sell: true },
   n_algflat: { expiry: 120, af_flat: false, af_far: 1.5, af_zone: 80, af_n: 12, af_rng: 3, af_sleep: 60, af_brk: true, af_col: true, af_buy: true, af_sell: true, af_jaw: 13, af_jaw_s: 8, af_teeth: 8, af_teeth_s: 5, af_lips: 5, af_lips_s: 3 },
   n_katy: { expiry: 120, kt_st_on: true, kt_sk: 14, kt_sks: 3, kt_sd: 3, kt_macd_on: false, kt_mf: 11, kt_ms: 12, kt_mg: 8, kt_win: 1, kt_wr: 11, kt_wr_hi: 20, kt_wr_lo: 80, kt_cnd: 2, kt_fr: true, kt_frw: 3, kt_buy: true, kt_sell: true },
   n_fxedge: { expiry: 900, fx_hours: 'BEST', fx_pairs: 'BEST', fx_rng: 4, fx_zone: 0.15, fx_st: 90, fx_buy: true, fx_sell: true, fx_otc: false },
@@ -1601,7 +1601,7 @@ const S = {
       const sec = m * 60, cut = Math.ceil(m1[0].time / sec) * sec, tail = I.resample(m1.filter(k => k.time >= cut), m, true);
       return h.some(k => k.time % sec) ? h : [...h.filter(k => k.time < cut), ...tail]; };
     // 02.12.2026 (user): every timeframe has its own switch (M1, M5, M15, M30, H1) – e.g. M1+M5 only, or up to H1.
-    const on = [[p.sm_m1 !== false, 1], [p.sm_m5 !== false, 5], [p.sm_m15 !== false, 15], [!!p.sm_m30, 30], [!!p.sm_h1, 60]].filter(z => z[0]).map(z => z[1]);
+    const on = [[p.sm_m1 !== false, 1], [p.sm_m5 !== false, 5], [p.sm_m15 !== false, 15], [!!p.sm_m30, 30], [!!p.sm_h1, 60], [!!p.sm_h4, 240], [!!p.sm_d1, 1440]].filter(z => z[0]).map(z => z[1]);
     if (!on.length) return null;
     const need = p.sm_strict ? 2 : 1, tfs = on.map(m => [m, m === 1 ? m1 : tfc(m)]);
     const sideOf = c => { let d = 0; for (const n of mas) { const v = SCR.maScore(c, n); if (v == null || Math.abs(v) < need) return 0; const sd = Math.sign(v); if (d && sd !== d) return 0; d = sd; } return d; };
@@ -1609,7 +1609,7 @@ const S = {
     const key = x.asset || '?', was = SCRMA_LAST.get(key); SCRMA_LAST.set(key, d);
     if (!d || was === d) return null; // only when it lines up
     if (d > 0 ? p.sm_buy === false : p.sm_sell === false) return null;
-    const lst = mas.map(n => 'MA' + n).join('/'), tl = tfs.map(t => t[0] === 60 ? 'H1' : 'M' + t[0]).join(', ');
+    const lst = mas.map(n => 'MA' + n).join('/'), tl = tfs.map(t => t[0] === 60 ? 'H1' : t[0] === 240 ? 'H4' : t[0] === 1440 ? 'D1' : 'M' + t[0]).join(', ');
     const txt = L(`${lst} ${d > 0 ? 'вверх' : 'вниз'} на ${tl}${p.sm_strict ? ' (и наклон MA)' : ''}`, `${lst} ${d > 0 ? 'aufwärts' : 'abwärts'} auf ${tl}`, `${lst} ${d > 0 ? 'up' : 'down'} on ${tl}`);
     return Object.assign(sig(d, 85, txt), { noFlip: true, bar: m1[m1.length - 1].time, expiry: Number(p.expiry) || 120 });
   },
@@ -2275,12 +2275,12 @@ GROUPS.n_alligator = [
 ];
 LABELS.n_scrma = {
   expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), sm_ma10: L3('MA10', 'MA10', 'MA10'), sm_ma20: L3('MA20', 'MA20', 'MA20'), sm_ma50: L3('MA50', 'MA50', 'MA50'), sm_ma100: L3('MA100', 'MA100', 'MA100'),
-  sm_m1: L3('M1', 'M1', 'M1'), sm_m5: L3('M5', 'M5', 'M5'), sm_m15: L3('M15', 'M15', 'M15'), sm_m30: L3('M30', 'M30', 'M30'), sm_h1: L3('H1', 'H1', 'H1'), sm_strict: L3('Строго: каждая MA ещё и наклонена в сторону сигнала (▲▲ и больше)', 'Streng: jede MA auch geneigt (▲▲+)', 'Strict: every MA also sloping (▲▲+)'),
+  sm_m1: L3('M1', 'M1', 'M1'), sm_m5: L3('M5', 'M5', 'M5'), sm_m15: L3('M15', 'M15', 'M15'), sm_m30: L3('M30', 'M30', 'M30'), sm_h1: L3('H1', 'H1', 'H1'), sm_h4: L3('H4', 'H4', 'H4'), sm_d1: L3('D1', 'D1', 'D1'), sm_strict: L3('Строго: каждая MA ещё и наклонена в сторону сигнала (▲▲ и больше)', 'Streng: jede MA auch geneigt (▲▲+)', 'Strict: every MA also sloping (▲▲+)'),
   sm_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), sm_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
 GROUPS.n_scrma = [
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Сигнал, когда выбранные скользящие (как строки MA в скринере) на выбранных таймфреймах все смотрят в одну сторону. Приходит один раз, когда картина выстроилась; пока держится — не повторяется.', 'Signal, wenn die gewählten MAs auf M1, M5 (und M15) in eine Richtung zeigen.', 'Signal when the chosen MAs on M1, M5 (and M15) all point one way.'), keys: ['expiry', 'sm_buy', 'sm_sell'] },
   { title: L3('Какие MA и таймфреймы', 'Welche MAs und Zeitrahmen', 'Which MAs and timeframes'), desc: L3('MA — простые скользящие, как в скринере: ▲ = цена выше MA; «строго» = ещё и MA смотрит в ту же сторону.', 'SMA wie im Screener.', 'SMAs as in the screener.'), keys: ['sm_ma10', 'sm_ma20', 'sm_ma50', 'sm_ma100', 'sm_strict'] },
-  { title: L3('Таймфреймы', 'Zeitrahmen', 'Timeframes'), desc: L3('Включите таймфреймы, которые должны смотреть в одну сторону: например только M1 + M5, или M1 + M5 + M15, или добавить M30 и H1.', 'Zeitrahmen wählen, die gleich zeigen müssen.', 'Choose the timeframes that must agree.'), keys: ['sm_m1', 'sm_m5', 'sm_m15', 'sm_m30', 'sm_h1'] },
+  { title: L3('Таймфреймы', 'Zeitrahmen', 'Timeframes'), desc: L3('Включите таймфреймы, которые должны смотреть в одну сторону: например только M1 + M5, или M1 + M5 + M15, или добавить M30 и H1.', 'Zeitrahmen wählen, die gleich zeigen müssen.', 'Choose the timeframes that must agree.'), keys: ['sm_m1', 'sm_m5', 'sm_m15', 'sm_m30', 'sm_h1', 'sm_h4', 'sm_d1'] },
 ];
 HELP.n_scrma = [{ title: L3('Важно', 'Wichtig', 'Important'), body: [L3('По просьбе пользователя сделано без бэктеста. Похожие проверки (согласие M1 + M5 + M15 в скринере) давали около 50 % на OTC и 48–49 % на реальных парах. Это не вероятность успеха.', 'Ohne Backtest. Ähnliche Tests ≈ 50 %.', 'No backtest. Similar tests ≈ 50 %.')] }];
 LABELS.n_algflat = {

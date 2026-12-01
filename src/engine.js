@@ -726,8 +726,8 @@ class Engine extends EventEmitter {
         const have = this.ctxCandles.get(a.symbol);
         if (have && Date.now() - have.at < 55000) return;
         // 02.12.2026: + M30 / H1 when the n_scrma strategy uses them
-        const sp = en.includes('n_scrma') ? strategies.paramsFor('n_scrma', this.settings) : {}, ctm = [5, 15, ...(sp.sm_m30 ? [30] : []), ...(sp.sm_h1 ? [60] : [])];
-        for (const m of ctm) setTimeout(() => { this.ctxReq.set(this.po.loadHistory(a.symbol, m * 60, m * 60 * 150), { m }); }, list.length * 80 + i * 60 + (m === 15 ? 30 : m === 30 ? 45 : m === 60 ? 55 : 0));
+        const sp = en.includes('n_scrma') ? strategies.paramsFor('n_scrma', this.settings) : {}, ctm = [5, 15, ...(sp.sm_m30 ? [30] : []), ...(sp.sm_h1 ? [60] : []), ...(sp.sm_h4 ? [240] : []), ...(sp.sm_d1 ? [1440] : [])];
+        for (const m of ctm) setTimeout(() => { this.ctxReq.set(this.po.loadHistory(a.symbol, m * 60, m * 60 * 150), { m }); }, list.length * 80 + i * 60 + (m === 15 ? 30 : m === 30 ? 45 : m === 60 ? 55 : m === 240 ? 65 : m === 1440 ? 75 : 0));
       });
     }
     // Second timeframes (S10/S15/S30) used by enabled strategies: own candles in that period.

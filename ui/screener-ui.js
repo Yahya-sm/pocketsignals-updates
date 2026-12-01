@@ -89,8 +89,10 @@
       const smOn = ((state.settings && state.settings.strategies) || []).includes('n_scrma');
       // 02.12.2026 (user): the timeframes that must agree – chips right here (strategy params sm_m1 … sm_h1).
       const smX = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'), smP = (smX && smX.params) || {};
-      const smTf = [['sm_m1', 'M1', smP.sm_m1 !== false], ['sm_m5', 'M5', smP.sm_m5 !== false], ['sm_m15', 'M15', smP.sm_m15 !== false], ['sm_m30', 'M30', !!smP.sm_m30], ['sm_h1', 'H1', !!smP.sm_h1]];
-      const smChips = smX ? `<div class="zsmtf"><span>${T('Таймфреймы в одну сторону:', 'Zeitrahmen in eine Richtung:', 'Timeframes one way:')}</span>${smTf.map(([k, l, v]) => `<button class="ztfb ${v ? 'on' : ''}" data-zsmtf="${k}">${l}</button>`).join('')}</div>` : '';
+      // 02.12.2026 (user): «how many timeframes in a row» – a tap on M15 = M1 + M5 + M15 must agree; a tap on D1 = all from M1 to D1.
+      const smTf = [['sm_m1', 'M1', smP.sm_m1 !== false], ['sm_m5', 'M5', smP.sm_m5 !== false], ['sm_m15', 'M15', smP.sm_m15 !== false], ['sm_m30', 'M30', !!smP.sm_m30], ['sm_h1', 'H1', !!smP.sm_h1], ['sm_h4', 'H4', !!smP.sm_h4], ['sm_d1', 'D1', !!smP.sm_d1]];
+      const smCnt = smTf.filter(z => z[2]).length;
+      const smChips = smX ? `<div class="zsmtf"><span>${T('В одну сторону — от M1 до:', 'In eine Richtung – von M1 bis:', 'One way – from M1 to:')}</span>${smTf.map(([k, l, v], i) => `<button class="ztfb ${v ? 'on' : ''}" data-zsmtf="${i}">${l}</button>`).join('')}<small>${T(`${smCnt} таймфр. подряд`, `${smCnt} Zeitrahmen`, `${smCnt} timeframes`)}</small></div>` : '';
       const smBar = `<div class="zsm ${smOn ? 'on' : ''}"><div><b>${T('Сигналы: MA в одну сторону', 'Signale: MAs in eine Richtung', 'Signals: MAs one way')}</b><small>${T('MA10/20/50 на выбранных ниже таймфреймах смотрят в одну сторону → сигнал CALL/PUT в ленту. Какие MA и экспирация — в Настройки → Стратегии → «Скринер: MA в одну сторону». Без бэктеста.', 'MA10/20/50 auf M1+M5+M15 gleich → Signal. Ohne Backtest.', 'MA10/20/50 on M1+M5+M15 agree → signal. Not backtested.')}</small></div><input type="checkbox" class="sw" data-zsm="1" ${smOn ? 'checked' : ''}></div>`;
       const seg = smBar + smChips + `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : matrixHtml(S)) + settingsHtml(S));
@@ -100,9 +102,9 @@
   document.addEventListener('click', e => {
     // 02.12.2026 (user): ✕ = switch the pair off in the general pair selection (same as Settings → Markets), so it is not scanned at all.
     const tb = e.target.closest('#scrBox [data-zsmtf]');
-    if (tb) { const k = tb.dataset.zsmtf, sx = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!sx) return;
-      const cur = k === 'sm_m30' || k === 'sm_h1' ? !!sx.params[k] : sx.params[k] !== false; sx.params[k] = !cur;
-      call({ action: 'strategy', name: 'n_scrma', patch: { [k]: !cur } }); box().dataset.h = ''; window.scrRender(); return; }
+    if (tb) { const n = +tb.dataset.zsmtf, sx = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!sx) return;
+      const keys = ['sm_m1', 'sm_m5', 'sm_m15', 'sm_m30', 'sm_h1', 'sm_h4', 'sm_d1'], patch = {}; keys.forEach((k, i) => { patch[k] = i <= n; });
+      Object.assign(sx.params, patch); call({ action: 'strategy', name: 'n_scrma', patch }); box().dataset.h = ''; window.scrRender(); return; }
     const x = e.target.closest('#scrBox [data-zoff]');
     if (x) { e.stopPropagation(); if (typeof setPairs === 'function') setPairs([], [x.dataset.zoff]);
       if (state.screener && state.screener.list) state.screener.list = state.screener.list.filter(r => r.key !== x.dataset.zoff);
