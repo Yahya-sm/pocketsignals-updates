@@ -832,3 +832,4 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zsm > div { flex: 1; }
 #scrBox .zsm small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 #scrBox .zsm.on { border-color: var(--call); }
+#scrBox .zsmtf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -2px 0 10px; font-size: 13px; }

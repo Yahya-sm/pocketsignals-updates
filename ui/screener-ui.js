@@ -87,14 +87,22 @@
       if (!S || !S.on) { setHtml(el, `<p class="hint">${T('Скринер показывает матрицу индикаторов (MA, MACD, Bollinger, Ишимоку, стохастик, Williams, ZigZag) по таймфреймам M1–D1, рекомендацию по каждому и список пар. Загружает дополнительные свечи, поэтому включается отдельно.', 'Indikator-Matrix M1–D1. Lädt zusätzliche Kerzen, daher separat einschalten.', 'Indicator matrix M1–D1. Loads extra candles, so it is switched on separately.')}</p><button class="zon" data-zon="1">${T('Включить скринер', 'Screener einschalten', 'Switch the screener on')}</button>`); return; }
       // 02.12.2026 (user): signals from the screener's MA rows = strategy n_scrma, switched on/off here (or in the strategy list).
       const smOn = ((state.settings && state.settings.strategies) || []).includes('n_scrma');
-      const smBar = `<div class="zsm ${smOn ? 'on' : ''}"><div><b>${T('Сигналы: MA в одну сторону', 'Signale: MAs in eine Richtung', 'Signals: MAs one way')}</b><small>${T('MA10/20/50 на выбранных таймфреймах (M1, M5, M15, M30, H1 — выбираются в настройках стратегии «Скринер: MA в одну сторону» в списке стратегий) смотрят в одну сторону → сигнал CALL/PUT в ленту. Без бэктеста.', 'MA10/20/50 auf M1+M5+M15 gleich → Signal. Ohne Backtest.', 'MA10/20/50 on M1+M5+M15 agree → signal. Not backtested.')}</small></div><input type="checkbox" class="sw" data-zsm="1" ${smOn ? 'checked' : ''}></div>`;
-      const seg = smBar + `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      // 02.12.2026 (user): the timeframes that must agree – chips right here (strategy params sm_m1 … sm_h1).
+      const smX = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'), smP = (smX && smX.params) || {};
+      const smTf = [['sm_m1', 'M1', smP.sm_m1 !== false], ['sm_m5', 'M5', smP.sm_m5 !== false], ['sm_m15', 'M15', smP.sm_m15 !== false], ['sm_m30', 'M30', !!smP.sm_m30], ['sm_h1', 'H1', !!smP.sm_h1]];
+      const smChips = smX ? `<div class="zsmtf"><span>${T('Таймфреймы в одну сторону:', 'Zeitrahmen in eine Richtung:', 'Timeframes one way:')}</span>${smTf.map(([k, l, v]) => `<button class="ztfb ${v ? 'on' : ''}" data-zsmtf="${k}">${l}</button>`).join('')}</div>` : '';
+      const smBar = `<div class="zsm ${smOn ? 'on' : ''}"><div><b>${T('Сигналы: MA в одну сторону', 'Signale: MAs in eine Richtung', 'Signals: MAs one way')}</b><small>${T('MA10/20/50 на выбранных ниже таймфреймах смотрят в одну сторону → сигнал CALL/PUT в ленту. Какие MA и экспирация — в Настройки → Стратегии → «Скринер: MA в одну сторону». Без бэктеста.', 'MA10/20/50 auf M1+M5+M15 gleich → Signal. Ohne Backtest.', 'MA10/20/50 on M1+M5+M15 agree → signal. Not backtested.')}</small></div><input type="checkbox" class="sw" data-zsm="1" ${smOn ? 'checked' : ''}></div>`;
+      const seg = smBar + smChips + `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : matrixHtml(S)) + settingsHtml(S));
     } catch (e) { console.error(e); }
   };
 
   document.addEventListener('click', e => {
     // 02.12.2026 (user): ✕ = switch the pair off in the general pair selection (same as Settings → Markets), so it is not scanned at all.
+    const tb = e.target.closest('#scrBox [data-zsmtf]');
+    if (tb) { const k = tb.dataset.zsmtf, sx = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!sx) return;
+      const cur = k === 'sm_m30' || k === 'sm_h1' ? !!sx.params[k] : sx.params[k] !== false; sx.params[k] = !cur;
+      call({ action: 'strategy', name: 'n_scrma', patch: { [k]: !cur } }); box().dataset.h = ''; window.scrRender(); return; }
     const x = e.target.closest('#scrBox [data-zoff]');
     if (x) { e.stopPropagation(); if (typeof setPairs === 'function') setPairs([], [x.dataset.zoff]);
       if (state.screener && state.screener.list) state.screener.list = state.screener.list.filter(r => r.key !== x.dataset.zoff);
