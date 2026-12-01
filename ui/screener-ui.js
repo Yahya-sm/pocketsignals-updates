@@ -85,7 +85,10 @@
       if (document.activeElement && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
       const S = state.screener;
       if (!S || !S.on) { setHtml(el, `<p class="hint">${T('Скринер показывает матрицу индикаторов (MA, MACD, Bollinger, Ишимоку, стохастик, Williams, ZigZag) по таймфреймам M1–D1, рекомендацию по каждому и список пар. Загружает дополнительные свечи, поэтому включается отдельно.', 'Indikator-Matrix M1–D1. Lädt zusätzliche Kerzen, daher separat einschalten.', 'Indicator matrix M1–D1. Loads extra candles, so it is switched on separately.')}</p><button class="zon" data-zon="1">${T('Включить скринер', 'Screener einschalten', 'Switch the screener on')}</button>`); return; }
-      const seg = `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      // 02.12.2026 (user): signals from the screener's MA rows = strategy n_scrma, switched on/off here (or in the strategy list).
+      const smOn = ((state.settings && state.settings.strategies) || []).includes('n_scrma');
+      const smBar = `<div class="zsm ${smOn ? 'on' : ''}"><div><b>${T('Сигналы: MA в одну сторону', 'Signale: MAs in eine Richtung', 'Signals: MAs one way')}</b><small>${T('MA10/20/50 на выбранных таймфреймах (M1, M5, M15, M30, H1 — выбираются в настройках стратегии «Скринер: MA в одну сторону» в списке стратегий) смотрят в одну сторону → сигнал CALL/PUT в ленту. Без бэктеста.', 'MA10/20/50 auf M1+M5+M15 gleich → Signal. Ohne Backtest.', 'MA10/20/50 on M1+M5+M15 agree → signal. Not backtested.')}</small></div><input type="checkbox" class="sw" data-zsm="1" ${smOn ? 'checked' : ''}></div>`;
+      const seg = smBar + `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : matrixHtml(S)) + settingsHtml(S));
     } catch (e) { console.error(e); }
   };
@@ -108,6 +111,9 @@
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'zPair') { cell = null; call({ action: 'settings', patch: { scr_pair: t.value } }); call({ action: 'scan' }); t.blur(); }
+    else if (t.dataset && t.dataset.zsm) { const cur = new Set((state.settings && state.settings.strategies) || []); t.checked ? cur.add('n_scrma') : cur.delete('n_scrma');
+      if (state.settings) state.settings.strategies = [...cur]; call({ action: 'settings', patch: { strategies: [...cur] } }); t.blur();
+      try { toast(t.checked ? T('Сигналы «MA в одну сторону» включены', 'Signale eingeschaltet', 'Signals on') : T('Сигналы «MA в одну сторону» выключены', 'Signale ausgeschaltet', 'Signals off')); } catch {} box().dataset.h = ''; window.scrRender(); }
     else if (t.dataset && t.dataset.zalert) { call({ action: 'settings', patch: { scr_alert: t.checked } }); if (state.screener) state.screener.alert = t.checked; t.blur(); }
     else if (t.dataset && t.dataset.zset) { const v = Number(t.value); if (v >= 0) call({ action: 'settings', patch: { [t.dataset.zset]: v } }); t.blur(); }
   });

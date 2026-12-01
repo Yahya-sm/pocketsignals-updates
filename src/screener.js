@@ -142,4 +142,7 @@ function evalTf(c, opt = {}) {
   return { cells, total: total == null ? null : Math.round(total * 100) / 100, trend, mom, vol, rec, why, up: u, down: d, hot, n: c.length };
 }
 
-module.exports = { TFS, ROWS, VOTING, DEFAULTS, evalTf };
+// MA score only (for the n_scrma strategy): -3 ... +3 or null when there are too few candles.
+function maScore(c, n) { if (!c || c.length < n + 5) return null; const a = atrArr(c); const r = scoreMA(c, n, a[c.length - 1]); return r ? r.s : null; }
+
+module.exports = { TFS, ROWS, VOTING, DEFAULTS, evalTf, maScore };

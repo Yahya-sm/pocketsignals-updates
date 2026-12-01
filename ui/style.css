@@ -828,3 +828,7 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zrow b .zsince { margin-top: 2px; }
 #scrBox .zmat th small.zold { color: var(--put); }
 #scrBox .zx { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-weight: 700; }
+#scrBox .zsm { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 4px 0 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+#scrBox .zsm > div { flex: 1; }
+#scrBox .zsm small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+#scrBox .zsm.on { border-color: var(--call); }

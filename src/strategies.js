@@ -30,6 +30,7 @@ const META = {
   n_macross: [L('Скользящие 2/5 + M5/M15', 'MA 2/5 + M5/M15', 'MA 2/5 + M5/M15'), 'trend'],
   n_stochx: [L('Стохастик: крайние зоны 90/10', 'Stochastik: Extremzonen 90/10', 'Stochastic: extreme zones 90/10'), 'reversal'],
   n_alligator: [L('Аллигатор: пересечение', 'Alligator: Kreuzung', 'Alligator cross'), 'trend'],
+  n_scrma: [L('Скринер: MA в одну сторону (M1 + M5 + M15)', 'Screener: MAs in eine Richtung (M1 + M5 + M15)', 'Screener: MAs one way (M1 + M5 + M15)'), 'trend'],
   n_algflat: [L('Аллигатор: раскрытие (и выход из флэта)', 'Alligator: Öffnung', 'Alligator: opening'), 'trend'],
   n_katy: [L('Williams + MACD + фрактал (видео)', 'Williams + MACD + Fraktal (Video)', 'Williams + MACD + fractal (video)'), 'trend'],
   n_fxedge: [L('Край диапазона (Форекс, не OTC)', 'Rand der Spanne (Forex, kein OTC)', 'Range edge (Forex, no OTC)'), 'reversal'],
@@ -115,6 +116,7 @@ const DEFAULTS = {
   n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_m15ok: false, ma_prev: false, ma_buy: true, ma_sell: true, ma_body: 0.3, ma_early: 15, ma_trade: 'ALL', ma_adx: 20, ma_mode: 'NEW', ma_m2f: true, ma_saw_on: false, ma_saw: 35, ma_saw_n: 6, ma_atr_on: false, ma_atr: 0.8, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70 },
   n_stochx: { expiry: 120, st_k: 14, st_ks: 3, st_d: 3, st_hi: 90, st_lo: 10, st_buy: true, st_sell: true, st_confirm: true, st_engulf: true, st_strict: true, st_macd: true, st_mzero: false, st_mcross: true, st_mf: 8, st_ms: 21, st_mg: 5, st_mwin: 5 },
   n_alligator: { expiry: 120, al_mode: 'WAKE', al_buy: true, al_sell: true, al_jaw: 13, al_jaw_s: 8, al_teeth: 8, al_teeth_s: 5, al_lips: 5, al_lips_s: 3 },
+  n_scrma: { expiry: 120, sm_ma10: true, sm_ma20: true, sm_ma50: true, sm_ma100: false, sm_m1: true, sm_m5: true, sm_m15: true, sm_m30: false, sm_h1: false, sm_strict: false, sm_buy: true, sm_sell: true },
   n_algflat: { expiry: 120, af_flat: false, af_far: 1.5, af_zone: 80, af_n: 12, af_rng: 3, af_sleep: 60, af_brk: true, af_col: true, af_buy: true, af_sell: true, af_jaw: 13, af_jaw_s: 8, af_teeth: 8, af_teeth_s: 5, af_lips: 5, af_lips_s: 3 },
   n_katy: { expiry: 120, kt_st_on: true, kt_sk: 14, kt_sks: 3, kt_sd: 3, kt_macd_on: false, kt_mf: 11, kt_ms: 12, kt_mg: 8, kt_win: 1, kt_wr: 11, kt_wr_hi: 20, kt_wr_lo: 80, kt_cnd: 2, kt_fr: true, kt_frw: 3, kt_buy: true, kt_sell: true },
   n_fxedge: { expiry: 900, fx_hours: 'BEST', fx_pairs: 'BEST', fx_rng: 4, fx_zone: 0.15, fx_st: 90, fx_buy: true, fx_sell: true, fx_otc: false },
@@ -595,6 +597,7 @@ function runLength(c, end) {
   return { d, n };
 }
 const sig = (dir, strength, reason, expiry) => ({ dir, strength, reason, expiry });
+const SCR = require('./screener'), SCRMA_LAST = new Map(); // n_scrma (02.12.2026): last direction per pair, to fire once
 // Result of a Telegram-bot strategy → signal (entry/bar: entry "now" inside the candle, one signal per candle).
 const botSig = r => {
   if (!r || !r.dir) return null;
@@ -627,6 +630,7 @@ function liveMode(name, settings) {
   const p = paramsFor(name, settings);
   // 02.11.2026: the lines must really have crossed on the closed candle; the early tick-based signal is optional (m25_live).
   if (LAB.STRAT[name]) return /^candle_bot/.test(name) ? 'live' : 'closed';
+  if (name === 'n_scrma') return 'closed';
   if (name === 'n_impulse') return 'live';
   if (name === 'n_adxonly' || name === 'n_serrev' || name === 'n_trend15' || name === 'n_market') return 'closed';
   if (name === 'n_preclose') return 'live';
@@ -1585,6 +1589,30 @@ const S = {
   // average candle range of the 100 candles before) with the Alligator asleep (lines tangled / not fanned on >= af_sleep % of those
   // candles). Now: the first candle where the lines open in one direction (lips > teeth > jaw for CALL, the reverse for PUT),
   // optionally the close beyond the range (af_brk) and a candle of the signal colour (af_col). Not a success probability.
+  // 02.12.2026 (user, screener): signal when the chosen moving averages (default MA10, MA20, MA50) all point the same way –
+  // price on their side (strict: and each MA sloping that way) – on M1 and M5, and on M15 if sm_m15. Scores from the screener
+  // (src/screener.js maScore). Fires once when the picture lines up (not again while it holds). Closed candles only.
+  // M5/M15 = own M5/M15 history (ctx) with the tail rebuilt from M1, or M1 resampled when no history yet. Not backtested (user).
+  n_scrma(x, p) {
+    const now = serverNow(), m1 = x.c ? x.c.filter(z => z.time + 60 <= now) : null; if (!m1 || m1.length < 110) return null;
+    const mas = [[p.sm_ma10 !== false, 10], [p.sm_ma20 !== false, 20], [p.sm_ma50 !== false, 50], [!!p.sm_ma100, 100]].filter(z => z[0]).map(z => z[1]);
+    if (!mas.length) return null;
+    const tfc = m => { const h = x.ctx && x.ctx['M' + m]; if (!h || h.length < 30) return I.resample(m1, m, true);
+      const sec = m * 60, cut = Math.ceil(m1[0].time / sec) * sec, tail = I.resample(m1.filter(k => k.time >= cut), m, true);
+      return h.some(k => k.time % sec) ? h : [...h.filter(k => k.time < cut), ...tail]; };
+    // 02.12.2026 (user): every timeframe has its own switch (M1, M5, M15, M30, H1) – e.g. M1+M5 only, or up to H1.
+    const on = [[p.sm_m1 !== false, 1], [p.sm_m5 !== false, 5], [p.sm_m15 !== false, 15], [!!p.sm_m30, 30], [!!p.sm_h1, 60]].filter(z => z[0]).map(z => z[1]);
+    if (!on.length) return null;
+    const need = p.sm_strict ? 2 : 1, tfs = on.map(m => [m, m === 1 ? m1 : tfc(m)]);
+    const sideOf = c => { let d = 0; for (const n of mas) { const v = SCR.maScore(c, n); if (v == null || Math.abs(v) < need) return 0; const sd = Math.sign(v); if (d && sd !== d) return 0; d = sd; } return d; };
+    let d = 0; for (const [, c] of tfs) { const sd = sideOf(c); if (!sd || (d && sd !== d)) { d = 0; break; } d = sd; }
+    const key = x.asset || '?', was = SCRMA_LAST.get(key); SCRMA_LAST.set(key, d);
+    if (!d || was === d) return null; // only when it lines up
+    if (d > 0 ? p.sm_buy === false : p.sm_sell === false) return null;
+    const lst = mas.map(n => 'MA' + n).join('/'), tl = tfs.map(t => t[0] === 60 ? 'H1' : 'M' + t[0]).join(', ');
+    const txt = L(`${lst} ${d > 0 ? 'вверх' : 'вниз'} на ${tl}${p.sm_strict ? ' (и наклон MA)' : ''}`, `${lst} ${d > 0 ? 'aufwärts' : 'abwärts'} auf ${tl}`, `${lst} ${d > 0 ? 'up' : 'down'} on ${tl}`);
+    return Object.assign(sig(d, 85, txt), { noFlip: true, bar: m1[m1.length - 1].time, expiry: Number(p.expiry) || 120 });
+  },
   n_algflat(x, p) {
     const now = serverNow(), m1 = x.c; if (!m1 || m1.length < 60) return null;
     const closed = m1.filter(z => z.time + 60 <= now), tf = parseInt(String((x.userTf && x.userTf[0] === 'M' ? x.userTf : null) || 'M1').slice(1), 10) || 1;
@@ -1961,9 +1989,9 @@ function evaluate(candlesByTf, enabled, settings) {
     const chosen = (settings.strat_presets?.[name] || []).map(n => PRESETS[name]?.[n]).filter(Boolean);
     const sets = chosen.length ? chosen.map(pr => ({ p: { ...base, ...pr.values }, pr })) : [{ p: base, pr: null }];
     // 26.11.2026: n_macross builds M2/M5/M15 itself from M1 – fed M2 candles it made fake 4-minute candles (wrong crosses).
-    for (const tf of (name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat') ? ['M1'] : (settings.strat_tfs?.[name] || ['M1'])) {
+    for (const tf of (name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat' || name === 'n_scrma') ? ['M1'] : (settings.strat_tfs?.[name] || ['M1'])) {
       const c = candlesByTf[tf]; if (!c || c.length < 60) continue;
-      const x = (ctxs[tf] ??= ctx(c)); if (name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat') x.userTf = (settings.strat_tfs?.[name] || [])[0]; // the TF chosen for the strategy = its search TF
+      const x = (ctxs[tf] ??= ctx(c)); if (name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat' || name === 'n_scrma') x.userTf = (settings.strat_tfs?.[name] || [])[0]; // the TF chosen for the strategy = its search TF
       x.tfMin = (parseInt(tf.slice(1), 10) || 1) / (tf[0] === 'S' ? 60 : 1); // S15 = 0.25 min, not 15 (19.11.2026: gave 45-min expiries). 27.11.2026: was commented out by mistake in 1.0.243 – n_levelstoch / n_lsweather gave nothing
       x.ctx = candlesByTf.ctx; x.otc = !!candlesByTf.otc; x.asset = candlesByTf.asset; // higher timeframes from their own history (M5/M15), for multi-timeframe strategies
       // Lab strategies have their own three stages, risk checks run in the engine; no general filters here.
@@ -1982,7 +2010,7 @@ function evaluate(candlesByTf, enabled, settings) {
         if (r && r.dir) {
           wkey = `${candlesByTf.asset || '?'}|${tf}|${c[c.length - 1].time}|${r.bar || ''}|${r.dir}`;
           if (set === sets[0] || !wfound) { whyAdd(name, wkey, 'found'); wfound = true; }
-          if (name === 'n_spike5' || name === 'n_tweezer' || name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat' || passesFilters(x, set.p, r, META[name][1]) && marketOk(x, set.p, set.p.follow_move && !r.noFlip ? -r.dir : r.dir)) { s = r; p = set.p; pr = set.pr; break; }
+          if (name === 'n_spike5' || name === 'n_tweezer' || name === 'n_macross' || name === 'n_stochx' || name === 'n_alligator' || name === 'n_fxedge' || name === 'n_katy' || name === 'n_algflat' || name === 'n_scrma' || passesFilters(x, set.p, r, META[name][1]) && marketOk(x, set.p, set.p.follow_move && !r.noFlip ? -r.dir : r.dir)) { s = r; p = set.p; pr = set.pr; break; }
           wlast = 'filters';
         }
       }
@@ -1992,11 +2020,11 @@ function evaluate(candlesByTf, enabled, settings) {
       if (x.rg === undefined) x.rg = I.regime(c, c.length - 1, settings);
       // Backtest 04.11.2026 (17 OTC pairs, 5 days M1): CHAOS 36 % (n 70, CI up to 47 %) → skipped by default (chaos_skip);
       // the type mapping gave no gain (trend strategies not better in TREND, reversal ones not better in RANGE) → opt-in.
-      if (name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat' && x.rg && x.rg.regime === 'CHAOS' && settings.chaos_skip !== false) { whyAdd(name, wkey, 'chaos'); continue; }
+      if (name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat' && name !== 'n_scrma' && x.rg && x.rg.regime === 'CHAOS' && settings.chaos_skip !== false) { whyAdd(name, wkey, 'chaos'); continue; }
       // General market strictness for all strategies and pairs (mkt_level 0–3, user 08.11.2026): weak markets are skipped.
       // ATR now / the pair's average ATR in the window, ADX, and a big candle among the last 10 (× average range).
       const ML = MKT_LEVELS[Number(settings.mkt_level) || 0];
-      if (ML && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat') {
+      if (ML && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat' && name !== 'n_scrma') {
         if (x.mkt === undefined) {
           const n = c.length - 1, a = x.atr, ad = x.adx[n];
           let sum = 0, cnt = 0; for (let j = 14; j < n; j++) if (a[j] > 0) { sum += a[j]; cnt++; }
@@ -2008,7 +2036,7 @@ function evaluate(candlesByTf, enabled, settings) {
       }
       // Small candles (rg_vol, 0 = off): average size of the last 5 candles / average of the pair's other candles on this timeframe.
       const minVol = Number(settings.rg_vol ?? 0.7);
-      if (minVol > 0 && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat') {
+      if (minVol > 0 && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat' && name !== 'n_scrma') {
         if (x.volRatio === undefined) {
           const sz = k => k.high - k.low, n5 = c.length - 5;
           const a5 = c.slice(n5).reduce((t, k) => t + sz(k), 0) / 5, rest = c.slice(0, n5).reduce((t, k) => t + sz(k), 0) / n5;
@@ -2018,7 +2046,7 @@ function evaluate(candlesByTf, enabled, settings) {
       }
       // regime_mode: off | auto (by strategy type) | trend (only in TREND) | range (only in RANGE, ADX below rg_range_adx).
       const rm = settings.regime_mode || (settings.regime_filter ? 'auto' : 'off');
-      if (x.rg && rm !== 'off' && name !== 'n_sharp' && name !== 'n_levelstoch' && name !== 'n_lsweather' && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat') {
+      if (x.rg && rm !== 'off' && name !== 'n_sharp' && name !== 'n_levelstoch' && name !== 'n_lsweather' && name !== 'n_spike5' && name !== 'n_tweezer' && name !== 'n_macross' && name !== 'n_stochx' && name !== 'n_alligator' && name !== 'n_fxedge' && name !== 'n_katy' && name !== 'n_algflat' && name !== 'n_scrma') {
         const want = rm === 'auto' ? (META[name][1] === 'trend' ? 'TREND' : 'RANGE') : rm.toUpperCase();
         if (x.rg.regime !== want) { whyAdd(name, wkey, 'regime'); continue; }
         if (want === 'RANGE' && x.rg.adx >= (Number(settings.rg_range_adx) || 25)) { whyAdd(name, wkey, 'regime'); continue; }
@@ -2146,7 +2174,7 @@ const HELP = {
       L('Строже — не значит прибыльнее: см. таблицу проверки. Проверяйте только на демо.', 'Strenger heißt nicht profitabler: siehe Prüftabelle. Nur auf Demo testen.', 'Stricter does not mean more profitable: see the test table. Test on demo only.'),
     ],
   }],
-}, LABELS = {}, OWN_LOGIC = ['n_algflat', 'n_katy', 'n_fxedge', 'n_alligator', 'n_stochx', 'n_macross', 'n_tweezer', 'n_spike5', 'n_levelrev', 'n_deeprev', 'n_strongtrend', 'n_trendpull', 'n_levelstoch', 'n_lsweather', 'n_bbrsi', 'n_adxonly', 'n_serrev', 'n_trend15', 'n_preclose', 'n_fractal', 'n_market', 'n_emastart', 'n_run', 'n_pin'];
+}, LABELS = {}, OWN_LOGIC = ['n_scrma', 'n_algflat', 'n_katy', 'n_fxedge', 'n_alligator', 'n_stochx', 'n_macross', 'n_tweezer', 'n_spike5', 'n_levelrev', 'n_deeprev', 'n_strongtrend', 'n_trendpull', 'n_levelstoch', 'n_lsweather', 'n_bbrsi', 'n_adxonly', 'n_serrev', 'n_trend15', 'n_preclose', 'n_fractal', 'n_market', 'n_emastart', 'n_run', 'n_pin'];
 // Move start: EMA slope (user 15.11.2026).
 LABELS.n_emastart = {
   es_mode: L('Режим сигнала', 'Signalart', 'Signal mode'), es_tf: L('Таймфрейм скользящей', 'Zeitrahmen des Durchschnitts', 'Moving average timeframe'),
@@ -2245,6 +2273,16 @@ GROUPS.n_alligator = [
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Таймфрейм — галочка вверху (M1 по умолчанию).', 'Zeitrahmen oben (M1).', 'Timeframe above (M1).'), keys: ['expiry', 'al_mode', 'al_buy', 'al_sell'] },
   { title: L3('Аллигатор', 'Alligator', 'Alligator'), desc: L3('Сглаженные средние (SMMA) по середине свечи со сдвигом вперёд. Стандарт 13/8, 8/5, 5/3.', 'SMMA des Medianpreises, versetzt. Standard 13/8, 8/5, 5/3.', 'SMMA of the median price, shifted. Default 13/8, 8/5, 5/3.'), keys: ['al_jaw', 'al_jaw_s', 'al_teeth', 'al_teeth_s', 'al_lips', 'al_lips_s'] },
 ];
+LABELS.n_scrma = {
+  expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'), sm_ma10: L3('MA10', 'MA10', 'MA10'), sm_ma20: L3('MA20', 'MA20', 'MA20'), sm_ma50: L3('MA50', 'MA50', 'MA50'), sm_ma100: L3('MA100', 'MA100', 'MA100'),
+  sm_m1: L3('M1', 'M1', 'M1'), sm_m5: L3('M5', 'M5', 'M5'), sm_m15: L3('M15', 'M15', 'M15'), sm_m30: L3('M30', 'M30', 'M30'), sm_h1: L3('H1', 'H1', 'H1'), sm_strict: L3('Строго: каждая MA ещё и наклонена в сторону сигнала (▲▲ и больше)', 'Streng: jede MA auch geneigt (▲▲+)', 'Strict: every MA also sloping (▲▲+)'),
+  sm_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), sm_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
+GROUPS.n_scrma = [
+  { title: L3('Общие', 'Allgemein', 'General'), desc: L3('Сигнал, когда выбранные скользящие (как строки MA в скринере) на выбранных таймфреймах все смотрят в одну сторону. Приходит один раз, когда картина выстроилась; пока держится — не повторяется.', 'Signal, wenn die gewählten MAs auf M1, M5 (und M15) in eine Richtung zeigen.', 'Signal when the chosen MAs on M1, M5 (and M15) all point one way.'), keys: ['expiry', 'sm_buy', 'sm_sell'] },
+  { title: L3('Какие MA и таймфреймы', 'Welche MAs und Zeitrahmen', 'Which MAs and timeframes'), desc: L3('MA — простые скользящие, как в скринере: ▲ = цена выше MA; «строго» = ещё и MA смотрит в ту же сторону.', 'SMA wie im Screener.', 'SMAs as in the screener.'), keys: ['sm_ma10', 'sm_ma20', 'sm_ma50', 'sm_ma100', 'sm_strict'] },
+  { title: L3('Таймфреймы', 'Zeitrahmen', 'Timeframes'), desc: L3('Включите таймфреймы, которые должны смотреть в одну сторону: например только M1 + M5, или M1 + M5 + M15, или добавить M30 и H1.', 'Zeitrahmen wählen, die gleich zeigen müssen.', 'Choose the timeframes that must agree.'), keys: ['sm_m1', 'sm_m5', 'sm_m15', 'sm_m30', 'sm_h1'] },
+];
+HELP.n_scrma = [{ title: L3('Важно', 'Wichtig', 'Important'), body: [L3('По просьбе пользователя сделано без бэктеста. Похожие проверки (согласие M1 + M5 + M15 в скринере) давали около 50 % на OTC и 48–49 % на реальных парах. Это не вероятность успеха.', 'Ohne Backtest. Ähnliche Tests ≈ 50 %.', 'No backtest. Similar tests ≈ 50 %.')] }];
 LABELS.n_algflat = {
   expiry: L3('Экспирация, с', 'Ablauf, s', 'Expiry, s'),
   af_far: L3('Поздно: не давать сигнал, если цена дальше … ATR от челюсти (0 = выкл)', 'Zu spät: kein Signal, wenn Preis weiter als … ATR vom Kiefer (0 = aus)', 'Too late: no signal beyond … ATR from the jaw (0 = off)'),

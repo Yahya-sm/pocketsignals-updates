@@ -11,7 +11,7 @@ const PAT = require('./patterns'); // pattern radar (21.11.2026)
 const LAB = require('./lab');
 const SCR = require('./screener'); // screener matrix M1–D1 (01.12.2026)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
-const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat']; // + its copy with market weather filters (14.11.2026)
+const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat', 'n_scrma']; // + its copy with market weather filters (14.11.2026)
 const HIDDEN = strategies.list.filter(k => !KEEP.includes(k) && !LAB.STRAT[k]);
 const RG_DEFAULTS = { rg_adx: 25, rg_slope: 0.08, rg_dist: 2, rg_range_adx: 25, rg_chaos_atr: 2, rg_spike: 3.5, rg_vol: 0.7 };
 const { parseSymbol, tvUrl, tvSymbol } = require('./assets');
@@ -721,11 +721,13 @@ class Engine extends EventEmitter {
     }
     // M5 and M15 history for multi-timeframe strategies (150 candles each = 12.5 h / 37 h), at most once a minute.
     const st = strategies.paramsFor('n_strongtrend', this.settings), en = this.enabledStrategies();
-    if (en.includes('n_market') || en.includes('pro_bot_otc') || en.includes('n_fxedge') || en.includes('n_deeprev') || en.includes('n_levelstoch') || en.includes('n_lsweather') || en.includes('n_trend15') || en.includes('n_emastart') || en.includes('n_run') || en.includes('n_pin') || (en.includes('n_strongtrend') && (st.st_use_m5 || st.st_use_m15))) {
+    if (en.includes('n_scrma') || en.includes('n_market') || en.includes('pro_bot_otc') || en.includes('n_fxedge') || en.includes('n_deeprev') || en.includes('n_levelstoch') || en.includes('n_lsweather') || en.includes('n_trend15') || en.includes('n_emastart') || en.includes('n_run') || en.includes('n_pin') || (en.includes('n_strongtrend') && (st.st_use_m5 || st.st_use_m15))) {
       list.forEach((a, i) => {
         const have = this.ctxCandles.get(a.symbol);
         if (have && Date.now() - have.at < 55000) return;
-        for (const m of [5, 15]) setTimeout(() => { this.ctxReq.set(this.po.loadHistory(a.symbol, m * 60, m * 60 * 150), { m }); }, list.length * 80 + i * 60 + (m === 15 ? 30 : 0));
+        // 02.12.2026: + M30 / H1 when the n_scrma strategy uses them
+        const sp = en.includes('n_scrma') ? strategies.paramsFor('n_scrma', this.settings) : {}, ctm = [5, 15, ...(sp.sm_m30 ? [30] : []), ...(sp.sm_h1 ? [60] : [])];
+        for (const m of ctm) setTimeout(() => { this.ctxReq.set(this.po.loadHistory(a.symbol, m * 60, m * 60 * 150), { m }); }, list.length * 80 + i * 60 + (m === 15 ? 30 : m === 30 ? 45 : m === 60 ? 55 : 0));
       });
     }
     // Second timeframes (S10/S15/S30) used by enabled strategies: own candles in that period.
@@ -826,7 +828,7 @@ class Engine extends EventEmitter {
     const run = (candles, names, live) => {
       if (!names.length) return;
       const last = candles[candles.length - 1].time;
-      const tfs = new Set(names.flatMap(n => (n === 'n_macross' || n === 'n_stochx' || n === 'n_alligator' || n === 'n_fxedge' || n === 'n_katy' || n === 'n_algflat') ? ['M1'] : (this.settings.strat_tfs?.[n] || ['M1']))); // n_macross always on M1 (26.11.2026)
+      const tfs = new Set(names.flatMap(n => (n === 'n_macross' || n === 'n_stochx' || n === 'n_alligator' || n === 'n_fxedge' || n === 'n_katy' || n === 'n_algflat' || n === 'n_scrma') ? ['M1'] : (this.settings.strat_tfs?.[n] || ['M1']))); // n_macross always on M1 (26.11.2026)
       const byTf = {};
       for (const tf of tfs) {
         if (tf[0] === 'S') continue; // second timeframes come from their own candles (_onSecondHistory)
