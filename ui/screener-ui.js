@@ -55,6 +55,18 @@
       <button class="zoff" data-zon="0">${T('Выключить скринер', 'Screener ausschalten', 'Switch the screener off')}</button></details>`;
   }
 
+  // 02.12.2026 (user: on the phone the PO buttons did nothing): the engine only switches the pair; the phone must also show
+  // its Pocket Option view (AndroidApp), like the radar rows do. Same pair as last time = just show the PO tab, no reload.
+  function openPair(sym) {
+    const A = window.AndroidApp;
+    if (typeof isAndroid !== 'undefined' && isAndroid && A && A.showPocketOption && typeof radarPoSym !== 'undefined' && radarPoSym === sym) { A.showPocketOption(); return; }
+    try { radarPoSym = sym; } catch {}
+    call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG }).then(x => {
+      const nm = (x && x.name) || sym;
+      if (typeof isAndroid !== 'undefined' && isAndroid && A) { poOpen(nm, (x && x.symbol) || sym, 'M1'); return; }
+      if (typeof toast === 'function') toast(t('toast_po', { name: nm }) + ' · M1');
+    });
+  }
   // Fresh skew events → sound + toast (any tab). Events already there when the app opened are not replayed.
   let seen = null;
   function alerts(S) {
@@ -81,7 +93,7 @@
     else if (b.dataset.zc) cell = cell === b.dataset.zc ? null : b.dataset.zc;
     else if (b.dataset.ztf) { state.screener.tf = b.dataset.ztf; call({ action: 'settings', patch: { scr_tf: b.dataset.ztf } }); }
     else if (b.dataset.zon) { const on = b.dataset.zon === '1'; call({ action: 'settings', patch: { scr_on: on } }); if (on) call({ action: 'scan' }); state.screener = on ? { on: true, rows: [], matrix: [], list: [], tfs: [] } : { on: false }; }
-    else if (b.dataset.zpo) { call({ action: 'openPO', symbol: b.dataset.zpo, tf: 'M1', lang: LANG }); return; }
+    else if (b.dataset.zpo) { openPair(b.dataset.zpo); return; }
     box().dataset.h = ''; window.scrRender();
   });
   document.addEventListener('change', e => {
