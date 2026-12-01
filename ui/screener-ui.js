@@ -44,11 +44,11 @@
     const smX = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!smX) return '';
     const smP = smX.params || {}, smOn = ((state.settings && state.settings.strategies) || []).includes('n_scrma');
     const tfs = [['M1', smP.sm_m1 !== false], ['M5', smP.sm_m5 !== false], ['M15', smP.sm_m15 !== false], ['M30', !!smP.sm_m30], ['H1', !!smP.sm_h1], ['H4', !!smP.sm_h4], ['D1', !!smP.sm_d1]];
-    const on = tfs.filter(z => z[1]).map(z => z[0]), lbl = on.length ? (on.length > 1 ? on[0] + '–' + on[on.length - 1] : on[0]) : '–';
+    const on = tfs.filter(z => z[1]).map(z => z[0]), lbl = on.length ? on.join('+') : '–';
     return `<details class="zsmd" ${alOpen ? 'open' : ''}><summary>${T('В одну сторону', 'In eine Richtung', 'One way')}: ${lbl} (${on.length})${S.alOn === false ? ' · ' + T('выкл', 'aus', 'off') : ''}${smOn ? ' · ' + T('в ленту', 'im Feed', 'to feed') : ''}</summary>
       <label class="zsmrow"><input type="checkbox" data-zal="1" ${S.alOn !== false ? 'checked' : ''}> ${T('Показывать в парах', 'In der Paarliste zeigen', 'Show in the pair list')}</label>
       <label class="zsmrow"><input type="checkbox" data-zsm="1" ${smOn ? 'checked' : ''}> ${T('Сигналы в ленту (стратегия «Скринер: MA в одну сторону»)', 'Signale in den Feed', 'Signals to the feed')}</label>
-      <div class="zsmtf">${T('от M1 до', 'von M1 bis', 'from M1 to')} ${tfs.map(([l, v], i) => `<button class="zmini ${v ? 'on' : ''}" data-zsmtf="${i}">${l}</button>`).join('')}</div>
+      <div class="zsmtf">${T('таймфреймы (любые):', 'Zeitrahmen (beliebig):', 'timeframes (any):')} ${tfs.map(([l, v], i) => `<button class="zmini ${v ? 'on' : ''}" data-zsmtf="${i}">${l}</button>`).join('')}</div>
       <small class="hint">${T('MA10/20/50 на всех выбранных таймфреймах смотрят в одну сторону. Без бэктеста.', 'MA10/20/50 auf allen gewählten Zeitrahmen gleich. Ohne Backtest.', 'MA10/20/50 agree on all chosen timeframes. Not backtested.')}</small></details>`;
   }
   function listHtml(S) {
@@ -112,7 +112,9 @@
     // 02.12.2026 (user): ✕ = switch the pair off in the general pair selection (same as Settings → Markets), so it is not scanned at all.
     const tb = e.target.closest('#scrBox [data-zsmtf]');
     if (tb) { const n = +tb.dataset.zsmtf, sx = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!sx) return;
-      const keys = ['sm_m1', 'sm_m5', 'sm_m15', 'sm_m30', 'sm_h1', 'sm_h4', 'sm_d1'], patch = {}; keys.forEach((k, i) => { patch[k] = i <= n; });
+      // 01.12.2026 (user): any combination, e.g. M5 + D1 – each chip toggles on its own, at least one stays on.
+      const keys = ['sm_m1', 'sm_m5', 'sm_m15', 'sm_m30', 'sm_h1', 'sm_h4', 'sm_d1'], isOn = (k, i) => (i < 3 ? sx.params[k] !== false : !!sx.params[k]);
+      const k = keys[n], cur = isOn(k, n); if (cur && keys.filter((q, i) => isOn(q, i)).length <= 1) return; const patch = { [k]: !cur };
       Object.assign(sx.params, patch); call({ action: 'strategy', name: 'n_scrma', patch }); box().dataset.h = ''; window.scrRender(); return; }
     const x = e.target.closest('#scrBox [data-zoff]');
     if (x) { e.stopPropagation(); if (typeof setPairs === 'function') setPairs([], [x.dataset.zoff]);
