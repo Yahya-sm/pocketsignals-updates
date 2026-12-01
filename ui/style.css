@@ -822,3 +822,7 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zfold { margin-top: 14px; }
 #scrBox .zset { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
 #scrBox .zset input { width: 80px; padding: 6px; border-radius: 8px; background: var(--card); color: var(--text); border: 1px solid var(--line); }
+#scrBox .zov, #scrBox .zrow { cursor: pointer; }
+#scrBox .zov > span { display: flex; flex-direction: column; line-height: 1.15; }
+#scrBox .zsince { display: block; font-size: 10px; font-weight: 600; }
+#scrBox .zrow b .zsince { margin-top: 2px; }

@@ -411,9 +411,18 @@ class Engine extends EventEmitter {
     Object.keys(opt).forEach(k => { if (opt[k] == null || opt[k] === '') delete opt[k]; else opt[k] = Number(opt[k]); });
     const strip = r => ({ cells: r.cells, total: r.total, rec: r.rec, why: r.why, up: r.up, down: r.down, hot: r.hot, n: r.n });
     const matrix = pair ? SCR.TFS.map(([name, m]) => ({ tf: name, ...strip(SCR.evalTf(this._scrCandles(pair.symbol, m), opt)) })) : [];
-    const rows = list.map(a => { const r = SCR.evalTf(this._scrCandles(a.symbol, tfm), opt); return { symbol: a.symbol, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, hot: r.hot }; });
+    // 01.12.2026 (user): skew = share of indicators up ≥ scr_thr % (or down ≥ scr_thr %); since when it holds, and a "fresh"
+    // event when a pair reaches it (sound/toast in the app if scr_alert is on).
+    const thr = Math.min(100, Math.max(50, Number(this.settings.scr_thr) || 90)), now = Date.now();
+    this._scrSkew = this._scrSkew || new Map(); this._scrFresh = this._scrFresh || [];
+    const rows = list.map(a => { const r = SCR.evalTf(this._scrCandles(a.symbol, tfm), opt), n = (r.up || 0) + (r.down || 0), pct = n ? Math.round(100 * r.up / n) : null;
+      const dir = pct == null ? 0 : pct >= thr ? 1 : pct <= 100 - thr ? -1 : 0, key = a.symbol + '|' + tf, old = this._scrSkew.get(key);
+      if (pct != null && (!old || old.dir !== dir)) { this._scrSkew.set(key, { dir, since: now });
+        if (dir && old) { this._scrFresh.push({ id: key + '|' + now, symbol: a.symbol, name: a.name, tf, dir, pct, at: now }); if (this._scrFresh.length > 20) this._scrFresh.shift(); } }
+      const sk = this._scrSkew.get(key);
+      return { symbol: a.symbol, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null }; });
     const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })) };
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10) };
     this._scrCache = { at: Date.now(), v };
     return v;
   }

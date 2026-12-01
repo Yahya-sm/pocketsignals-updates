@@ -28,16 +28,20 @@
       <h4>${T('Рекомендации', 'Empfehlungen', 'Recommendations')}</h4>${recs}`;
   }
   const tfSel = S => `<div class="zbar"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span>${(S.tfs || []).map(tf => `<button class="ztfb ${tf === S.tf ? 'on' : ''}" data-ztf="${tf}">${tf}</button>`).join('')}</div>`;
+  // 01.12.2026 (user): strongest first; a row tap opens the pair in Pocket Option on M1; "skew holds N min".
+  const byStrength = (a, k) => [...a].sort((x, y) => (y[k] == null ? -1 : Math.abs(y[k] - (k === 'pct' ? 50 : 0))) - (x[k] == null ? -1 : Math.abs(x[k] - (k === 'pct' ? 50 : 0))));
+  const sinceTxt = r => { if (!r.since) return ''; const m = Math.floor((Date.now() - r.since) / 60000);
+    return `<small class="zsince ${r.skew > 0 ? 'zu' : 'zd'}">${m < 1 ? T('только что', 'gerade eben', 'just now') : T(`уже ${m} мин`, `seit ${m} min`, `for ${m} min`)}</small>`; };
   function listHtml(S) {
-    const rows = (S.list || []).map(r => `<div class="zrow"><b>${esc(r.name)}</b><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>
+    const rows = byStrength(S.list || [], 'total').map(r => `<div class="zrow" data-zpo="${esc(r.symbol)}"><b>${esc(r.name)}${sinceTxt(r)}</b><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>
       <button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button></div>`).join('');
     return tfSel(S) + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
   }
   function overviewHtml(S) {
-    const rows = (S.list || []).map(r => { const n = (r.up || 0) + (r.down || 0), u = n ? Math.round(100 * r.up / n) : null;
-      return `<div class="zov"><span>${esc(r.name)}</span>${u == null ? `<i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i>` : `<div class="zovbar"><b style="width:${u}%">${u}%</b><em>${100 - u}%</em></div>`}</div>`; }).join('');
+    const rows = byStrength(S.list || [], 'pct').map(r => { const u = r.pct;
+      return `<div class="zov" data-zpo="${esc(r.symbol)}"><span>${esc(r.name)}${sinceTxt(r)}</span>${u == null ? `<i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i>` : `<div class="zovbar"><b style="width:${u}%">${u}%</b><em>${100 - u}%</em></div>`}</div>`; }).join('');
     return tfSel(S) + `<div class="zovh"><span class="zu">${T('Индикаторы вверх', 'Indikatoren hoch', 'Indicators up')}</span><span class="zd">${T('Индикаторы вниз', 'Indikatoren runter', 'Indicators down')}</span></div>${rows}
-      <p class="hint">${T('Доля индикаторов (с учётом силы оценки), которые смотрят вверх или вниз. Это не доля трейдеров — таких данных у брокера мы не получаем.', 'Anteil der Indikatoren, nicht der Trader.', 'Share of indicators, not of traders.')}</p>`;
+      <p class="hint">${T(`Доля индикаторов (с учётом силы оценки), которые смотрят вверх или вниз. Это не доля трейдеров — таких данных у брокера мы не получаем. Сверху — самые сильные перекосы; «уже N мин» — сколько держится перекос от ${S.thr || 90} %. Нажмите на пару — откроется в Pocket Option на M1. Бэктест: сильный перекос сам по себе не даёт преимущества (~50 %).`, 'Anteil der Indikatoren, nicht der Trader. Antippen = Pocket Option M1.', 'Share of indicators, not of traders. Tap = Pocket Option M1.')}</p>`;
   }
   function settingsHtml(S) {
     const w = S.w || {};
@@ -46,11 +50,22 @@
       <p class="hint">${T('Каждый индикатор даёт оценку от −3 до +3. Голосуют группы, чтобы похожие индикаторы не считались несколько раз: тренд = среднее (блок MA10/20/50/100, MACD, Ишимоку), моментум = среднее (стохастик, Williams), волатильность = Bollinger. Итог = вес × группа; ≥ 1,5 активно покупать, ≥ 0,5 покупать, между −0,5 и 0,5 подождать. ZigZag считается только по подтверждённым вершинам (≥ 2 ATR) и не голосует. При ATR выше заданного множителя от своего среднего за 50 свечей — «Подождать (высокая волатильность)». Это обзор, а не доказанное преимущество: перед сигналами — бэктест.',
         'Jeder Indikator −3…+3, Gruppen stimmen ab (Trend, Momentum, Volatilität). ZigZag stimmt nicht ab. Kein bewiesener Vorteil.', 'Each indicator −3…+3, groups vote (trend, momentum, volatility). ZigZag does not vote. Not a proven edge.')}</p>
       ${inp('scr_w_trend', w.w_trend, 0.1, T('Вес тренда', 'Gewicht Trend', 'Trend weight'))}${inp('scr_w_mom', w.w_mom, 0.1, T('Вес моментума', 'Gewicht Momentum', 'Momentum weight'))}${inp('scr_w_vol', w.w_vol, 0.1, T('Вес волатильности', 'Gewicht Volatilität', 'Volatility weight'))}${inp('scr_vol', w.vol, 0.1, T('Блок: ATR выше … × среднего', 'Sperre: ATR über … × Mittel', 'Block: ATR above … × average'))}
+      ${inp('scr_thr', S.thr || 90, 5, T('Перекос: индикаторов в одну сторону от … %', 'Schieflage ab … % in eine Richtung', 'Skew: indicators one way from … %'))}
+      <label class="zset">${T('Звук и сообщение, когда пара дошла до перекоса (только пока приложение открыто)', 'Ton bei Schieflage (nur bei offener App)', 'Sound when a pair reaches the skew (app open only)')}<input type="checkbox" data-zalert="1" ${S.alert ? 'checked' : ''}></label>
       <button class="zoff" data-zon="0">${T('Выключить скринер', 'Screener ausschalten', 'Switch the screener off')}</button></details>`;
   }
 
+  // Fresh skew events → sound + toast (any tab). Events already there when the app opened are not replayed.
+  let seen = null;
+  function alerts(S) {
+    const f = (S && S.fresh) || []; if (!seen) { seen = new Set(f.map(x => x.id)); return; }
+    for (const x of f) { if (seen.has(x.id)) continue; seen.add(x.id); if (!S.alert) continue;
+      try { beep(x.dir > 0 ? 'rise' : 'fall'); } catch {}
+      try { toast(`${x.name} · ${x.tf}: ${x.dir > 0 ? x.pct : 100 - x.pct}% ${x.dir > 0 ? T('индикаторов вверх', 'Indikatoren hoch', 'indicators up') : T('индикаторов вниз', 'Indikatoren runter', 'indicators down')}`); } catch {} }
+  }
   window.scrRender = function () {
     try {
+      if (typeof state !== 'undefined' && state && state.screener && state.screener.on) alerts(state.screener);
       const el = box(); if (!el || !active() || typeof state === 'undefined' || !state) return;
       if (document.activeElement && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
       const S = state.screener;
@@ -66,12 +81,13 @@
     else if (b.dataset.zc) cell = cell === b.dataset.zc ? null : b.dataset.zc;
     else if (b.dataset.ztf) { state.screener.tf = b.dataset.ztf; call({ action: 'settings', patch: { scr_tf: b.dataset.ztf } }); }
     else if (b.dataset.zon) { const on = b.dataset.zon === '1'; call({ action: 'settings', patch: { scr_on: on } }); if (on) call({ action: 'scan' }); state.screener = on ? { on: true, rows: [], matrix: [], list: [], tfs: [] } : { on: false }; }
-    else if (b.dataset.zpo) { call({ action: 'openPO', symbol: b.dataset.zpo, lang: LANG }); return; }
+    else if (b.dataset.zpo) { call({ action: 'openPO', symbol: b.dataset.zpo, tf: 'M1', lang: LANG }); return; }
     box().dataset.h = ''; window.scrRender();
   });
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'zPair') { cell = null; call({ action: 'settings', patch: { scr_pair: t.value } }); call({ action: 'scan' }); t.blur(); }
+    else if (t.dataset && t.dataset.zalert) { call({ action: 'settings', patch: { scr_alert: t.checked } }); if (state.screener) state.screener.alert = t.checked; t.blur(); }
     else if (t.dataset && t.dataset.zset) { const v = Number(t.value); if (v >= 0) call({ action: 'settings', patch: { [t.dataset.zset]: v } }); t.blur(); }
   });
 })();
