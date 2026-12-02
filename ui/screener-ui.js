@@ -6,7 +6,7 @@
   const tx = o => (o ? (o[LANG] || o.ru || '') : '');
   const box = () => document.getElementById('scrBox');
   const active = () => { const s = document.getElementById('screener'); return s && s.classList.contains('active'); };
-  let sub = 'matrix', cell = null, alOpen = false, foldOpen = false; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
+  let sub = 'matrix', cell = null, alOpen = false, foldOpen = false, pOpen = false; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   const arrows = s => s == null ? '<span class="z0">·</span>' : s > 0 ? `<span class="zu">${'▲'.repeat(s)}</span>` : s < 0 ? `<span class="zd">${'▼'.repeat(-s)}</span>` : '<span class="z0">–</span>';
   const recCls = r => !r ? '' : /BUY/.test(r.code) ? 'rbuy' : /SELL/.test(r.code) ? 'rsell' : 'rwait';
@@ -57,7 +57,8 @@
     const sorted = byStrength(S.list || [], 'total').sort((x, y) => full(y) - full(x));
     const rows = sorted.map(r => `<div class="zrow ${full(r) ? 'zfull' : ''}" data-zpo="${esc(r.symbol)}"><b>${esc(r.name)}${sinceTxt(r)}</b><span class="zbcol"><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>${S.alOn !== false ? alLine(r) : ''}</span>
       <button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button>${r.key ? `<button class="zx" data-zoff="${esc(r.key)}" data-zname="${esc(r.name)}" title="${T('Не сканировать эту пару', 'Paar nicht scannen', 'Do not scan this pair')}">✕</button>` : ''}</div>`).join('');
-    return alSpoiler(S) + tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
+    // 02.12.2026 (user): only the tab bar stays visible; timeframe, «in one direction» and the hint sit in one thin spoiler.
+    return `<details class="zsmd zpset" ${pOpen ? 'open' : ''}><summary>⚙ ${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')} ${esc(S.tf || 'M1')}</summary>` + alSpoiler(S) + tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p></details>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
   }
   function overviewHtml(S) {
     const rows = byStrength(S.list || [], 'pct').map(r => { const u = r.pct;
@@ -135,7 +136,7 @@
     else if (b.dataset.zpo) { openPair(b.dataset.zpo); return; }
     box().dataset.h = ''; window.scrRender();
   });
-  document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('zsmd')) alOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('zfold')) foldOpen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('zsmd') && !e.target.classList.contains('zpset')) alOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('zpset')) pOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('zfold')) foldOpen = e.target.open; }, true);
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'zPair') { cell = null; call({ action: 'settings', patch: { scr_pair: t.value } }); call({ action: 'scan' }); t.blur(); }
