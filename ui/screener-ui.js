@@ -64,13 +64,19 @@
   // «▲ 95 % вверх» green or «▼ 100 % вниз» red; skews that pass the ADX filter first, then by share. ADX chips: step by step stricter.
   function overviewHtml(S) {
     const dom = r => r.pct == null ? -1 : Math.max(r.pct, 100 - r.pct);
-    const list = [...(S.list || [])].sort((x, y) => (y.skew ? 1 : 0) - (x.skew ? 1 : 0) || dom(y) - dom(x));
+    // 02.12.2026 (user): only the best – pairs below the reliability (share ≥ thr), below the payout or outside the ADX range are hidden.
+    const thr = S.thr || 90, pass = r => r.pct != null && dom(r) >= thr && r.payOk !== false && ((!S.adxMin && !S.adxMax) || r.adxIn);
+    const all = S.list || [], list = all.filter(pass).sort((x, y) => (y.skew ? 1 : 0) - (x.skew ? 1 : 0) || dom(y) - dom(x)), hidden = all.length - list.length;
     const rows = list.map(r => { if (r.pct == null) return `<div class="zov"><span>${esc(r.name)}</span><i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i></div>`;
       const up = r.pct >= 50, d = dom(r), cls = up ? 'zu' : 'zd';
       const ax = r.adx == null ? '' : `<small class="zadx ${S.adxMin ? (r.adx >= S.adxMin ? 'ok' : 'low') : ''}">ADX ${r.adx}</small>`;
       return `<div class="zov ${r.skew ? 'zsk' : ''}" data-zpo="${esc(r.symbol)}"><span>${esc(r.name)}${sinceTxt(r)}</span><div class="zdom ${up ? 'up' : 'dn'}"><b style="width:${d}%"></b><i class="${cls}">${up ? '▲' : '▼'} ${d}% ${up ? T('вверх', 'hoch', 'up') : T('вниз', 'runter', 'down')}</i></div>${ax}</div>`; }).join('');
-    const steps = [0, 20, 25, 30, 35, 40], adxBar = `<div class="zbar zadxbar"><span>ADX ≥</span>${steps.map(v => `<button class="ztfb ${(S.adxMin || 0) === v ? 'on' : ''}" data-zadx="${v}">${v || T('выкл', 'aus', 'off')}</button>`).join('')}</div>`;
-    return tfSel(S) + adxBar + `${rows}
+    const st = (k, v, txt) => `<span class="zstp"><button data-zstep="${k}|-1">−</button><b>${txt}</b><button data-zstep="${k}|1">+</button></span>`;
+    const adxF = S.adxMin ? S.adxMin : T('выкл', 'aus', 'off'), adxT = S.adxMax ? S.adxMax : '∞', payT = S.payMin ? S.payMin + '%' : T('все', 'alle', 'all');
+    const flt = `<div class="zflt"><div><span>ADX ${T('от', 'von', 'from')}</span>${st('scr_adx', S.adxMin, adxF)}<span>${T('до', 'bis', 'to')}</span>${st('scr_adx_max', S.adxMax, adxT)}</div>
+      <div><span>${T('Индикаторов в одну сторону от', 'Indikatoren eine Richtung ab', 'Indicators one way from')}</span>${st('scr_thr', thr, thr + '%')}</div></div>`; // 02.12.2026: payout row removed (user meant the share of indicators = «Надёжность»)
+    const none = `<p class="hint">${T(`Сейчас нет пар, прошедших фильтры (скрыто ${hidden}). Понизьте порог индикаторов или расширьте ADX.`, `Keine Paare (${hidden} ausgeblendet).`, `No pairs pass (${hidden} hidden).`)}</p>`;
+    return tfSel(S) + flt + `${rows || none}${rows && hidden ? `<p class="hint">${T(`скрыто ${hidden} пар ниже фильтров`, `${hidden} ausgeblendet`, `${hidden} hidden`)}</p>` : ''}
       <details class="zsmd"><summary>ⓘ ${T('Как читать', 'Lesehilfe', 'How to read')}</summary><p class="hint">${T(`Доля индикаторов (с учётом силы оценки), которые смотрят вверх или вниз. Это не доля трейдеров — таких данных у брокера мы не получаем. Сверху — самые сильные перекосы (в обе стороны: ▲ вверх зелёным, ▼ вниз красным); «уже N мин» — сколько держится перекос от ${S.thr || 90} %. ADX ≥ … — перекос считается (и звучит), только если ADX(14) на этом таймфрейме не ниже порога и +DI/−DI в ту же сторону: чем выше порог, тем меньше и сильнее перекосы. ADX серым — ниже порога. Нажмите на пару — откроется в Pocket Option на M1. Бэктест: сильный перекос сам по себе не даёт преимущества (~50 %).`, 'Anteil der Indikatoren, nicht der Trader. Antippen = Pocket Option M1.', 'Share of indicators, not of traders. Tap = Pocket Option M1.')}</p></details>`;
   }
   function settingsHtml(S) {
@@ -136,8 +142,14 @@
       if (state.screener && state.screener.list) state.screener.list = state.screener.list.filter(r => r.key !== x.dataset.zoff);
       try { toast(T(`${x.dataset.zname}: не сканируется. Вернуть — Настройки → Рынки`, `${x.dataset.zname}: wird nicht gescannt`, `${x.dataset.zname}: not scanned`)); } catch {}
       box().dataset.h = ''; window.scrRender(); return; }
-    const ab = e.target.closest('#scrBox [data-zadx]');
-    if (ab) { const v = +ab.dataset.zadx; call({ action: 'settings', patch: { scr_adx: v } }); if (state.screener) state.screener.adxMin = v; box().dataset.h = ''; window.scrRender(); return; }
+    // 02.12.2026 (user): − / + steppers. ADX from: 0 = off, + jumps to 15; ADX to: 0 = ∞, − jumps to 50; payout: 0 = all, + jumps to 70.
+    const sb = e.target.closest('#scrBox [data-zstep]');
+    if (sb) { const [k, d0] = sb.dataset.zstep.split('|'), d = +d0, S = state.screener || {}; let v;
+      if (k === 'scr_adx') { v = S.adxMin || 0; v = !v ? (d > 0 ? 15 : 0) : v + d; if (v < 15) v = 0; if (v > 60) v = 60; if (S.adxMax && v > S.adxMax) v = S.adxMax; S.adxMin = v; }
+      else if (k === 'scr_adx_max') { v = S.adxMax || 0; v = !v ? (d < 0 ? 50 : 0) : v + d; if (v > 60) v = 0; if (v && v < Math.max(10, S.adxMin || 0)) v = Math.max(10, S.adxMin || 0); S.adxMax = v; }
+      else if (k === 'scr_pay') { v = S.payMin || 0; v = !v ? (d > 0 ? 70 : 0) : v + d; if (v < 50) v = 0; if (v > 95) v = 95; S.payMin = v; }
+      else { v = (S.thr || 90) + d * 5; v = Math.min(100, Math.max(50, v)); S.thr = v; }
+      call({ action: 'settings', patch: { [k]: v } }); box().dataset.h = ''; window.scrRender(); return; }
     const b = e.target.closest('#scrBox [data-zsub],#scrBox [data-zc],#scrBox [data-ztf],#scrBox [data-zon],#scrBox [data-zpo]'); if (!b) { if (e.target.closest('[data-tab=screener]')) setTimeout(window.scrRender, 0); return; }
     if (b.dataset.zsub) { sub = b.dataset.zsub; try { localStorage.setItem('scrSub', sub); } catch {} }
     else if (b.dataset.zc) cell = cell === b.dataset.zc ? null : b.dataset.zc;
