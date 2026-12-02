@@ -787,12 +787,12 @@ body.nocards .setfold.nosig { display: none !important; }
 }
 
 /* Screener (01.12.2026) */
-#scrBox .zseg { margin: 6px 0 10px; }
+#dayBox .zseg, #scrBox .zseg { margin: 6px 0 10px; }
 #scrBox .zbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 #scrBox .zbar select { flex: 1; min-width: 140px; padding: 8px; border-radius: 10px; background: var(--card); color: var(--text); border: 1px solid var(--line); font-size: 15px; }
-#scrBox .zpo, #scrBox .ztfb, #scrBox .zon, #scrBox .zoff { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 700; }
+#dayBox .zpo, #dayBox .zoff, #scrBox .zpo, #scrBox .ztfb, #scrBox .zon, #scrBox .zoff { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 700; }
 #scrBox .ztfb.on { background: var(--accent); color: #0D1117; }
-#scrBox .zon { width: 100%; padding: 12px; background: var(--accent); color: #0D1117; }
+#dayBox .zon, #scrBox .zon { width: 100%; padding: 12px; background: var(--accent); color: #0D1117; }
 #scrBox .zwrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
 #scrBox .zmat { width: 100%; border-collapse: collapse; font-size: 13px; }
 #scrBox .zmat th { font-weight: 700; padding: 4px 3px; text-align: center; white-space: nowrap; }
@@ -816,9 +816,9 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zovh { display: flex; justify-content: space-between; margin: 8px 4px; font-weight: 700; }
 #scrBox .zov { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 #scrBox .zov > span { width: 96px; font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#scrBox .zovbar { flex: 1; display: flex; height: 28px; border-radius: 10px; overflow: hidden; background: #8a4b4b; }
-#scrBox .zovbar b { background: #4f8a6a; display: flex; align-items: center; padding-left: 8px; font-size: 13px; min-width: 0; }
-#scrBox .zovbar em { flex: 1; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-style: normal; font-weight: 700; font-size: 13px; }
+#dayBox .zovbar, #scrBox .zovbar { flex: 1; display: flex; height: 28px; border-radius: 10px; overflow: hidden; background: #8a4b4b; }
+#dayBox .zovbar b, #scrBox .zovbar b { background: #4f8a6a; display: flex; align-items: center; padding-left: 8px; font-size: 13px; min-width: 0; }
+#dayBox .zovbar em, #scrBox .zovbar em { flex: 1; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-style: normal; font-weight: 700; font-size: 13px; }
 #scrBox .zfold { margin-top: 14px; }
 #scrBox .zset { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
 #scrBox .zset input { width: 80px; padding: 6px; border-radius: 8px; background: var(--card); color: var(--text); border: 1px solid var(--line); }
@@ -835,11 +835,11 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zsmtf { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -2px 0 10px; font-size: 13px; }
 
 /* 02.12.2026: «in one direction» – thin spoiler, small chips, line under the badge */
-#scrBox .zsmd { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
-#scrBox .zsmd summary { cursor: pointer; padding: 3px 2px; list-style-position: inside; }
-#scrBox .zsmd[open] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+#dayBox .zsmd, #scrBox .zsmd { margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
+#dayBox .zsmd summary, #scrBox .zsmd summary { cursor: pointer; padding: 3px 2px; list-style-position: inside; }
+#dayBox .zsmd[open], #scrBox .zsmd[open] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 #scrBox .zsmrow { display: flex; align-items: center; gap: 6px; margin: 5px 0; color: var(--text); }
-#scrBox .zsmd .zsmtf { margin: 6px 0 4px; gap: 4px; color: var(--text); }
+#dayBox .zsmd .zsmtf, #scrBox .zsmd .zsmtf { margin: 6px 0 4px; gap: 4px; color: var(--text); }
 #scrBox .zmini { padding: 2px 7px; min-height: 0; font-size: 11px; border-radius: 7px; border: 1px solid var(--line); background: none; color: var(--muted); font-weight: 700; }
 #scrBox .zmini.on { background: var(--accent); color: #0D1117; border-color: var(--accent); }
 #scrBox .zbcol { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
@@ -851,3 +851,15 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zsp.early { background: rgba(46,204,113,.18); color: #2ecc71; }
 #scrBox .zsp.mid { background: rgba(241,196,15,.18); color: #f1c40f; }
 #scrBox .zsp.late { background: rgba(231,76,60,.18); color: #e74c3c; }
+
+/* «День» screen (02.12.2026) */
+#dayBox .drow { display: flex; align-items: center; gap: 8px; padding: 9px 10px; margin: 6px 0; border: 1px solid var(--line, #2a3242); border-radius: 12px; border-left-width: 4px; cursor: pointer; }
+#dayBox .drow.dup { border-left-color: #2ecc71; } #dayBox .drow.ddn { border-left-color: #e74c3c; }
+#dayBox .dl { flex: 0 0 34%; display: flex; flex-direction: column; } #dayBox .dl small { opacity: .7; font-size: 11px; }
+#dayBox .dm { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 12px; } #dayBox .dm small { opacity: .85; font-size: 11px; }
+#dayBox .dbig { font-weight: 700; font-size: 15px; }
+#dayBox .dtag { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 6px; align-self: flex-start; }
+#dayBox .dwith { background: rgba(46,204,113,.18); color: #2ecc71; } #dayBox .dag { background: rgba(241,196,15,.18); color: #f1c40f; } #dayBox .dlate { background: rgba(231,76,60,.18); color: #e74c3c; }
+#dayBox .zu { color: #2ecc71; } #dayBox .zd { color: #e74c3c; } #dayBox .z0 { opacity: .6; }
+#dayBox .dsum { margin: 4px 0 8px; }
+#dayBox .zsmd summary { font-size: 12px; opacity: .8; cursor: pointer; margin: 4px 0; }

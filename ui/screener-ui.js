@@ -103,6 +103,7 @@
       try { beep(x.dir > 0 ? 'rise' : 'fall'); } catch {}
       try { toast(`${x.name} · ${x.tf}: ${x.dir > 0 ? x.pct : 100 - x.pct}% ${x.dir > 0 ? T('индикаторов вверх', 'Indikatoren hoch', 'indicators up') : T('индикаторов вниз', 'Indikatoren runter', 'indicators down')}`); } catch {} }
   }
+  window.scrOpenPair = openPair; // 02.12.2026: also used by the «День» screen
   window.scrRender = function () {
     try {
       if (typeof state !== 'undefined' && state && state.screener && state.screener.on) alerts(state.screener);

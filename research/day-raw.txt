@@ -1,0 +1,29 @@
+key                                                             1 min           2 min           5 min
+FOREX | all                                           49.8% n=3244739 49.8% n=3342829 49.7% n=3421180
+FOREX | moved 0.25–0.5 ADR                             49.8% n=779695  49.7% n=799831  49.6% n=815576
+FOREX | moved 0.5–0.75 ADR                             50.0% n=342682  49.9% n=350846  49.9% n=356667
+FOREX | moved 0.75–1 ADR                               49.8% n=162749  49.7% n=166416  49.5% n=169124
+FOREX | moved 0–0.25 ADR                              49.8% n=1806108 49.8% n=1869205 49.8% n=1921120
+FOREX | moved ≥1.0 ADR                                 50.0% n=153505  50.1% n=156531  50.0% n=158693
+FOREX | structure AGAINST day                          49.6% n=521232  49.6% n=536382  49.4% n=548397
+FOREX | structure WITH + moved 0.25–0.5 ADR            49.9% n=126276  50.0% n=129654  50.0% n=132337
+FOREX | structure WITH + moved 0.5–0.75 ADR             50.2% n=53257   50.0% n=54427   50.2% n=55481
+FOREX | structure WITH + moved 0.75–1 ADR               50.3% n=26473   50.2% n=27049   50.7% n=27509
+FOREX | structure WITH + moved 0–0.25 ADR              50.2% n=287403  50.1% n=297925  50.3% n=306297
+FOREX | structure WITH + moved ≥1.0 ADR                 50.5% n=24852   50.7% n=25414   51.1% n=25747
+FOREX | structure WITH day                             50.1% n=518261  50.1% n=534469  50.3% n=547371
+FOREX | structure flat                                49.8% n=2205246 49.8% n=2271978 49.7% n=2325412
+OTC | all                                               49.8% n=95243   50.0% n=95252   50.0% n=94879
+OTC | moved 0.25–0.5 ADR                                50.1% n=20692   50.5% n=20691   50.6% n=20643
+OTC | moved 0.5–0.75 ADR                                50.5% n=17526   50.6% n=17506   50.9% n=17472
+OTC | moved 0.75–1 ADR                                  49.6% n=13043   49.6% n=13079   49.5% n=13057
+OTC | moved 0–0.25 ADR                                  49.7% n=28176   49.7% n=28184   49.7% n=27994
+OTC | moved ≥1.0 ADR                                    49.3% n=15806   49.4% n=15792   49.2% n=15713
+OTC | structure AGAINST day                             49.9% n=17932   50.3% n=17914   50.6% n=17819
+OTC | structure WITH + moved 0.25–0.5 ADR                51.6% n=3669    51.3% n=3685    51.7% n=3667
+OTC | structure WITH + moved 0.5–0.75 ADR                50.7% n=3162    51.3% n=3154    51.6% n=3163
+OTC | structure WITH + moved 0.75–1 ADR                  50.4% n=3426    49.8% n=3429    49.7% n=3427
+OTC | structure WITH + moved 0–0.25 ADR                  49.9% n=4098    49.5% n=4097    49.2% n=4062
+OTC | structure WITH + moved ≥1.0 ADR                    47.7% n=3359    48.2% n=3370    47.0% n=3349
+OTC | structure WITH day                                50.1% n=17714   50.0% n=17735   49.8% n=17668
+OTC | structure flat                                    49.8% n=59597   49.9% n=59603   49.9% n=59392

@@ -385,10 +385,12 @@ class Engine extends EventEmitter {
     this.scrData = this.scrData || new Map(); this.scrReq = this.scrReq || new Map();
     const pair = this._scrPair(list), tfm = (SCR.TFS.find(t => t[0] === (this.settings.scr_tf || 'M1')) || SCR.TFS[0])[1];
     const need = [];
-    if (pair) for (const [, m] of SCR.TFS) if (m > 1) need.push([pair.symbol, m]);
-    if (tfm > 1) for (const a of list) if (!pair || a.symbol !== pair.symbol) need.push([a.symbol, tfm]);
+    if (pair && this.settings.scr_on) for (const [, m] of SCR.TFS) if (m > 1) need.push([pair.symbol, m]);
+    if (tfm > 1 && this.settings.scr_on) for (const a of list) if (!pair || a.symbol !== pair.symbol) need.push([a.symbol, tfm]);
     // 02.12.2026 (user): «in one direction» in the pair list – every pair needs the chosen timeframes (M1 … D1)
-    if (this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
+    // 02.12.2026 (user): «День» screen – D1 and H1 history of every pair
+    if (this.settings.day_on) for (const a of list) { need.push([a.symbol, 1440]); need.push([a.symbol, 60]); }
+    if (this.settings.scr_on && this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
     const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
     let k = 0;
     for (const [sym, m] of need) {
@@ -399,6 +401,36 @@ class Engine extends EventEmitter {
       setTimeout(() => { this.scrReq.set(this.po.loadHistory(sym, m * 60, m * 60 * 150), { sym, m }); }, 1500 + k++ * 60);
       if (k >= 12) break; // at most 12 requests per scan
     }
+  }
+  // 02.12.2026 (user): «День» – the current daily candle of every pair. D1 = the broker's own daily candles (Pocket Option:
+  // 22:00 UTC = 23:00 UTC+1); open time and open price from the newest D1 candle, the current price from the live M1 candles.
+  // first hour = the first H1 candle of the day; ADR = mean high−low of the last 10 full days; structure = last 3 full days
+  // HH+HL (up) / LH+LL (down). Backtest (research/daily-candle.md): direction of the day alone gives no edge on 1–5 min (≈ 50 %).
+  dayState() {
+    if (!this.settings.day_on) return { on: false };
+    if (this._dayCache && Date.now() - this._dayCache.at < 3000) return this._dayCache.v;
+    const now = Date.now() / 1000, rows = [];
+    for (const a of this.selectedAssets()) {
+      const d = this.scrData && this.scrData.get(a.symbol + '|1440'), c = d && d.c, m1 = this.candles.get(a.symbol);
+      const row = { symbol: a.symbol, key: a.key, name: a.name, otc: !!a.otc, payout: a.payout };
+      if (!c || c.length < 4) { rows.push(row); continue; }
+      let cur = c[c.length - 1]; if (now - cur.time >= 86400) { rows.push(row); continue; } // no candle of today yet
+      const full = c.slice(0, -1), px = this._withLive(a.symbol, m1 && m1.length ? m1 : [cur], 60).slice(-1)[0].close;
+      let hi = cur.high, lo = cur.low; if (m1) for (const k of m1) if (k.time >= cur.time) { hi = Math.max(hi, k.high); lo = Math.min(lo, k.low); }
+      hi = Math.max(hi, px); lo = Math.min(lo, px);
+      const last10 = full.slice(-10), adr = last10.reduce((x, k) => x + k.high - k.low, 0) / (last10.length || 1);
+      const p3 = full.slice(-3); let st = 0;
+      if (p3.length === 3) { const [x, y, z] = p3; if (z.high > y.high && y.high > x.high && z.low > y.low && y.low > x.low) st = 1; else if (z.high < y.high && y.high < x.high && z.low < y.low && y.low < x.low) st = -1; }
+      const h = this.scrData.get(a.symbol + '|60'), h1 = h && h.c ? h.c.find(k => k.time === cur.time) : null;
+      const chg = px - cur.open;
+      Object.assign(row, { openAt: cur.time, open: cur.open, price: px, dir: Math.sign(chg), pct: cur.open ? Math.round(10000 * chg / cur.open) / 100 : 0,
+        adr: adr > 0 ? Math.round(100 * Math.abs(chg) / adr) : null, range: adr > 0 ? Math.round(100 * (hi - lo) / adr) : null,
+        first: h1 ? Math.sign(h1.close - h1.open) : null, st, prev: full.length ? Math.sign(full[full.length - 1].close - full[full.length - 1].open) : 0 });
+      rows.push(row);
+    }
+    const up = rows.filter(r => r.dir > 0).length, down = rows.filter(r => r.dir < 0).length;
+    const v = { on: true, rows, up, down };
+    this._dayCache = { at: Date.now(), v }; return v;
   }
   _scrCandles(sym, m) {
     const c1 = this.candles.get(sym), m1 = c1 ? this._withLive(sym, c1, 60) : null;
@@ -726,7 +758,7 @@ class Engine extends EventEmitter {
     });
     // Spread the requests a little so the server is not flooded.
     list.forEach((a, i) => setTimeout(() => this.po.loadHistory(a.symbol, 60, 60 * 300), i * 40));
-    if (this.settings.scr_on) this._scrRequests(list);
+    if (this.settings.scr_on || this.settings.day_on) this._scrRequests(list);
     // Trend candles in the trend timeframe itself (PocketOption sends at most ~150 candles per request,
     // too few one-minute candles for M10+). Fetched at most once a minute per pair.
     // + the radar's trend TF (radar_ttf, user 21.11.2026) so M10/M15 trends work in the radar too.
@@ -1518,7 +1550,7 @@ class Engine extends EventEmitter {
     const done =this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS');
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
-      radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(),
+      radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),
