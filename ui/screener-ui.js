@@ -60,11 +60,18 @@
     // 02.12.2026 (user): only the tab bar stays visible; timeframe, «in one direction» and the hint sit in one thin spoiler.
     return `<details class="zsmd zpset" ${pOpen ? 'open' : ''}><summary>⚙ ${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')} ${esc(S.tf || 'M1')}</summary>` + alSpoiler(S) + tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p></details>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
   }
+  // 02.12.2026 (user: colours flipping made 100 % down hard to read): one bar per pair in the direction that dominates –
+  // «▲ 95 % вверх» green or «▼ 100 % вниз» red; skews that pass the ADX filter first, then by share. ADX chips: step by step stricter.
   function overviewHtml(S) {
-    const rows = byStrength(S.list || [], 'pct').map(r => { const u = r.pct;
-      return `<div class="zov" data-zpo="${esc(r.symbol)}"><span>${esc(r.name)}${sinceTxt(r)}</span>${u == null ? `<i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i>` : `<div class="zovbar"><b style="width:${u}%">${u}%</b><em>${100 - u}%</em></div>`}</div>`; }).join('');
-    return tfSel(S) + `<div class="zovh"><span class="zu">${T('Индикаторы вверх', 'Indikatoren hoch', 'Indicators up')}</span><span class="zd">${T('Индикаторы вниз', 'Indikatoren runter', 'Indicators down')}</span></div>${rows}
-      <p class="hint">${T(`Доля индикаторов (с учётом силы оценки), которые смотрят вверх или вниз. Это не доля трейдеров — таких данных у брокера мы не получаем. Сверху — самые сильные перекосы; «уже N мин» — сколько держится перекос от ${S.thr || 90} %. Нажмите на пару — откроется в Pocket Option на M1. Бэктест: сильный перекос сам по себе не даёт преимущества (~50 %).`, 'Anteil der Indikatoren, nicht der Trader. Antippen = Pocket Option M1.', 'Share of indicators, not of traders. Tap = Pocket Option M1.')}</p>`;
+    const dom = r => r.pct == null ? -1 : Math.max(r.pct, 100 - r.pct);
+    const list = [...(S.list || [])].sort((x, y) => (y.skew ? 1 : 0) - (x.skew ? 1 : 0) || dom(y) - dom(x));
+    const rows = list.map(r => { if (r.pct == null) return `<div class="zov"><span>${esc(r.name)}</span><i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i></div>`;
+      const up = r.pct >= 50, d = dom(r), cls = up ? 'zu' : 'zd';
+      const ax = r.adx == null ? '' : `<small class="zadx ${S.adxMin ? (r.adx >= S.adxMin ? 'ok' : 'low') : ''}">ADX ${r.adx}</small>`;
+      return `<div class="zov ${r.skew ? 'zsk' : ''}" data-zpo="${esc(r.symbol)}"><span>${esc(r.name)}${sinceTxt(r)}</span><div class="zdom ${up ? 'up' : 'dn'}"><b style="width:${d}%"></b><i class="${cls}">${up ? '▲' : '▼'} ${d}% ${up ? T('вверх', 'hoch', 'up') : T('вниз', 'runter', 'down')}</i></div>${ax}</div>`; }).join('');
+    const steps = [0, 20, 25, 30, 35, 40], adxBar = `<div class="zbar zadxbar"><span>ADX ≥</span>${steps.map(v => `<button class="ztfb ${(S.adxMin || 0) === v ? 'on' : ''}" data-zadx="${v}">${v || T('выкл', 'aus', 'off')}</button>`).join('')}</div>`;
+    return tfSel(S) + adxBar + `${rows}
+      <details class="zsmd"><summary>ⓘ ${T('Как читать', 'Lesehilfe', 'How to read')}</summary><p class="hint">${T(`Доля индикаторов (с учётом силы оценки), которые смотрят вверх или вниз. Это не доля трейдеров — таких данных у брокера мы не получаем. Сверху — самые сильные перекосы (в обе стороны: ▲ вверх зелёным, ▼ вниз красным); «уже N мин» — сколько держится перекос от ${S.thr || 90} %. ADX ≥ … — перекос считается (и звучит), только если ADX(14) на этом таймфрейме не ниже порога и +DI/−DI в ту же сторону: чем выше порог, тем меньше и сильнее перекосы. ADX серым — ниже порога. Нажмите на пару — откроется в Pocket Option на M1. Бэктест: сильный перекос сам по себе не даёт преимущества (~50 %).`, 'Anteil der Indikatoren, nicht der Trader. Antippen = Pocket Option M1.', 'Share of indicators, not of traders. Tap = Pocket Option M1.')}</p></details>`;
   }
   function settingsHtml(S) {
     const w = S.w || {};
@@ -129,6 +136,8 @@
       if (state.screener && state.screener.list) state.screener.list = state.screener.list.filter(r => r.key !== x.dataset.zoff);
       try { toast(T(`${x.dataset.zname}: не сканируется. Вернуть — Настройки → Рынки`, `${x.dataset.zname}: wird nicht gescannt`, `${x.dataset.zname}: not scanned`)); } catch {}
       box().dataset.h = ''; window.scrRender(); return; }
+    const ab = e.target.closest('#scrBox [data-zadx]');
+    if (ab) { const v = +ab.dataset.zadx; call({ action: 'settings', patch: { scr_adx: v } }); if (state.screener) state.screener.adxMin = v; box().dataset.h = ''; window.scrRender(); return; }
     const b = e.target.closest('#scrBox [data-zsub],#scrBox [data-zc],#scrBox [data-ztf],#scrBox [data-zon],#scrBox [data-zpo]'); if (!b) { if (e.target.closest('[data-tab=screener]')) setTimeout(window.scrRender, 0); return; }
     if (b.dataset.zsub) { sub = b.dataset.zsub; try { localStorage.setItem('scrSub', sub); } catch {} }
     else if (b.dataset.zc) cell = cell === b.dataset.zc ? null : b.dataset.zc;

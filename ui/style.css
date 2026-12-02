@@ -867,3 +867,13 @@ body.nocards .setfold.nosig { display: none !important; }
 #dayBox .dcols { flex: 0 0 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line, #2a3242); }
 #dayBox .dcol { display: flex; flex-direction: column; font-size: 11px; font-weight: 700; line-height: 1.25; }
 #dayBox .dcol small { font-weight: 400; opacity: .65; font-size: 10px; }
+
+/* 02.12.2026: overview – one bar in the dominant direction + ADX */
+#scrBox .zdom { flex: 1; position: relative; height: 28px; border-radius: 10px; overflow: hidden; background: var(--card); border: 1px solid var(--line); }
+#scrBox .zdom b { position: absolute; left: 0; top: 0; bottom: 0; }
+#scrBox .zdom.up b { background: rgba(46,204,113,.28); } #scrBox .zdom.dn b { background: rgba(231,76,60,.28); }
+#scrBox .zdom i { position: relative; display: flex; align-items: center; height: 100%; padding-left: 8px; font-style: normal; font-weight: 700; font-size: 13px; }
+#scrBox .zov.zsk .zdom { border-width: 2px; } #scrBox .zov.zsk .zdom.up { border-color: #2ecc71; } #scrBox .zov.zsk .zdom.dn { border-color: #e74c3c; }
+#scrBox .zadx { flex: 0 0 auto; font-size: 11px; font-weight: 700; opacity: .85; min-width: 46px; text-align: right; }
+#scrBox .zadx.low { opacity: .4; } #scrBox .zadx.ok { color: #f1c40f; }
+#scrBox .zadxbar { margin: 4px 0 6px; }

@@ -476,17 +476,22 @@ class Engine extends EventEmitter {
     const thr = Math.min(100, Math.max(50, Number(this.settings.scr_thr) || 90)), now = Date.now();
     this._scrSkew = this._scrSkew || new Map(); this._scrFresh = this._scrFresh || [];
     const alOn = this.settings.scr_al !== false, alCfg = alOn ? this._scrAlCfg() : null; this._scrAlSince = this._scrAlSince || new Map();
-    const rows = list.map(a => { const r = SCR.evalTf(this._scrCandles(a.symbol, tfm), opt), n = (r.up || 0) + (r.down || 0), pct = n ? Math.round(100 * r.up / n) : null;
-      const dir = pct == null ? 0 : pct >= thr ? 1 : pct <= 100 - thr ? -1 : 0, key = a.symbol + '|' + tf, old = this._scrSkew.get(key);
+    // 02.12.2026 (user): ADX filter for the skew – a skew counts only when ADX(14) on the list timeframe ≥ scr_adx and +DI/−DI
+    // point the same way (0 = off). Step by step stricter: fewer, stronger skews.
+    const adxMin = Number(this.settings.scr_adx) || 0;
+    const rows = list.map(a => { const cc = this._scrCandles(a.symbol, tfm), r = SCR.evalTf(cc, opt), n = (r.up || 0) + (r.down || 0), pct = n ? Math.round(100 * r.up / n) : null;
+      const ax = cc && cc.length > 40 ? I.adx(cc, 14) : null, av = ax && ax[ax.length - 1], adx = av ? Math.round(av.adx) : null, di = av ? Math.sign(av.pdi - av.mdi) : 0;
+      const raw = pct == null ? 0 : pct >= thr ? 1 : pct <= 100 - thr ? -1 : 0, adxOk = !adxMin || (adx != null && adx >= adxMin && di === raw);
+      const dir = adxOk ? raw : 0, key = a.symbol + '|' + tf, old = this._scrSkew.get(key);
       if (pct != null && (!old || old.dir !== dir)) { this._scrSkew.set(key, { dir, since: now });
         if (dir && old) { this._scrFresh.push({ id: key + '|' + now, symbol: a.symbol, name: a.name, tf, dir, pct, at: now }); if (this._scrFresh.length > 20) this._scrFresh.shift(); } }
       const sk = this._scrSkew.get(key);
       let al = null;
       if (alCfg && alCfg.tfs.length && alCfg.mas.length) { al = this._scrAlign(a.symbol, alCfg); const full = al.k >= al.n && al.n > 0 ? al.dir : 0, o = this._scrAlSince.get(a.symbol);
         if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
-      return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
+      return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, adx, adxOk: !!raw && adxOk, raw, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
     const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10), alOn };
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10), alOn };
     this._scrCache = { at: Date.now(), v };
     return v;
   }
