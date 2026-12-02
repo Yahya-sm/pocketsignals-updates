@@ -739,10 +739,10 @@ function applyCards() { document.body.classList.toggle('nocards', cardsOff); con
   if (b) { b.textContent = (cardsOff ? '☐ ' : '☑ ') + (LANG === 'ru' ? 'Карточки' : LANG === 'de' ? 'Karten' : 'Cards'); b.classList.toggle('active', !cardsOff); } }
 document.addEventListener('click', e => { if (!e.target.closest('#cardsTgl')) return; e.preventDefault(); cardsOff = !cardsOff;
   try { localStorage.setItem('cardsOff', cardsOff ? '1' : '0'); } catch {} applyCards();
-  call({ action: 'settings', patch: { cards_off: cardsOff } }); }); // engine: no strategy scanning while cards are off (21.11.2026)
+  }); // 02.12.2026: only hides the cards on this screen, signals keep coming (journal, sound)
 // Once after start: tell the engine the stored choice (it is kept per viewer in localStorage).
 let cardsSynced = false;
-function syncCards() { if (cardsSynced || typeof call !== 'function') return; cardsSynced = true; call({ action: 'settings', patch: { cards_off: cardsOff } }); }
+function syncCards() { if (cardsSynced || typeof call !== 'function') return; cardsSynced = true; call({ action: 'settings', patch: { cards_off: false } }); } // 02.12.2026: hiding is per screen only
 let radarTab = (() => { try { return localStorage.getItem('radarTab') || 'pairs'; } catch { return 'pairs'; } })();
 let patSetOpen = false;
 // One "⚙ Settings" button in the radar header (user 21.11.2026): all radar settings and hints hidden until pressed.

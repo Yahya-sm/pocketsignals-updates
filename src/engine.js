@@ -838,7 +838,9 @@ class Engine extends EventEmitter {
     const fast = this.scanInterval < 60;
     const forming = all.length && all[all.length - 1].time === nowMin;
     // 21.11.2026 (user): signal cards switched off (☑ Карточки) = no strategy scanning at all; candles still load for the radar.
-    const enabled = this.settings.cards_off ? [] : this.enabledStrategies();
+    // 02.12.2026 (user: signals silently stopped twice): ☐ Карточки only hides the cards on that screen now; scanning always runs.
+    // (cards_off was shared by all windows, and every window sent its own stored value at start – the last one won.)
+    const enabled = this.enabledStrategies();
     // Strategies decide which candles they need (strategies.liveMode): the program's own ones as before ('legacy'),
     // the Telegram-bot ones only closed candles, only the forming candle, or both.
     const mode = n => strategies.liveMode(n, this.settings);
