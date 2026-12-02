@@ -10,6 +10,9 @@
   const hm = t => new Date(t * 1000).toLocaleString(LANG === 'en' ? 'en-GB' : LANG, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const arrow = d => d > 0 ? '<span class="zu">▲</span>' : d < 0 ? '<span class="zd">▼</span>' : '<span class="z0">–</span>';
   const stTxt = s => s > 0 ? `<span class="zu">${T('рост', 'steigend', 'rising')}</span>` : s < 0 ? `<span class="zd">${T('падение', 'fallend', 'falling')}</span>` : `<span class="z0">${T('флэт', 'seitwärts', 'flat')}</span>`;
+  // 02.12.2026 (user: «флэт» looked like it belonged to the hour): one column per item, the word under its label.
+  const col = (lbl, v, st) => `<span class="dcol"><small>${lbl}</small>${v == null ? '<span class="z0">·</span>' : st ? stTxt(v)
+    : v > 0 ? `<span class="zu">▲ ${T('рост', 'steigt', 'up')}</span>` : v < 0 ? `<span class="zd">▼ ${T('падение', 'fällt', 'down')}</span>` : `<span class="z0">– ${T('на месте', 'gleich', 'flat')}</span>`}</span>`;
   function row(r) {
     if (r.dir == null) return `<div class="drow"><b>${esc(r.name)}</b><i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i></div>`;
     const late = r.adr != null && r.adr >= 100, withSt = r.st && r.st === r.dir, against = r.st && r.st === -r.dir;
@@ -19,8 +22,9 @@
       <div class="dl"><b>${esc(r.name)}</b><small>${T('с', 'seit', 'since')} ${hm(r.openAt)}</small></div>
       <div class="dm"><span class="dbig">${arrow(r.dir)} ${r.pct > 0 ? '+' : ''}${r.pct}%</span>
         <small>${r.adr != null ? T(`пройдено ${r.adr}% дневного хода`, `${r.adr}% der Tagesspanne`, `${r.adr}% of daily range`) : ''}</small>
-        <small>${T('1-й час', '1. Stunde', '1st hour')} ${r.first == null ? '·' : arrow(r.first)} · ${T('вчера', 'gestern', 'yesterday')} ${arrow(r.prev)} · ${T('3 дня', '3 Tage', '3 days')} ${stTxt(r.st)}</small>${tag}</div>
-      <button class="zpo" data-dpo="${esc(r.symbol)}">PO ↗</button></div>`;
+        ${tag}</div>
+      <button class="zpo" data-dpo="${esc(r.symbol)}">PO ↗</button>
+      <div class="dcols">${col(T('Час сейчас', 'Stunde jetzt', 'Hour now'), r.hour)}${col(T('1-й час дня', '1. Stunde', '1st hour'), r.first)}${col(T('Вчера', 'Gestern', 'Yesterday'), r.prev)}${col(T('3 дня', '3 Tage', '3 days'), r.st, true)}</div></div>`;
   }
   window.dayRender = function () {
     try {

@@ -425,6 +425,8 @@ class Engine extends EventEmitter {
       const chg = px - cur.open;
       Object.assign(row, { openAt: cur.time, open: cur.open, price: px, dir: Math.sign(chg), pct: cur.open ? Math.round(10000 * chg / cur.open) / 100 : 0,
         adr: adr > 0 ? Math.round(100 * Math.abs(chg) / adr) : null, range: adr > 0 ? Math.round(100 * (hi - lo) / adr) : null,
+        // 02.12.2026 (user): + the current hour (H1 candle now forming, from the live M1 candles: open of its first minute → price)
+        hour: (() => { const hs = Math.floor(now / 3600) * 3600, k = m1 && m1.find(x => x.time >= hs && x.time < hs + 3600); return k ? Math.sign(px - k.open) : null; })(),
         first: h1 ? Math.sign(h1.close - h1.open) : null, st, prev: full.length ? Math.sign(full[full.length - 1].close - full[full.length - 1].open) : 0 });
       rows.push(row);
     }

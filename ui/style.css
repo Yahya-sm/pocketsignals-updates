@@ -863,3 +863,7 @@ body.nocards .setfold.nosig { display: none !important; }
 #dayBox .zu { color: #2ecc71; } #dayBox .zd { color: #e74c3c; } #dayBox .z0 { opacity: .6; }
 #dayBox .dsum { margin: 4px 0 8px; }
 #dayBox .zsmd summary { font-size: 12px; opacity: .8; cursor: pointer; margin: 4px 0; }
+#dayBox .drow { flex-wrap: wrap; }
+#dayBox .dcols { flex: 0 0 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line, #2a3242); }
+#dayBox .dcol { display: flex; flex-direction: column; font-size: 11px; font-weight: 700; line-height: 1.25; }
+#dayBox .dcol small { font-weight: 400; opacity: .65; font-size: 10px; }
