@@ -846,3 +846,8 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zal { font-size: 10px; color: var(--muted); white-space: nowrap; }
 #scrBox .zal.full { font-weight: 700; }
 #scrBox .zrow.zfull { border-color: var(--accent); }
+#scrBox .zinds { margin: 6px 0 8px; }
+#scrBox .zsp { font-size: 10px; padding: 0 5px; border-radius: 6px; margin-left: 4px; }
+#scrBox .zsp.early { background: rgba(46,204,113,.18); color: #2ecc71; }
+#scrBox .zsp.mid { background: rgba(241,196,15,.18); color: #f1c40f; }
+#scrBox .zsp.late { background: rgba(231,76,60,.18); color: #e74c3c; }

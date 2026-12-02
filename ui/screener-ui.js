@@ -6,7 +6,7 @@
   const tx = o => (o ? (o[LANG] || o.ru || '') : '');
   const box = () => document.getElementById('scrBox');
   const active = () => { const s = document.getElementById('screener'); return s && s.classList.contains('active'); };
-  let sub = 'matrix', cell = null, alOpen = false; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
+  let sub = 'matrix', cell = null, alOpen = false, foldOpen = false; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   const arrows = s => s == null ? '<span class="z0">·</span>' : s > 0 ? `<span class="zu">${'▲'.repeat(s)}</span>` : s < 0 ? `<span class="zd">${'▼'.repeat(-s)}</span>` : '<span class="z0">–</span>';
   const recCls = r => !r ? '' : /BUY/.test(r.code) ? 'rbuy' : /SELL/.test(r.code) ? 'rsell' : 'rwait';
@@ -18,7 +18,8 @@
     const hm = t => new Date(t * 1000).toLocaleTimeString(LANG === 'en' ? 'en-GB' : LANG, { hour: '2-digit', minute: '2-digit' });
     const old = c => c.last && Date.now() / 1000 - c.last > 2 * c.sec + 120;
     const head = `<tr><th></th>${m.map(c => `<th>${c.tf}<small class="${old(c) ? 'zold' : ''}" title="${c.n || 0} ${T('свечей', 'Kerzen', 'candles')}">${c.last ? hm(c.last) : '–'}</small></th>`).join('')}</tr>`;
-    const body = S.rows.map(r => `<tr class="${r === 'ZigZag' ? 'zz' : ''}"><td>${NAMES[r] || r}${r === 'ZigZag' ? `<small>${T('не голосует', 'stimmt nicht ab', 'no vote')}</small>` : ''}</td>${m.map(c => {
+    const offS = new Set((S.w && S.w.off) || []);
+    const body = S.rows.map(r => `<tr class="${r === 'ZigZag' || offS.has(r) ? 'zz' : ''}"><td>${NAMES[r] || r}${r === 'ZigZag' ? `<small>${T('не голосует', 'stimmt nicht ab', 'no vote')}</small>` : offS.has(r) ? `<small>${T('выкл', 'aus', 'off')}</small>` : ''}</td>${m.map(c => {
       const v = c.cells && c.cells[r]; const k = r + '|' + c.tf; return `<td data-zc="${k}" class="${cell === k ? 'sel' : ''}">${arrows(v ? v.s : null)}</td>`; }).join('')}</tr>`).join('');
     let det = '';
     if (cell) { const [r, tf] = cell.split('|'), c = m.find(x => x.tf === tf), v = c && c.cells && c.cells[r];
@@ -67,10 +68,15 @@
   function settingsHtml(S) {
     const w = S.w || {};
     const inp = (k, v, step, lbl) => `<label class="zset">${lbl}<input type="number" step="${step}" min="0" data-zset="${k}" value="${v}"></label>`;
-    return `<details class="zfold"><summary>${T('Как считается и настройки', 'Berechnung und Einstellungen', 'How it is computed and settings')}</summary>
+    // 02.12.2026 (user): every voting indicator can be switched off; early / late marked (late = confirms after the move started).
+    const offS = new Set(w.off || []), SPEED = { MA10: 'mid', MA20: 'late', MA50: 'late', MA100: 'late', MACD: 'late', BBands: 'early', Ichimoku: 'late', Stochastic: 'early', Williams: 'early' };
+    const spL = { early: T('ранний', 'früh', 'early'), mid: T('средний', 'mittel', 'medium'), late: T('поздний', 'spät', 'late') };
+    const ind = `<div class="zinds"><b>${T('Индикаторы в голосовании:', 'Abstimmende Indikatoren:', 'Voting indicators:')}</b>${Object.keys(SPEED).map(k => `<label class="zsmrow"><input type="checkbox" data-zind="${k}" ${offS.has(k) ? '' : 'checked'}> ${k} <small class="zsp ${SPEED[k]}">${spL[SPEED[k]]}</small></label>`).join('')}
+      <small class="hint">${T('Поздние подтверждают движение, когда оно уже прошло часть пути: MA20/50/100 (средние за 20–100 свечей), MACD (EMA 12/26 + сигнальная 9), Ишимоку (облако за 26–52 свечи). Ранние: стохастик и Williams (реагируют на последние 14 свечей, первыми видят разворот), Bollinger (выход за полосу). MA10 — между ними. Выключенный индикатор остаётся в таблице серым, но не голосует. Если выключить все трендовые, решают ранние — сигналов будет больше и раньше, но и ложных больше.', 'Spät: MA20/50/100, MACD, Ichimoku. Früh: Stochastik, Williams, Bollinger.', 'Late: MA20/50/100, MACD, Ichimoku. Early: Stochastic, Williams, Bollinger.')}</small></div>`;
+    return `<details class="zfold" ${foldOpen ? 'open' : ''}><summary>${T('Как считается и настройки', 'Berechnung und Einstellungen', 'How it is computed and settings')}</summary>
       <p class="hint">${T('Каждый индикатор даёт оценку от −3 до +3. Голосуют группы, чтобы похожие индикаторы не считались несколько раз: тренд = среднее (блок MA10/20/50/100, MACD, Ишимоку), моментум = среднее (стохастик, Williams), волатильность = Bollinger. Итог = вес × группа; ≥ 1,5 активно покупать, ≥ 0,5 покупать, между −0,5 и 0,5 подождать. ZigZag считается только по подтверждённым вершинам (≥ 2 ATR) и не голосует. При ATR выше заданного множителя от своего среднего за 50 свечей — «Подождать (высокая волатильность)». Это обзор, а не доказанное преимущество: перед сигналами — бэктест.',
         'Jeder Indikator −3…+3, Gruppen stimmen ab (Trend, Momentum, Volatilität). ZigZag stimmt nicht ab. Kein bewiesener Vorteil.', 'Each indicator −3…+3, groups vote (trend, momentum, volatility). ZigZag does not vote. Not a proven edge.')}</p>
-      ${inp('scr_w_trend', w.w_trend, 0.1, T('Вес тренда', 'Gewicht Trend', 'Trend weight'))}${inp('scr_w_mom', w.w_mom, 0.1, T('Вес моментума', 'Gewicht Momentum', 'Momentum weight'))}${inp('scr_w_vol', w.w_vol, 0.1, T('Вес волатильности', 'Gewicht Volatilität', 'Volatility weight'))}${inp('scr_vol', w.vol, 0.1, T('Блок: ATR выше … × среднего', 'Sperre: ATR über … × Mittel', 'Block: ATR above … × average'))}
+      ${ind}${inp('scr_w_trend', w.w_trend, 0.1, T('Вес тренда', 'Gewicht Trend', 'Trend weight'))}${inp('scr_w_mom', w.w_mom, 0.1, T('Вес моментума', 'Gewicht Momentum', 'Momentum weight'))}${inp('scr_w_vol', w.w_vol, 0.1, T('Вес волатильности', 'Gewicht Volatilität', 'Volatility weight'))}${inp('scr_vol', w.vol, 0.1, T('Блок: ATR выше … × среднего', 'Sperre: ATR über … × Mittel', 'Block: ATR above … × average'))}
       ${inp('scr_thr', S.thr || 90, 5, T('Перекос: индикаторов в одну сторону от … %', 'Schieflage ab … % in eine Richtung', 'Skew: indicators one way from … %'))}
       <label class="zset">${T('Звук и сообщение, когда пара дошла до перекоса (только пока приложение открыто)', 'Ton bei Schieflage (nur bei offener App)', 'Sound when a pair reaches the skew (app open only)')}<input type="checkbox" data-zalert="1" ${S.alert ? 'checked' : ''}></label>
       <button class="zoff" data-zon="0">${T('Выключить скринер', 'Screener ausschalten', 'Switch the screener off')}</button></details>`;
@@ -129,7 +135,7 @@
     else if (b.dataset.zpo) { openPair(b.dataset.zpo); return; }
     box().dataset.h = ''; window.scrRender();
   });
-  document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('zsmd')) alOpen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('zsmd')) alOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('zfold')) foldOpen = e.target.open; }, true);
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'zPair') { cell = null; call({ action: 'settings', patch: { scr_pair: t.value } }); call({ action: 'scan' }); t.blur(); }
@@ -137,6 +143,8 @@
       if (state.settings) state.settings.strategies = [...cur]; call({ action: 'settings', patch: { strategies: [...cur] } }); t.blur();
       try { toast(t.checked ? T('Сигналы «MA в одну сторону» включены', 'Signale eingeschaltet', 'Signals on') : T('Сигналы «MA в одну сторону» выключены', 'Signale ausgeschaltet', 'Signals off')); } catch {} box().dataset.h = ''; window.scrRender(); }
     else if (t.dataset && t.dataset.zal) { call({ action: 'settings', patch: { scr_al: t.checked } }); if (state.screener) state.screener.alOn = t.checked; t.blur(); box().dataset.h = ''; window.scrRender(); }
+    else if (t.dataset && t.dataset.zind) { const off = new Set((state.screener && state.screener.w && state.screener.w.off) || []); t.checked ? off.delete(t.dataset.zind) : off.add(t.dataset.zind);
+      call({ action: 'settings', patch: { scr_off: [...off] } }); if (state.screener && state.screener.w) state.screener.w.off = [...off]; t.blur(); box().dataset.h = ''; window.scrRender(); }
     else if (t.dataset && t.dataset.zalert) { call({ action: 'settings', patch: { scr_alert: t.checked } }); if (state.screener) state.screener.alert = t.checked; t.blur(); }
     else if (t.dataset && t.dataset.zset) { const v = Number(t.value); if (v >= 0) call({ action: 'settings', patch: { [t.dataset.zset]: v } }); t.blur(); }
   });

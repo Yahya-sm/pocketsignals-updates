@@ -433,6 +433,7 @@ class Engine extends EventEmitter {
     const tfm = (SCR.TFS.find(t => t[0] === tf) || SCR.TFS[0])[1];
     const opt = { w_trend: this.settings.scr_w_trend, w_mom: this.settings.scr_w_mom, w_vol: this.settings.scr_w_vol, vol: this.settings.scr_vol };
     Object.keys(opt).forEach(k => { if (opt[k] == null || opt[k] === '') delete opt[k]; else opt[k] = Number(opt[k]); });
+    opt.off = Array.isArray(this.settings.scr_off) ? this.settings.scr_off : []; // 02.12.2026: switched-off indicators
     const strip = r => ({ cells: r.cells, total: r.total, rec: r.rec, why: r.why, up: r.up, down: r.down, hot: r.hot, n: r.n });
     // last = open time of the newest candle (shown under the TF like in the reference app; red when old)
     const matrix = pair ? SCR.TFS.map(([name, m]) => { const c = this._scrCandles(pair.symbol, m); return { tf: name, last: c && c.length ? c[c.length - 1].time : null, sec: m * 60, ...strip(SCR.evalTf(c, opt)) }; }) : [];

@@ -122,13 +122,15 @@ function evalTf(c, opt = {}) {
     MA10: scoreMA(c, 10, a), MA20: scoreMA(c, 20, a), MA50: scoreMA(c, 50, a), MA100: scoreMA(c, 100, a),
     MACD: scoreMACD(c), BBands: scoreBB(c), Ichimoku: scoreIchimoku(c), Stochastic: scoreStoch(c), Williams: scoreWilliams(c), ZigZag: scoreZigZag(c, a),
   };
-  const val = k => (cells[k] ? cells[k].s : null), mean = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+  // 02.12.2026 (user): indicators can be switched off (opt.off) – still shown, but they do not vote.
+  const off = new Set(Array.isArray(o.off) ? o.off : []), V = VOTING.filter(k => !off.has(k));
+  const val = k => (cells[k] && !off.has(k) ? cells[k].s : null), mean = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
   const maBlock = mean(['MA10', 'MA20', 'MA50', 'MA100'].map(val));
   const trend = mean([maBlock, val('MACD'), val('Ichimoku')]), mom = mean([val('Stochastic'), val('Williams')]), vol = val('BBands');
   const parts = [[trend, o.w_trend], [mom, o.w_mom], [vol, o.w_vol]].filter(p => p[0] != null), ws = parts.reduce((x, p) => x + p[1], 0);
   const total = ws > 0 ? parts.reduce((x, p) => x + p[0] * p[1], 0) / ws : null;
   // share of indicators up vs down (weighted by score size) – for the market overview bar
-  let u = 0, d = 0; for (const k of VOTING) { const v = val(k); if (v > 0) u += v; else if (v < 0) d -= v; }
+  let u = 0, d = 0; for (const k of V) { const v = val(k); if (v > 0) u += v; else if (v < 0) d -= v; }
   // volatility block
   let sm = 0, k = 0; for (let j = Math.max(0, c.length - 51); j < c.length - 1; j++) if (at[j] > 0) { sm += at[j]; k++; }
   const hot = k > 10 && a > (Number(o.vol) || 2) * sm / k;
@@ -136,7 +138,7 @@ function evalTf(c, opt = {}) {
   if (rec && hot) rec = { code: 'WAIT', txt: L('Подождать (высокая волатильность)', 'Abwarten (hohe Volatilität)', 'Wait (high volatility)'), hot: true };
   // reason: the strongest voting cells in the direction of the result
   let why = null;
-  if (total != null) { const dir = Math.sign(total); const top = VOTING.filter(k => cells[k] && Math.sign(cells[k].s) === dir && dir).sort((x, y) => Math.abs(cells[y].s) - Math.abs(cells[x].s)).slice(0, 3);
+  if (total != null) { const dir = Math.sign(total); const top = V.filter(k => cells[k] && Math.sign(cells[k].s) === dir && dir).sort((x, y) => Math.abs(cells[y].s) - Math.abs(cells[x].s)).slice(0, 3);
     why = top.length ? L(top.map(k => k + ': ' + cells[k].why.ru).join(' + '), top.map(k => k + ': ' + cells[k].why.de).join(' + '), top.map(k => k + ': ' + cells[k].why.en).join(' + '))
       : L('сигналы индикаторов расходятся', 'Indikatoren uneinig', 'indicators disagree'); }
   return { cells, total: total == null ? null : Math.round(total * 100) / 100, trend, mom, vol, rec, why, up: u, down: d, hot, n: c.length };
