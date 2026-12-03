@@ -1462,7 +1462,7 @@ class Engine extends EventEmitter {
       const since = c[e].time + 60;
       const size = w.reduce((t, k) => t + k.high - k.low, 0) / w.length / avg, mv = c[c.length - 1].close - c[c.length - DN].open; // first arrow: move over the last DN candles (user 21.11.2026)
       out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, big, n: N, size: +size.toFixed(1), dir: mv > 0 ? 'up' : mv < 0 ? 'down' : '', last: w[w.length - 1].time, since,
-        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, atr, rg: (I.regime(c, c.length - 1, s) || {}).regime || '' }); // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
+        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, atr, rg: (I.regime(c, c.length - 1, s) || {}).regime || '', adx: (() => { const ax = I.adx(c, 14), v = ax[ax.length - 1]; return v ? Math.round(v.adx) : null; })() }); // 03.12.2026 (user): ADX in every radar row // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.big - p.big || q.size - p.size); // newest active pair on top (user 22.11.2026)
@@ -1518,7 +1518,7 @@ class Engine extends EventEmitter {
         if (base && base.length && bar + sec - nowS <= win && nowS - lt < 10) { const lv = this._withLive(a.symbol, base, sec), fk = lv[lv.length - 1];
           if (fk && fk.time === bar && lv.length > PAT.MIN + 5) { const w = lv.slice(-160), X = PAT.prep(w), dg = v => +v.toPrecision(7);
             for (const id of ids) { const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || !this._patModeOk(a.symbol, id, r.dir)) continue; const p = PAT.LIST.find(q => q.id === id);
-              out.push({ pre: true, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
+              out.push({ pre: true, adx, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
                 trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
                 trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); } } } }
       for (const x of e.act) if (ids.includes(x.id)) { const p = PAT.LIST.find(q => q.id === x.id); DBG.act++;

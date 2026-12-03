@@ -893,3 +893,10 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zseg button.zpow { flex: 0 0 34px; color: #e74c3c; font-size: 15px; }
 #scrBox .zbar { gap: 4px; margin: 3px 0; font-size: 12px; }
 #scrBox .ztfb { padding: 3px 7px; border-radius: 7px; font-size: 12px; }
+
+/* 03.12.2026: ADX chip in radar rows */
+.rrow .radx { font-style: normal; font-size: 10px; font-weight: 700; padding: 0 5px; margin-left: 5px; border-radius: 6px; vertical-align: middle; }
+.rrow .radx.a1 { background: rgba(148,163,184,.18); color: #94a3b8; }
+.rrow .radx.a2 { background: rgba(241,196,15,.18); color: #f1c40f; }
+.rrow .radx.a3 { background: rgba(46,204,113,.2); color: #2ecc71; }
+.rrow .radx.a4 { background: #16a34a; color: #fff; }
