@@ -776,8 +776,11 @@ class Engine extends EventEmitter {
     if (tms.length) {
       [...new Set(tms)].filter(tm => tm > 1).forEach((tm, n) => list.forEach((a, i) => {
         const have = this.trendCandles.get(a.symbol + '|' + tm);
-        if (have && Date.now() - have.at < 55000 && (tm !== ptf || have.candles.length >= 120)) return;
-        const cnt = tm === ptf ? 150 : 60;
+        // 03.12.2026 (user: patterns gave no signals): the tweezers' own TF (tw_pat_tf) got only 60 candles, patterns need 115 –
+        // every pattern pair was skipped («noCandles»). Both pattern timeframes now get 150.
+        const big = tm === ptf || (this.settings.pat_on !== false && tm === this.twPatTf());
+        if (have && Date.now() - have.at < 55000 && (!big || have.candles.length >= 120)) return;
+        const cnt = big ? 150 : 60;
         setTimeout(() => { this.trendReq.set(this.po.loadHistory(a.symbol, tm * 60, tm * 60 * cnt), { tf: tm }); }, list.length * 40 * (n + 1) + i * 40);
       }));
     }

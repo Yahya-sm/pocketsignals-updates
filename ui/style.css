@@ -885,3 +885,11 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zstp { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--card); }
 #scrBox .zstp button { width: 28px; height: 26px; border: 0; background: transparent; color: var(--text); font-size: 16px; font-weight: 700; padding: 0; }
 #scrBox .zstp b { min-width: 38px; text-align: center; color: var(--text); font-size: 12px; }
+
+/* 03.12.2026 (user): screener compact – no «СКРИНЕР» heading, small tabs and timeframe buttons, ⏻ next to the tabs */
+#screener > h3 { display: none; }
+#scrBox .zseg { margin: 2px 0 6px; padding: 2px; border-radius: 10px; }
+#scrBox .zseg button { min-height: 30px; font-size: 13px; border-radius: 8px; }
+#scrBox .zseg button.zpow { flex: 0 0 34px; color: #e74c3c; font-size: 15px; }
+#scrBox .zbar { gap: 4px; margin: 3px 0; font-size: 12px; }
+#scrBox .ztfb { padding: 3px 7px; border-radius: 7px; font-size: 12px; }
