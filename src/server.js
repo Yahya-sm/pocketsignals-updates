@@ -47,7 +47,9 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
         if (onOpenPO && fromDesktop) onOpenPO(symbol, asset ? asset.name : symbol, !!msg.tf, +msg.exp || 0, String(msg.lang || 'ru'), msg.trade === 'CALL' || msg.trade === 'PUT' ? msg.trade : null,
           // 27.11.2026 (user): direction plaque over the PC PocketOption chart – direction, pair, price at the click, until expiry.
           sig ? (() => { const tk = engine.ticks && engine.ticks.get(symbol), px = sig.entryPrice || (tk && tk.length ? +tk[tk.length - 1][1] : null), ex = +msg.exp || sig.expiry || 120;
-            return { dir: sig.dir, name: asset ? asset.name : symbol, price: px, exp: ex, until: Math.max(Date.now() / 1000, sig.entryTime || 0) + ex + 60 }; })() : null);
+            return { dir: sig.dir, name: asset ? asset.name : symbol, price: px, exp: ex, until: Math.max(Date.now() / 1000, sig.entryTime || 0) + ex + 60 }; })()
+          // 03.12.2026 (user): from the screener / overview / «День» too – their direction, no expiry, shown for 3 minutes.
+          : (msg.dir === 'CALL' || msg.dir === 'PUT') ? { dir: msg.dir, name: asset ? asset.name : symbol, price: null, exp: 0, note: String(msg.note || '').slice(0, 24), until: Date.now() / 1000 + 180 } : null);
         return { ok: saved, symbol, name: asset ? asset.name : symbol };
       }
       // The PC's session (the plain 42["auth",…] message) to paste on the phone. Only for the local desktop window.

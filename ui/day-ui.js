@@ -47,7 +47,8 @@
     if (!b) { if (e.target.closest('[data-tab=day]')) setTimeout(window.dayRender, 0); return; }
     if (b.dataset.don) { const on = b.dataset.don === '1'; call({ action: 'settings', patch: { day_on: on } }); if (on) call({ action: 'scan' }); state.day = on ? { on: true, rows: [], up: 0, down: 0 } : { on: false }; }
     else if (b.dataset.dsort) { sort = b.dataset.dsort; try { localStorage.setItem('daySort', sort); } catch {} }
-    else if (b.dataset.dpo) { e.stopPropagation(); if (window.scrOpenPair) window.scrOpenPair(b.dataset.dpo); return; }
+    else if (b.dataset.dpo) { e.stopPropagation(); const r = ((state.day && state.day.rows) || []).find(x => x.symbol === b.dataset.dpo);
+      if (window.scrOpenPair) window.scrOpenPair(b.dataset.dpo, r && r.dir ? { dir: r.dir > 0 ? 'CALL' : 'PUT', note: T('день', 'Tag', 'day') + ' ' + (r.pct > 0 ? '+' : '') + r.pct + '%' } : null); return; }
     box().dataset.h = ''; window.dayRender();
   });
   document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('dinfo')) openInfo = e.target.open; }, true);

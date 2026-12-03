@@ -98,11 +98,18 @@
 
   // 02.12.2026 (user: on the phone the PO buttons did nothing): the engine only switches the pair; the phone must also show
   // its Pocket Option view (AndroidApp), like the radar rows do. Same pair as last time = just show the PO tab, no reload.
-  function openPair(sym) {
+  // 03.12.2026 (user): plaque with the direction over the PocketOption chart also from here: skew → its side, else the
+  // recommendation, else the side most indicators point to; «День» passes the day's direction.
+  function dirOf(sym) { const r = ((state.screener && state.screener.list) || []).find(x => x.symbol === sym); if (!r) return null;
+    const d = r.skew || (r.rec && /BUY/.test(r.rec.code) ? 1 : r.rec && /SELL/.test(r.rec.code) ? -1 : 0) || (r.pct != null && r.pct !== 50 ? (r.pct > 50 ? 1 : -1) : 0);
+    if (!d) return null; const p = r.pct == null ? '' : `${d > 0 ? r.pct : 100 - r.pct}%`; return { dir: d > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + (p ? ' ' + p : '') }; }
+  function openPair(sym, mk) {
+    mk = mk || dirOf(sym);
+    if (mk && typeof dirBadge === 'function') try { dirBadge({ dir: mk.dir, expiry: 0 }, 0); } catch {}
     const A = window.AndroidApp;
     if (typeof isAndroid !== 'undefined' && isAndroid && A && A.showPocketOption && typeof radarPoSym !== 'undefined' && radarPoSym === sym) { A.showPocketOption(); return; }
     try { radarPoSym = sym; } catch {}
-    call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG }).then(x => {
+    call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG, ...(mk ? { dir: mk.dir, note: mk.note } : {}) }).then(x => {
       const nm = (x && x.name) || sym;
       if (typeof isAndroid !== 'undefined' && isAndroid && A) { poOpen(nm, (x && x.symbol) || sym, 'M1'); return; }
       if (typeof toast === 'function') toast(t('toast_po', { name: nm }) + ' · M1');
