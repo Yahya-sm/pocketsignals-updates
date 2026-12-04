@@ -769,7 +769,11 @@ function patScore(p) {
   return (p.fav ? 4 : 0) + (p.trend === p.dir ? 2 : 0) + (p.trend15 === p.dir ? 2 : 0) + ((p.adx || 0) >= 25 ? 1 : 0) + (p.payout || 0) / 1000;
 }
 let lastPairAuto = 0;
+// 04.12.2026 (user): Ctrl on the PC pauses / resumes the automatic chart switch (main.js tells us here).
+let autoPaused = false;
+window.psAutoPause = v => { autoPaused = !!v; if (typeof toast === 'function') toast(v ? '⏸ Автопереключение графика на паузе (Ctrl — продолжить)' : '▶ Автопереключение графика снова включено'); };
 function autoOpenPair(sym, badge, up) {
+  if (autoPaused) return;
   if (Date.now() - lastPairAuto < 10000 || Date.now() - (typeof lastAuto === 'number' ? lastAuto : 0) < 10000) return; // not more often than every 10 s, and not right after a signal switched it
   if (!(isDesktop || isAndroid)) return; lastPairAuto = Date.now(); radarPoSym = sym;
   call({ action: 'openPO', symbol: sym, lang: LANG, auto: true }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
@@ -1365,7 +1369,7 @@ function onSignal(s) {
   else if (window.Notification && Notification.permission === 'granted' && document.hidden)
     new Notification(`${s.dir} ${s.name}`, { body, icon: 'icon.png' });
   // Auto switch PocketOption to the newest signal (at most once every 10 s).
-  if (state && state.settings.auto_po && (isDesktop || isAndroid) && Date.now() - lastAuto > 10000) { lastAuto = Date.now(); setTimeout(() => openPO(s.id, undefined, true), 300); }
+  if (state && state.settings.auto_po && !autoPaused && (isDesktop || isAndroid) && Date.now() - lastAuto > 10000) { lastAuto = Date.now(); setTimeout(() => openPO(s.id, undefined, true), 300); }
 }
 document.addEventListener('click', () => { if (!isAndroid && window.Notification && Notification.permission === 'default') Notification.requestPermission(); }, { once: true });
 // Phone: a double tap on an empty spot of the signals page goes back to PocketOption (user, 08.11.2026; the PocketOption tab

@@ -60,6 +60,7 @@ function showMark() { if (poWin && !poWin.isDestroyed()) poWin.webContents.execu
 // 04.12.2026 (user: the whole PO chart jumps now and then): an automatic switch (radar / patterns / auto_po) to a pair the
 // PO list does not find reloaded the whole page each time (~once a minute with radar ⇄). Automatic = no reload.
 function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null, mark = null, auto = false) {
+  if (auto && autoPaused) return; // 04.12.2026: Ctrl pause
   if (mark) poMark = mark;
   // If the list has no exact match, reload: the asset was already saved into the account chart.
   // Only a direct switch may reload, so a fresh page load never ends up in a reload loop.
@@ -91,16 +92,37 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
   });
   watchPoLogin(poWin);
   watchPoClicks(poWin);
+  watchCtrl(poWin);
   poWin.loadURL(poStartUrl(engine.settings)); // demo or real, as last time or as set in the settings
   poWin.webContents.on('did-navigate', (_e, url) => rememberPoMode(url));
   poWin.webContents.on('did-navigate-in-page', (_e, url) => rememberPoMode(url));
   // Wait for the trading UI (the user may need to log in once; the session is kept).
-  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); } });
+  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
   poWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
 // po_click_toggle: a double click in the PocketOption window hides PocketSignals, the next double click brings it back.
 // The page only reports clicks through the console; the clicks themselves reach PocketOption as usual.
+// 04.12.2026 (user): Ctrl alone (pressed and released, no other key) pauses the automatic chart switch (radar ⇄, patterns ⇄,
+// auto-open of a new signal) so the user can stay on one chart; Ctrl again resumes. Works while the PocketOption window or
+// PocketSignals has focus. A small grey badge in the PO page shows the pause; the app gets a toast.
+let autoPaused = false;
+const pauseBadge = on => `(()=>{let b=document.getElementById('__psPause');if(!${on}){if(b)b.remove();return;}if(!b){b=document.createElement('div');b.id='__psPause';document.body.appendChild(b);}
+b.style.cssText='position:fixed;left:8px;bottom:8px;z-index:2147483647;padding:2px 8px;border-radius:7px;font:700 11px sans-serif;color:#fff;background:#475569;opacity:.9;pointer-events:none';
+b.textContent='⏸ автопереключение на паузе · Ctrl';})()`;
+function setAutoPaused(v) {
+  autoPaused = !!v;
+  if (poWin && !poWin.isDestroyed()) poWin.webContents.executeJavaScript(pauseBadge(autoPaused)).catch(() => {});
+  if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`window.psAutoPause&&window.psAutoPause(${autoPaused})`).catch(() => {});
+}
+function watchCtrl(w) {
+  let armed = false;
+  w.webContents.on('before-input-event', (_e, input) => {
+    if (input.type === 'keyDown') { armed = input.key === 'Control' ? (!input.isAutoRepeat ? true : armed) : false; return; }
+    if (input.type === 'keyUp' && input.key === 'Control') { if (armed) setAutoPaused(!autoPaused); armed = false; }
+  });
+}
+
 function watchPoClicks(w) {
   let hiddenAt = 0;
   // Only real mouse clicks (isTrusted): buttons in PocketSignals drive the page with scripted clicks (asset, expiry), which must not hide the app.
@@ -184,6 +206,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver'); // stays above full-screen apps and browser windows too
   win.setVisibleOnAllWorkspaces(true);
   win.loadURL(`http://127.0.0.1:${port}/?desktop=1`);
+  watchCtrl(win);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.on('closed', () => { win = null; app.quit(); });
   // Mini view: only the header button shrinks to the current signals. A click on the mini view
