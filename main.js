@@ -57,7 +57,9 @@ h.replaceChildren();const t=document.createElement('span');t.textContent=${JSON.
 clearTimeout(window.__psMarkT);window.__psMarkT=setTimeout(()=>h.remove(),${ms});})()`;
 }
 function showMark() { if (poWin && !poWin.isDestroyed()) poWin.webContents.executeJavaScript(markScript(poMark)).catch(() => {}); }
-function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null, mark = null) {
+// 04.12.2026 (user: the whole PO chart jumps now and then): an automatic switch (radar / patterns / auto_po) to a pair the
+// PO list does not find reloaded the whole page each time (~once a minute with radar ⇄). Automatic = no reload.
+function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null, mark = null, auto = false) {
   if (mark) poMark = mark;
   // If the list has no exact match, reload: the asset was already saved into the account chart.
   // Only a direct switch may reload, so a fresh page load never ends up in a reload loop.
@@ -76,7 +78,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
   if (poWin && !poWin.isDestroyed()) {
     poWin.show(); poWin.focus(); if (mark) setTimeout(showMark, 600);
     if (withTimeframe) { setTimeout(() => poWin.webContents.reload(), 700); return; } // give the server time to store it
-    if (/pocketoption\.com\/.+\/cabinet/.test(poWin.webContents.getURL()) && !poWin.webContents.isLoading()) run(true);
+    if (/pocketoption\.com\/.+\/cabinet/.test(poWin.webContents.getURL()) && !poWin.webContents.isLoading()) run(!auto);
     else poTradeDir = null; // page not ready: no trade seconds later
     return; // otherwise the did-finish-load listener below switches once the page is ready
   }

@@ -772,7 +772,7 @@ let lastPairAuto = 0;
 function autoOpenPair(sym, badge, up) {
   if (Date.now() - lastPairAuto < 10000 || Date.now() - (typeof lastAuto === 'number' ? lastAuto : 0) < 10000) return; // not more often than every 10 s, and not right after a signal switched it
   if (!(isDesktop || isAndroid)) return; lastPairAuto = Date.now(); radarPoSym = sym;
-  call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG }).then(x => {
+  call({ action: 'openPO', symbol: sym, lang: LANG, auto: true }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
     if (isAndroid && window.AndroidApp) { if (badge && window.AndroidApp.setDirBadge) { try { window.AndroidApp.setDirBadge(badge, !!up, 240); } catch {} } poOpen((x && x.name) || sym, (x && x.symbol) || sym, 'M1'); return; }
     if (x && x.name && typeof toast === 'function') toast('⇄ ' + t('toast_po', { name: x.name }) + ' · M1');
   });
