@@ -772,11 +772,11 @@ let lastPairAuto = 0;
 // 04.12.2026 (user): Ctrl on the PC pauses / resumes the automatic chart switch (main.js tells us here).
 let autoPaused = false;
 window.psAutoPause = v => { autoPaused = !!v; if (typeof toast === 'function') toast(v ? '⏸ Автопереключение графика на паузе (Ctrl — продолжить)' : '▶ Автопереключение графика снова включено'); };
-function autoOpenPair(sym, badge, up) {
+function autoOpenPair(sym, badge, up, mk) { // mk {dir, note}: direction plaque over the PO chart (screener)
   if (autoPaused) return;
   if (Date.now() - lastPairAuto < 10000 || Date.now() - (typeof lastAuto === 'number' ? lastAuto : 0) < 10000) return; // not more often than every 10 s, and not right after a signal switched it
   if (!(isDesktop || isAndroid)) return; lastPairAuto = Date.now(); radarPoSym = sym;
-  call({ action: 'openPO', symbol: sym, lang: LANG, auto: true }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
+  call({ action: 'openPO', symbol: sym, lang: LANG, auto: true, ...(mk ? { dir: mk.dir, note: mk.note } : {}) }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
     if (isAndroid && window.AndroidApp) { if (badge && window.AndroidApp.setDirBadge) { try { window.AndroidApp.setDirBadge(badge, !!up, 240); } catch {} } poOpen((x && x.name) || sym, (x && x.symbol) || sym, 'M1'); return; }
     if (x && x.name && typeof toast === 'function') toast('⇄ ' + t('toast_po', { name: x.name }) + ' · M1');
   });

@@ -900,3 +900,7 @@ body.nocards .setfold.nosig { display: none !important; }
 .rrow .radx.a2 { background: rgba(241,196,15,.18); color: #f1c40f; }
 .rrow .radx.a3 { background: rgba(46,204,113,.2); color: #2ecc71; }
 .rrow .radx.a4 { background: #16a34a; color: #fff; }
+
+/* 04.12.2026: screener ⇄ auto-switch button next to ⏻ */
+#scrBox .zseg button.zauto { flex: 0 0 34px; font-size: 15px; color: #64748b; }
+#scrBox .zseg button.zauto.on { color: #3b82f6; }

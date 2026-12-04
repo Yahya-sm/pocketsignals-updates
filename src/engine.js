@@ -492,7 +492,7 @@ class Engine extends EventEmitter {
         if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
       return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, adx, adxOk: !!raw && adxOk, adxIn: adx != null && (!adxMin || adx >= adxMin) && (!adxMax || adx <= adxMax), payOk, raw, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
     const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, fresh: this._scrFresh.slice(-10), alOn };
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn };
     this._scrCache = { at: Date.now(), v };
     return v;
   }

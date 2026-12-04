@@ -119,6 +119,11 @@
   let seen = null;
   function alerts(S) {
     const f = (S && S.fresh) || []; if (!seen) { seen = new Set(f.map(x => x.id)); return; }
+    // 04.12.2026 (user): the screener switches the PO chart too – to the newest pair that just reached the skew (⇄ in the
+    // tab row; Ctrl pauses it like the radar). Same 10 s guard as the radar (autoOpenPair).
+    const nw = f.filter(x => !seen.has(x.id));
+    if (S.auto && nw.length && typeof autoOpenPair === 'function') { const x = nw[nw.length - 1], p = x.dir > 0 ? x.pct : 100 - x.pct;
+      autoOpenPair(x.symbol, '', x.dir > 0, { dir: x.dir > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + ' ' + x.tf + ' ' + p + '%' }); }
     for (const x of f) { if (seen.has(x.id)) continue; seen.add(x.id); if (!S.alert) continue;
       try { beep(x.dir > 0 ? 'rise' : 'fall'); } catch {}
       try { toast(`${x.name} · ${x.tf}: ${x.dir > 0 ? x.pct : 100 - x.pct}% ${x.dir > 0 ? T('индикаторов вверх', 'Indikatoren hoch', 'indicators up') : T('индикаторов вниз', 'Indikatoren runter', 'indicators down')}`); } catch {} }
@@ -131,12 +136,14 @@
       if (document.activeElement && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
       const S = state.screener;
       if (!S || !S.on) { setHtml(el, `<p class="hint">${T('Скринер показывает матрицу индикаторов (MA, MACD, Bollinger, Ишимоку, стохастик, Williams, ZigZag) по таймфреймам M1–D1, рекомендацию по каждому и список пар. Загружает дополнительные свечи, поэтому включается отдельно.', 'Indikator-Matrix M1–D1. Lädt zusätzliche Kerzen, daher separat einschalten.', 'Indicator matrix M1–D1. Loads extra candles, so it is switched on separately.')}</p><button class="zon" data-zon="1">${T('Включить скринер', 'Screener einschalten', 'Switch the screener on')}</button>`); return; }
-      const seg = `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}<button class="zpow" data-zon="0" title="${T('Выключить скринер', 'Screener aus', 'Screener off')}">⏻</button></div>`; // 03.12.2026 (user): switch off right here
+      const seg = `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}<button class="zauto ${S.auto ? 'on' : ''}" data-zauto="1" title="${T('Автопереключение графика PO на новую пару с перекосом (Ctrl — пауза)', 'Auto-Umschalten des PO-Charts (Strg = Pause)', 'Auto-switch the PO chart (Ctrl = pause)')}">⇄</button><button class="zpow" data-zon="0" title="${T('Выключить скринер', 'Screener aus', 'Screener off')}">⏻</button></div>`; // 03.12.2026 (user): switch off right here
       setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : matrixHtml(S)) + settingsHtml(S));
     } catch (e) { console.error(e); }
   };
 
   document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('#scrBox [data-zauto]')) { const v = !(state.screener && state.screener.auto); call({ action: 'settings', patch: { scr_auto: v } }); if (state.screener) state.screener.auto = v;
+      if (typeof toast === 'function') toast(v ? T('⇄ Скринер: автопереключение графика включено', '⇄ Screener: Auto-Umschalten an', '⇄ Screener: auto-switch on') : T('Скринер: автопереключение выключено', 'Screener: Auto-Umschalten aus', 'Screener: auto-switch off')); window.scrRender(); return; }
     // 02.12.2026 (user): ✕ = switch the pair off in the general pair selection (same as Settings → Markets), so it is not scanned at all.
     const tb = e.target.closest('#scrBox [data-zsmtf]');
     if (tb) { const n = +tb.dataset.zsmtf, sx = ((state.settings && state.settings.allStrategies) || []).find(s => s.key === 'n_scrma'); if (!sx) return;
