@@ -282,7 +282,7 @@
     else if (el.dataset.lf) { if (el.dataset.lf === 'noRisk') F.noRisk = !F.noRisk; else F[el.dataset.lf] = el.dataset.lv; saveF(); renderFilters(); $('#live').dataset.key = ''; renderLive(); }
     else if (el.id === 'btRun') {
       btBusy = true; renderBacktest();
-      const r = await call({ action: 'lab_backtest', id: $('#btStrat').value, opt: { days: +$('#btDays').value, payout: +$('#btPayout').value, expiry: +$('#btExp').value || undefined } });
+      const r = await call({ action: 'lab_backtest', id: $('#btStrat').value, opt: { days: +$('#btDays').value, payout: +$('#btPayout').value, expiry: +$('#btExp').value || undefined } }, 300000); // up to 5 min (05.12.2026)
       btBusy = false; btResult = r && r.ok !== undefined ? r : { ok: false, error: t('bt_fail') }; document.getElementById('btBox').dataset.h = ''; renderBacktest();
     } else if (el.dataset.btexp && btResult && btResult.ok) {
       const r = btResult, rows = [['strategy', 'part', 'n', 'wins', 'win_rate', 'ci_lo', 'ci_hi', 'break_even', 'payout'], ...['is', 'oos'].map(k => { const b = r[k], v = verdict(b, r.payout); return [r.id, k, b.n, b.w, b.n ? (b.w / b.n).toFixed(4) : '', v.ci ? v.ci.lo.toFixed(4) : '', v.ci ? v.ci.hi.toFixed(4) : '', v.be.toFixed(4), r.payout]; })];

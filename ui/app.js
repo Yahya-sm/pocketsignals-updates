@@ -35,12 +35,14 @@ function connect() {
   ws.onmessage = e => onMessage(JSON.parse(e.data));
   ws.onclose = () => { $('#dot').className = 'dot'; $('#statusline').textContent = t('no_connection'); setTimeout(connect, 2000); };
 }
-function call(msg) {
+// 05.12.2026 (user: «backtest does not work at all»): the backtest takes ~25 s on the PC (60 pairs, 400 000 candles) but
+// every call gave up after 5 s → «error». Long actions pass their own timeout.
+function call(msg, timeoutMs = 5000) {
   if (window.LocalEngine) return Promise.resolve(window.LocalEngine.act(msg));
   return new Promise(res => {
     const id = ++reqId; replies[id] = res;
     ws.send(JSON.stringify({ ...msg, reqId: id, desktop: isDesktop }));
-    setTimeout(() => { if (replies[id]) { delete replies[id]; res({ ok: false }); } }, 5000);
+    setTimeout(() => { if (replies[id]) { delete replies[id]; res({ ok: false }); } }, timeoutMs);
   });
 }
 
