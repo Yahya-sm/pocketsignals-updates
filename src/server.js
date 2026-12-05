@@ -90,7 +90,7 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
   engine.on('signal', sig => { const s = JSON.stringify({ type: 'signal', signal: sig }); wss.clients.forEach(c => c.readyState === 1 && c.send(s)); push(); });
   wss.on('connection', ws => {
     ws.send(JSON.stringify({ type: 'state', state: { ...engine.state(), lan: lanAddresses(port) } }));
-    ws.on('message', d => { let m; try { m = JSON.parse(d); } catch { return; } const out = act(m, !!m.desktop); ws.send(JSON.stringify({ type: 'reply', reqId: m.reqId, ...out })); });
+    ws.on('message', d => { let m; try { m = JSON.parse(d); } catch { return; } Promise.resolve(act(m, !!m.desktop)).then(out => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'reply', reqId: m.reqId, ...out })); }, () => {}); }); // 05.12.2026: async replies (backtest in a worker)
   });
   setInterval(push, 15000);
 
