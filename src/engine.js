@@ -10,6 +10,7 @@ const PAT = require('./patterns'); // pattern radar (21.11.2026)
 // Market-regime thresholds (settings, see I.regime).
 const LAB = require('./lab');
 const SCR = require('./screener'); // screener matrix M1–D1 (01.12.2026)
+const STAIRS = require('./stairs'); // 05.12.2026: staircase finder (screener tab «Лесенка»)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
 const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat', 'n_scrma']; // + its copy with market weather filters (14.11.2026)
 const HIDDEN = strategies.list.filter(k => !KEEP.includes(k) && !LAB.STRAT[k]);
@@ -434,6 +435,22 @@ class Engine extends EventEmitter {
     const v = { on: true, rows, up, down };
     this._dayCache = { at: Date.now(), v }; return v;
   }
+  // 05.12.2026 (user): pairs that move like a staircase right now (src/stairs.js). TF stair_tf (M1/M2/M3/M5 from the live M1
+  // candles, M15 from the screener history), steps stair_n (2 = 3 rising highs and 3 rising lows), swing size stair_k × mean candle.
+  // History (tools/research-stairs.js, 05.12.2026): a staircase is there ~23 % of the time; entering with it in the pullback
+  // ≈ 50 % (M1) and 51–53 % in a deep pullback on M5 – the structure, not an edge.
+  _stairsList(list) {
+    const s = this.settings, tf = [1, 2, 3, 5, 15].includes(+s.stair_tf) ? +s.stair_tf : 1, n = Math.min(5, Math.max(1, +s.stair_n || 2)), k = Math.min(4, Math.max(1, +s.stair_k || 2));
+    const rows = [];
+    for (const a of list) {
+      let c; if (tf === 15) c = this._scrCandles(a.symbol, 15); else { const m1 = this.candles.get(a.symbol); c = m1 ? I.resample(this._withLive(a.symbol, m1, 60), tf, true) : null; }
+      if (!c || c.length < 40) continue;
+      const r = STAIRS.stairs(c, { n, k }); if (r) rows.push({ symbol: a.symbol, name: a.name, payout: a.payout, ...r });
+    }
+    const ord = { PULL: 0, DEEP: 1, TOP: 2, IMPULSE: 3 };
+    rows.sort((x, y) => ord[x.phase] - ord[y.phase] || y.steps - x.steps);
+    return { tf: 'M' + tf, n, k, rows };
+  }
   _scrCandles(sym, m) {
     const c1 = this.candles.get(sym), m1 = c1 ? this._withLive(sym, c1, 60) : null;
     if (m === 1) return m1 ? m1.slice(-220) : null;
@@ -492,7 +509,7 @@ class Engine extends EventEmitter {
         if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
       return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, adx, adxOk: !!raw && adxOk, adxIn: adx != null && (!adxMin || adx >= adxMin) && (!adxMax || adx <= adxMax), payOk, raw, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
     const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn };
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn, stairs: this._stairsList(list) };
     this._scrCache = { at: Date.now(), v };
     return v;
   }

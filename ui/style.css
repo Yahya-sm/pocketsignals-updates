@@ -904,3 +904,15 @@ body.nocards .setfold.nosig { display: none !important; }
 /* 04.12.2026: screener ⇄ auto-switch button next to ⏻ */
 #scrBox .zseg button.zauto { flex: 0 0 34px; font-size: 15px; color: #64748b; }
 #scrBox .zseg button.zauto.on { color: #3b82f6; }
+
+/* 05.12.2026: screener tab «Лесенка» */
+#scrBox .zstr { display: grid; grid-template-columns: 1fr auto auto 46px; gap: 6px; align-items: center; padding: 6px 8px; margin: 3px 0; border-radius: 8px; background: rgba(148,163,184,.08); cursor: pointer; font-size: 13px; }
+#scrBox .zstr b { font-weight: 700; }
+#scrBox .zstr small { color: #94a3b8; text-align: right; font-size: 11px; }
+#scrBox .zsdir { font-weight: 700; font-size: 12px; }
+#scrBox .zsdir.up { color: #22c55e; } #scrBox .zsdir.dn { color: #ef4444; }
+#scrBox .zsph { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; }
+#scrBox .zsph.zsp { background: #2563eb; color: #fff; }
+#scrBox .zsph.zsd { background: rgba(37,99,235,.25); color: #93c5fd; }
+#scrBox .zsph.zst { background: rgba(148,163,184,.18); color: #cbd5e1; }
+#scrBox .zsph.zsi { background: rgba(148,163,184,.12); color: #94a3b8; }
