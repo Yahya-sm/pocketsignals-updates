@@ -19,13 +19,13 @@
     const s = state.settings || {}, R = state.radar || { list: [] }, P = state.patRadar || { list: [] }, S = state.screener || {}, St = S.stairs || { rows: [] };
     const off = T('выключен', 'aus', 'off'), arrow = d => d > 0 || d === 'up' ? '▲' : '▼';
     const out = [
-      { k: 'radar', ic: '◎', name: T('Радар', 'Radar', 'Radar'), on: R.on !== false,
+      { k: 'radar', ic: '◎', name: T('Радар', 'Radar', 'Radar'), on: R.on !== false, n: R.on === false ? 0 : R.list.length,
         l1: R.on === false ? off : `${R.list.length} ${T('пар с рывком', 'Paare mit Schub', 'pairs moving')}`, l2: R.list[0] ? `${R.list[0].name} ${R.list[0].dir ? arrow(R.list[0].dir) : ''}` : '' },
-      { k: 'pat', ic: '◇', name: T('Паттерны', 'Muster', 'Patterns'), on: P.on !== false,
+      { k: 'pat', ic: '◇', name: T('Паттерны', 'Muster', 'Patterns'), on: P.on !== false, n: P.on === false ? 0 : P.list.length,
         l1: P.on === false ? off : `${P.list.length} ${T('паттернов', 'Muster', 'patterns')}`, l2: P.list[0] ? `${P.list[0].name} ${arrow(P.list[0].dir)} ${LANG === 'ru' ? P.list[0].ru : P.list[0].en}` : '' },
-      { k: 'scr', ic: '▦', name: T('Скринер', 'Screener', 'Screener'), on: !!S.on,
+      { k: 'scr', ic: '▦', name: T('Скринер', 'Screener', 'Screener'), on: !!S.on, n: S.on ? (S.fresh || []).length : 0,
         l1: !S.on ? off : `${(S.fresh || []).length} ${T('сигналов перекоса', 'Signale', 'skew signals')}`, l2: (() => { const f = (S.fresh || [])[(S.fresh || []).length - 1]; return f ? `${f.name} ${arrow(f.dir)} ${f.dir > 0 ? f.pct : 100 - f.pct}%` : ''; })() },
-      { k: 'stairs', ic: '⟋', name: T('Лесенка', 'Treppe', 'Stairs'), on: !!S.on,
+      { k: 'stairs', ic: '⟋', name: T('Лесенка', 'Treppe', 'Stairs'), on: !!S.on, n: S.on ? St.rows.length : 0,
         l1: !S.on ? off : `${St.rows.length} ${T('лесенок', 'Treppen', 'stairs')} · ${St.tf || 'M1'}`, l2: St.rows[0] ? `${St.rows[0].name} ${arrow(St.rows[0].dir)}` : '' },
     ];
     { const M = state.mtf || {}, L = (M.log || [])[0], ready = (M.rows || []).filter(r => r.state === 'READY_TO_TRIGGER').length, trend = (M.rows || []).filter(r => r.htfDir).length;

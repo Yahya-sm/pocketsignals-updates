@@ -374,3 +374,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 06.12.2026: Тренд→откат: own ADX settings – mtf_adx (min ADX higher TF, 0 = auto by S) and mtf_adx1 (min ADX(14) M1, 0 = off, blocks chop); steppers in mtf-ui. PO probe result: price scale is drawn on one canvas (canvas.layer.plot in #chart-1), no DOM price labels -> lines need another way.
 
 - 06.12.2026: home cards: strategies (open signals) and Тренд→откат (ready pairs) – count >0 = .hot (green glow, big green number .hn), 0 = .cold grey, no zero shown.
+
+- 06.12.2026: home cards: radar / patterns / screener / stairs get the count too (all cards hot/cold).
