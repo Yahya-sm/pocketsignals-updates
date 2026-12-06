@@ -10,7 +10,8 @@
   // no module opened yet (first start) = everything rings as before
   window.psModOn = k => !mod || mod === k;
   window.psStrat = null;
-  const ago = ms => { if (!ms) return ''; const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? T('сейчас', 'jetzt', 'now') : m < 60 ? m + ' ' + T('мин', 'min', 'min') : Math.round(m / 60) + ' ' + T('ч', 'h', 'h'); };
+  // 06.12.2026 (user): live minutes:seconds since the signal (0:07, 2:35 …), over an hour h:mm:ss
+  const ago = ms => { if (!ms) return ''; const t = Math.max(0, Math.floor((Date.now() - ms) / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return '⏱ ' + (h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`); };
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   const GROUPS = { history: ['history', 'day'], catalog: ['catalog', 'backtest', 'risk'] };
   const groupOf = tab => Object.keys(GROUPS).find(g => GROUPS[g].includes(tab)) || tab;
@@ -110,5 +111,6 @@
   }
 
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
+  setInterval(() => { try { if (view === 'home' && typeof state !== 'undefined' && state) renderCards(); } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); apply(); window.homeRender(); } }, 200);
 })();

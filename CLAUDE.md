@@ -376,3 +376,9 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 06.12.2026: home cards: strategies (open signals) and Тренд→откат (ready pairs) – count >0 = .hot (green glow, big green number .hn), 0 = .cold grey, no zero shown.
 
 - 06.12.2026: home cards: radar / patterns / screener / stairs get the count too (all cards hot/cold).
+
+- 06.12.2026: mtf-ui journal: only signals ≤ 5 min on screen, older (max 15) folded into «История».
+
+- 06.12.2026: mtf-ui: signal on screen only < 60 s (then history); compact top row ⏻ · S · M5 M15 H1 · ADX higher/M1 · ⇄ 🔔.
+
+- 06.12.2026: home cards: live m:ss timer since the last signal (ticks every second).
