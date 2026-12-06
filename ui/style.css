@@ -983,3 +983,9 @@ body.m-mtf #radar, body.m-mtf #live, body.m-mtf #liveEmpty, body.m-mtf #labWait,
 #mtfBox .zstp button { width: 28px; height: 28px; border: 0; background: transparent; color: var(--text); font-size: 16px; font-weight: 700; padding: 0; cursor: pointer; }
 #mtfBox .zstp b { min-width: 92px; text-align: center; color: var(--text); font-size: 12px; }
 #mtfBox .zsmd summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+/* 06.12.2026: strategy settings inside its module (⚙ in the module bar) */
+#stratSet { margin-bottom: 10px; }
+body:not(.m-strat) #stratSet { display: none !important; }
+#stratSet .strat { border: 1px solid var(--accent); border-radius: 12px; background: var(--card); }
+#modBar .mgear { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 10px; width: 32px; height: 30px; font-size: 15px; cursor: pointer; }
+#modBar .mgear.on { border-color: var(--accent); color: var(--accent); }

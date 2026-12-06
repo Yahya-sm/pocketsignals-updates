@@ -607,7 +607,7 @@ const CHOICE_TEXT = { PIN: 'levtf_pin', ANY: 'trig_any', BOTH: 'axdir_both', UP:
 // Step and minimum for the − / + buttons (19.11.2026). Known keys from the prompt; else 1 for whole numbers, 0.1 for fractions, min 0.
 const NUM_STEP = { expiry: [60, 60], rs_z_exp: [60, 60], rs_p_exp: [60, 60], ludo_exp: [15, 15], rs_min: [1, 2], rs_atr: [0.1, 0], rs_adx_min: [1, 0], rs_room: [0.5, 0], rs_cross_fast: [1, 1], rs_cross_slow: [1, 2],
   rs_z_n: [1, 1], rs_z_touch: [1, 2], rs_z_width: [0.1, 0.1], rs_z_gap: [1, 1], rs_p_trend: [1, 2], rs_p_max: [1, 1], rs_p_depth: [5, 5], rs_p_adx: [1, 0],
-  ma_fast: [1, 1], ma_slow: [1, 2],
+  ma_fast: [1, 1], ma_slow: [1, 2], ma_vol_min: [0.005, 0], ma_vol_max: [0.01, 0],
   af_far: [0.5, 0], af_zone: [5, 0], af_n: [1, 4], af_rng: [0.5, 0.5], af_sleep: [10, 0], af_jaw: [1, 2], af_jaw_s: [1, 0], af_teeth: [1, 2], af_teeth_s: [1, 0], af_lips: [1, 1], af_lips_s: [1, 0], kt_sk: [1, 2], kt_sks: [1, 1], kt_sd: [1, 1], kt_mf: [1, 1], kt_ms: [1, 2], kt_mg: [1, 1], kt_win: [1, 1], kt_wr: [1, 2], kt_wr_hi: [5, 0], kt_wr_lo: [5, 0], kt_cnd: [1, 0], kt_frw: [1, 2], ma_adx: [1, 5], st_mf: [1, 2], st_ms: [1, 3], st_mg: [1, 1], st_mwin: [1, 1], rk_st_hi: [5, 0], fx_rng: [1, 1], fx_zone: [0.05, 0.05], fx_st: [5, 50],
   al_jaw: [1, 2], al_jaw_s: [1, 0], al_teeth: [1, 2], al_teeth_s: [1, 0], al_lips: [1, 1], al_lips_s: [1, 0],
   tw_tol: [0.05, 0.05], tw_ext: [1, 3], tw_early: [1, 0], tw_run: [1, 0],
@@ -647,6 +647,28 @@ document.addEventListener('click', e => {
   if (!d) delete by[k]; else by[k] = Math.max(0, Math.min(100, (by[k] != null ? Number(by[k]) : Number(S.sig_score_min ?? 75)) + d));
   state.settings = { ...S, sig_score_by: by }; call({ action: 'settings', patch: { sig_score_by: by } }); renderStrategies(state.settings);
 }, true);
+// 06.12.2026 (user): the same settings block is shown inside the strategy's own module (⚙ in the module bar), so a strategy
+// is set where it is watched – no detour through the settings.
+function stratBody(x, s) {
+  return `      <div class="tfs">${TFS.map(t => `<label><input type="checkbox" data-tf="${x.key}" value="${t}" ${x.tfs.includes(t) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+      <label class="prow"><span>🔔 ${t('sound_pick')}</span><select data-sound="${x.key}">${(window.SOUND_KEYS || []).map(k => `<option value="${k}"${soundOf(x.key) === k ? ' selected' : ''}>${t('snd_' + k)}</option>`).join('')}</select></label>
+      ${(x.presets || []).length && !(x.key === 'n_sharp' && x.params.sharp_on_rev === false) ? `<div class="presets"><small>${t('presets')} · ${t('presets_multi')}</small>${x.presets.map((pr, n) =>
+        `<button class="chip${(x.activePresets || []).includes(n) ? ' active' : ''}" data-preset="${x.key}" data-pn="${n}">${(x.activePresets || []).includes(n) ? '✓ ' : ''}${n + 1} · ${esc(tr(pr.name))}</button>`).join('')}</div>` : ''}
+      ${x.key === 'n_sharp' && x.params.sharp_on_rev === false ? '' : testTable(x)}
+      ${scoreRow(x.key)}${modeSpoilers(x)}${paramRows(x)}
+      <button class="btn ghost wide" data-reset="${x.key}">${t('defaults')}</button>`;
+}
+let stratSetOpen = false;
+window.renderStratSet = function () {
+  const el = document.getElementById('stratSet'); if (!el || !state || !state.settings) return;
+  const k = window.psStrat; if (!k || !stratSetOpen) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; el.dataset.h = ''; } return; }
+  if (el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const s = state.settings, x = (s.allStrategies || []).find(z => z.key === k); if (!x) return;
+  el.hidden = false; const html = `<div class="strat open stratset"><div class="strat-body">${stratBody(x, s)}</div></div>`;
+  if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+};
+window.toggleStratSet = v => { stratSetOpen = v == null ? !stratSetOpen : !!v; window.renderStratSet(); return stratSetOpen; };
+window.stratSetIsOpen = () => stratSetOpen;
 function renderStrategies(s) {
   const q = stratQuery.toLowerCase();
   // Only the strategies starred in the Catalog are listed here (user 13.11.2026: no need to go to the Catalog each time).
@@ -661,14 +683,9 @@ function renderStrategies(s) {
       <button class="strat-name" data-open="${x.key}">${esc(tr(x.names || x.name))}<small>${x.tfs.join(' · ')} · ${x.key === 'n_sharp' ? [x.params.sharp_on_trend ? t('follow') : '', x.params.sharp_on_rev !== false ? t('reversal') : ''].filter(Boolean).join(' + ') || '—' : x.type === 'rev' ? (x.params.follow_move ? t('follow') : t('reversal')) : t('trend')}</small></button>
       <button class="strat-arrow" data-open="${x.key}">${openStrats.has(x.key) ? '▴' : '▾'}</button></div>
     <div class="strat-body">
-      <div class="tfs">${TFS.map(t => `<label><input type="checkbox" data-tf="${x.key}" value="${t}" ${x.tfs.includes(t) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
-      <label class="prow"><span>🔔 ${t('sound_pick')}</span><select data-sound="${x.key}">${(window.SOUND_KEYS || []).map(k => `<option value="${k}"${soundOf(x.key) === k ? ' selected' : ''}>${t('snd_' + k)}</option>`).join('')}</select></label>
-      ${(x.presets || []).length && !(x.key === 'n_sharp' && x.params.sharp_on_rev === false) ? `<div class="presets"><small>${t('presets')} · ${t('presets_multi')}</small>${x.presets.map((pr, n) =>
-        `<button class="chip${(x.activePresets || []).includes(n) ? ' active' : ''}" data-preset="${x.key}" data-pn="${n}">${(x.activePresets || []).includes(n) ? '✓ ' : ''}${n + 1} · ${esc(tr(pr.name))}</button>`).join('')}</div>` : ''}
-      ${x.key === 'n_sharp' && x.params.sharp_on_rev === false ? '' : testTable(x)}
-      ${scoreRow(x.key)}${modeSpoilers(x)}${paramRows(x)}
-      <button class="btn ghost wide" data-reset="${x.key}">${t('defaults')}</button>
+      ${stratBody(x, s)}
     </div></div>`).join('') || `<p class="empty">${t('fav_empty')}</p>`;
+  if (window.renderStratSet) window.renderStratSet();
 }
 
 // Countdown + progress until entry, then until expiry. Also used when a card is (re)built,
@@ -1195,7 +1212,7 @@ document.addEventListener('change', e => {
     if (el.type === 'checkbox' || el.dataset.param === 'ludo_mode') { const x = (state.settings.allStrategies || []).find(q => q.key === el.dataset.sp); if (x && x.params) { x.params[el.dataset.param] = v; renderStrategies(state.settings); } }
   }
   if (el.dataset.tf) {
-    const tfs = [...document.querySelectorAll(`[data-tf="${el.dataset.tf}"]:checked`)].map(x => x.value);
+    const tfs = [...(el.closest('.strat-body') || document).querySelectorAll(`[data-tf="${el.dataset.tf}"]:checked`)].map(x => x.value); // 06.12.2026: the block can be shown twice (settings + module)
     call({ action: 'strategy', name: el.dataset.tf, tfs });
   }
   if (Object.keys(patch).length) call({ action: 'settings', patch });

@@ -113,7 +113,7 @@ const DEFAULTS = {
   n_run: { rs_chaos_on: true, rs_chaos: 0.4, rs_chaos_n: 12, rs_m_run: true, rs_tf: 'M1', expiry: 120, rs_buy: true, rs_sell: true, rs_min: 4, rs_atr: 0.5, rs_adx_on: true, rs_adx_min: 0, rs_room: 0, rs_cross: false, rs_series: true, rs_cross_fast: 5, rs_cross_slow: 21, rs_cross_after: 0,
     rs_m_zone: false, rs_z_tf: 'M5', rs_z_exp: 120, rs_z_buy: true, rs_z_sell: true, rs_z_n: 2, rs_z_touch: 2, rs_z_width: 0.5, rs_z_gap: 5,
     rs_m_pull: false, rs_p_tf: 'M5', rs_p_exp: 120, rs_p_buy: true, rs_p_sell: true, rs_p_trend: 3, rs_p_max: 2, rs_p_depth: 50, rs_p_di: true, rs_p_adx: 0 },
-  n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_m15ok: false, ma_prev: false, ma_buy: true, ma_sell: true, ma_body: 0.3, ma_early: 15, ma_trade: 'ALL', ma_adx: 20, ma_mode: 'NEW', ma_m2f: true, ma_saw_on: false, ma_saw: 35, ma_saw_n: 6, ma_atr_on: false, ma_atr: 0.8, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70 },
+  n_macross: { expiry: 120, ma_tf: 'M2', ma_type: 'EMA', ma_fast: 2, ma_slow: 5, ma_m5: true, ma_m15: true, ma_m15age: false, ma_m15ok: false, ma_prev: false, ma_buy: true, ma_sell: true, ma_body: 0.3, ma_early: 15, ma_trade: 'ALL', ma_adx: 20, ma_mode: 'NEW', ma_m2f: true, ma_saw_on: false, ma_saw: 35, ma_saw_n: 6, ma_atr_on: false, ma_atr: 0.8, ma_rsi: true, ma_rsi_n: 14, ma_rsi_mid: 50, ma_rsi_max: 70, ma_vol_min: 0, ma_vol_max: 0 },
   n_stochx: { expiry: 120, st_k: 14, st_ks: 3, st_d: 3, st_hi: 90, st_lo: 10, st_buy: true, st_sell: true, st_confirm: true, st_engulf: true, st_strict: true, st_macd: true, st_mzero: false, st_mcross: true, st_mf: 8, st_ms: 21, st_mg: 5, st_mwin: 5 },
   n_alligator: { expiry: 120, al_mode: 'WAKE', al_buy: true, al_sell: true, al_jaw: 13, al_jaw_s: 8, al_teeth: 8, al_teeth_s: 5, al_lips: 5, al_lips_s: 3 },
   n_scrma: { expiry: 120, sm_ma10: true, sm_ma20: true, sm_ma50: true, sm_ma100: false, sm_m1: true, sm_m5: true, sm_m15: true, sm_m30: false, sm_h1: false, sm_h4: false, sm_d1: false, sm_strict: false, sm_buy: true, sm_sell: true },
@@ -1498,6 +1498,12 @@ const S = {
     if (p.ma_m15ok) { const h = I.resample(closed, 15); if (!h || h.length < SL + 4) return null; const n15 = h.length - 1; if (side(h, n15) === d && side(h, n15 - 1) !== d) return null; }
     if (p.ma_m15age) { const h = I.resample(closed, 15); if (!h || h.length < SL + 6) return null; let age = 0; for (let k = h.length - 1; k >= SL + 1 && side(h, k) === d; k--) age++; if (age < 2 || age > 3) return null; } // M15 in the signal direction for 2–3 candles
     // 29.11.2026 (user): RSI filter on the trigger TF (cross candle, both modes): CALL only if mid <= RSI <= max, PUT only if 100-max <= RSI <= 100-mid.
+    // 06.12.2026 (user: tiny candles in a sleepy flat give useless crosses): candle size of the market = ATR(14) of the closed
+    // M1 candles in % of the price; no signal below ma_vol_min or above ma_vol_max (0 = off). History (10 days OTC, 838 signals):
+    // the smallest fifth was not worse (49 %), the largest fifth the worst (43.5 %) – so both bounds are offered.
+    { const vmin = Number(p.ma_vol_min) || 0, vmax = Number(p.ma_vol_max) || 0;
+      if (vmin > 0 || vmax > 0) { const at = I.atr(closed, 14), av = at[at.length - 1], px = closed[closed.length - 1].close, v = av > 0 && px > 0 ? 100 * av / px : 0;
+        if (vmin > 0 && v < vmin) return null; if (vmax > 0 && v > vmax) return null; } }
     let rsiTxt = '';
     if (p.ma_rsi) { const n = Math.max(2, Number(p.ma_rsi_n) || 14), r = I.rsi(c2.map(z => z.close), n)[c2.length - 1]; if (r == null) return null;
       const mid = Number(p.ma_rsi_mid ?? 50), mx = Number(p.ma_rsi_max) || 100, v = d > 0 ? r : 100 - r; if (v < mid || v > mx) return null; rsiTxt = `RSI ${Math.round(r)}`; }
@@ -2253,8 +2259,11 @@ LABELS.n_macross = {
   ma_rsi: L3('Фильтр RSI', 'RSI-Filter', 'RSI filter'), ma_rsi_n: L3('Период RSI', 'RSI-Periode', 'RSI period'),
   ma_rsi_mid: L3('CALL: RSI не ниже … (PUT: не выше 100 − …)', 'CALL: RSI mindestens … (PUT: höchstens 100 − …)', 'CALL: RSI at least … (PUT: at most 100 − …)'),
   ma_rsi_max: L3('CALL: RSI не выше … (перекупленность; PUT: не ниже 100 − …)', 'CALL: RSI höchstens … (PUT: mindestens 100 − …)', 'CALL: RSI at most … (PUT: at least 100 − …)'),
+  ma_vol_min: L3('Свечи не меньше: ATR M1 от … % цены (0 = выкл)', 'Kerzen mind.: ATR M1 ab … % vom Preis (0 = aus)', 'Candles at least: ATR M1 from … % of price (0 = off)'),
+  ma_vol_max: L3('Свечи не больше: ATR M1 до … % цены (0 = выкл)', 'Kerzen höchstens: ATR M1 bis … % (0 = aus)', 'Candles at most: ATR M1 up to … % of price (0 = off)'),
   ma_buy: L3('Сигналы CALL', 'CALL-Signale', 'CALL signals'), ma_sell: L3('Сигналы PUT', 'PUT-Signale', 'PUT signals') };
 GROUPS.n_macross = [
+  { title: L3('Размер свечей (ATR)', 'Kerzengröße (ATR)', 'Candle size (ATR)'), desc: L3('ATR — средний размер минутной свечи в % от цены (виден в радаре у каждой пары). До 0,005 % — мёртвый рынок, 0,005–0,03 % — вялый, 0,03–0,1 % — нормальный, от 0,1 % — очень резкий. «Не меньше» убирает сигналы на мелком флэте, «не больше» — на слишком резких рывках. По истории (10 дней OTC): мелкие свечи не хуже среднего (49 %), самые крупные — хуже всех (43,5 %), лучше всего было 0,035–0,08 % (53 %, но выборка маленькая).', 'ATR = mean M1 candle size in % of price. History: smallest not worse (49 %), largest worst (43.5 %).', 'ATR = mean M1 candle size in % of price. History: smallest not worse (49 %), largest worst (43.5 %).'), keys: ['ma_vol_min', 'ma_vol_max'] },
   { title: L3('Общие', 'Allgemein', 'General'), desc: L3('', '', ''), keys: ['expiry', 'ma_mode', 'ma_trade', 'ma_adx', 'ma_early', 'ma_buy', 'ma_sell'] },
   { title: L3('Скользящие', 'Gleitende Durchschnitte', 'Moving averages'), desc: L3('Вход — пересечение быстрой и медленной на таймфрейме входа. На M5 / M15 те же скользящие должны смотреть в ту же сторону (быстрая выше медленной для CALL).', 'Einstieg = Kreuzung; M5/M15 müssen in dieselbe Richtung zeigen.', 'Entry = cross; M5/M15 must point the same way.'), keys: ['ma_type', 'ma_fast', 'ma_slow', 'ma_body', 'ma_saw_on', 'ma_saw', 'ma_saw_n', 'ma_atr_on', 'ma_atr', 'ma_m2f', 'ma_m5', 'ma_m15', 'ma_m15ok', 'ma_m15age', 'ma_prev'] },
   { title: L3('RSI', 'RSI', 'RSI'), desc: L3('RSI считается на таймфрейме входа по свече пересечения. CALL — только если RSI от 50 до 70 (импульс вверх, но ещё не перекуплен), PUT — от 30 до 50.', 'RSI auf dem Einstiegs-ZR: CALL bei 50–70, PUT bei 30–50.', 'RSI on the entry TF: CALL at 50–70, PUT at 30–50.'), keys: ['ma_rsi', 'ma_rsi_n', 'ma_rsi_mid', 'ma_rsi_max'] },

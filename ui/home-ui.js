@@ -56,6 +56,7 @@
     el.hidden = false;
     const real = state && state.lab && state.lab.account === 'REAL';
     setHtml(el, `<button type="button" class="mback" data-hhome="1" aria-label="${T('Назад', 'Zurück', 'Back')}">←</button><b>${esc(nameOf(mod))}</b>
+      ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>`);
   }
   function showSection(id) {
@@ -75,7 +76,7 @@
       showSection('screener');
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
-    renderBar(); renderCards();
+    renderBar(); renderCards(); if (window.renderStratSet) window.renderStratSet();
     try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
@@ -84,7 +85,8 @@
 
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-hmod]'); if (c) { e.preventDefault(); open(c.dataset.hmod); return; }
-    if (e.target.closest('[data-hhome]')) { e.preventDefault(); home(); return; }
+    if (e.target.closest('[data-hhome]')) { e.preventDefault(); if (window.toggleStratSet) window.toggleStratSet(false); home(); return; }
+    if (e.target.closest('[data-hset]')) { e.preventDefault(); if (window.toggleStratSet) window.toggleStratSet(); renderBar(); return; }
     const sub = e.target.closest('[data-hsub]'); if (sub) { e.preventDefault(); const btn = document.querySelector(`#tabs [data-tab="${sub.dataset.hsub}"]`); if (btn) btn.click(); return; }
   });
   // after app.js switched the section: the bottom bar shows the group, «Главная» = the cards
@@ -107,6 +109,6 @@
     const hm = document.querySelector('#tabs [data-tab=signals] b'); if (hm) hm.textContent = T('Главная', 'Start', 'Home');
   }
 
-  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); } catch (e) { console.error(e); } };
+  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); apply(); window.homeRender(); } }, 200);
 })();
