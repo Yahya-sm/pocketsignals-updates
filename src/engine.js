@@ -91,6 +91,14 @@ class Engine extends EventEmitter {
         max_per_scan: 17, signals_on: true, pause_until: 0, pc_match_1028: true });
       writeJson(this.settingsFile, this.settings);
     }
+    // 06.12.2026 (user): general settings trimmed – min. strength, max. signals per minute, trend filter, market strictness,
+    // chaos filter, «trade in market regime» and «PocketOption opens in» are gone from the screen. Set once to neutral values so
+    // nothing hidden filters signals; PocketOption opens on the account last used on the chart.
+    if (!this.settings.ui_trim_1206) {
+      Object.assign(this.settings, { min_strength: 0, max_per_scan: 0, trend_filter: false, mkt_level: 0, chaos_skip: false,
+        regime_mode: 'off', regime_filter: false, po_start_mode: 'last', ui_trim_1206: true });
+      writeJson(this.settingsFile, this.settings);
+    }
     // 13.11.2026 Strategy Lab: the 10 lab strategies + pin bar/Stochastic switched on once; manual mode, demo account.
     if (!this.settings.lab_1311) {
       const s = this.settings;

@@ -916,3 +916,43 @@ body.nocards .setfold.nosig { display: none !important; }
 #scrBox .zsph.zsd { background: rgba(37,99,235,.25); color: #93c5fd; }
 #scrBox .zsph.zst { background: rgba(148,163,184,.18); color: #cbd5e1; }
 #scrBox .zsph.zsi { background: rgba(148,163,184,.12); color: #94a3b8; }
+
+/* 06.12.2026 (user): new main screen – compact top, small module cards, one module over the whole screen (home-ui.js) */
+#labTop { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+#labTop .toprow { margin: 0; }
+#labTop .seg.acct { display: inline-flex; width: auto; }
+#labTop .rktiles { display: flex; margin: 0; flex: 1; justify-content: flex-end; }
+#labTop .rk:not(.dep) { display: none; }
+#labTop .rk.dep { border: 0; background: none; padding: 0; align-items: flex-end; flex-direction: column; text-align: right; }
+#stats { gap: 4px; margin-bottom: 8px; }
+#stats .stat { padding: 4px 2px; border-radius: 8px; }
+#stats .stat b { font-size: 14px; } #stats .stat span { font-size: 9.5px; }
+#homeCards { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 10px; }
+body.v-home #homeCards { display: grid; }
+.hcard { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.hcard:hover { border-color: var(--accent); }
+.hcard .hh { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hcard .hh i { font-style: normal; color: var(--accent); width: 16px; text-align: center; }
+.hcard .hh b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hcard small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hcard .hdot { width: 7px; height: 7px; border-radius: 50%; background: var(--call); margin-left: auto; flex: none; }
+.hcard.off { opacity: .55; } .hcard.off .hdot { background: var(--line); }
+.hcard.act { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#modBar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: var(--bg); padding: 4px 0 8px; }
+#modBar[hidden] { display: none; }
+#modBar b { font-size: 15px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#modBar .mback { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 10px; width: 32px; height: 30px; font-size: 16px; cursor: pointer; }
+#modBar .seg.acct.mini { display: inline-flex; padding: 2px; }
+#modBar .seg.acct.mini button { min-height: 22px; height: 22px; padding: 0 9px; font-size: 11px; flex: none; }
+body.v-mod #labTop, body.v-mod #stats, body.v-mod #homeCards { display: none !important; }
+body.v-home #radar, body.v-home #live, body.v-home #liveEmpty, body.v-home #newPill, body.v-home #labWait, body.v-home #labNoSig,
+body.v-home #labSide, body.v-home #selBox, body.v-home .dirrow, body.v-home #watchBox { display: none !important; }
+body.m-radar #live, body.m-radar #liveEmpty, body.m-radar #labWait, body.m-radar #labNoSig, body.m-radar #labSide, body.m-radar .dirrow, body.m-radar #newPill,
+body.m-pat #live, body.m-pat #liveEmpty, body.m-pat #labWait, body.m-pat #labNoSig, body.m-pat #labSide, body.m-pat .dirrow, body.m-pat #newPill { display: none !important; }
+body.m-strat #radar { display: none !important; }
+body.m-scr #scrBox [data-zsub=stairs] { display: none; }
+body.m-stairs #scrBox .zseg { display: none; }
+body.m-scr #screener > h3, body.m-stairs #screener > h3 { display: none; }
+.hsubnav { margin-bottom: 8px; }
+#tabs button[hidden] { display: none !important; }
+@media (min-width: 700px) { #homeCards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

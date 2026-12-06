@@ -139,13 +139,15 @@
     const f = (S && S.fresh) || []; if (!seen) { seen = new Set(f.map(x => x.id)); return; }
     // 04.12.2026 (user): the screener switches the PO chart too – to the newest pair that just reached the skew (⇄ in the
     // tab row; Ctrl pauses it like the radar). Same 10 s guard as the radar (autoOpenPair).
-    const nw = f.filter(x => !seen.has(x.id));
-    if (S.auto && nw.length && typeof autoOpenPair === 'function') { const x = nw[nw.length - 1], p = x.dir > 0 ? x.pct : 100 - x.pct;
+    const nw = f.filter(x => !seen.has(x.id)), on = !window.psModOn || window.psModOn('scr'); // 06.12.2026: only when the screener is the active module
+    if (on && S.auto && nw.length && typeof autoOpenPair === 'function') { const x = nw[nw.length - 1], p = x.dir > 0 ? x.pct : 100 - x.pct;
       autoOpenPair(x.symbol, '', x.dir > 0, { dir: x.dir > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + ' ' + x.tf + ' ' + p + '%' }); }
-    for (const x of f) { if (seen.has(x.id)) continue; seen.add(x.id); if (!S.alert) continue;
+    for (const x of f) { if (seen.has(x.id)) continue; seen.add(x.id); if (!S.alert || !on) continue;
       try { beep(x.dir > 0 ? 'rise' : 'fall'); } catch {}
       try { toast(`${x.name} · ${x.tf}: ${x.dir > 0 ? x.pct : 100 - x.pct}% ${x.dir > 0 ? T('индикаторов вверх', 'Indikatoren hoch', 'indicators up') : T('индикаторов вниз', 'Indikatoren runter', 'indicators down')}`); } catch {} }
   }
+  // 06.12.2026: the home cards open «Скринер» (any sub-tab but the stairs) or «Лесенка» (stairs only)
+  window.scrSetSub = v => { const n = v || (sub === 'stairs' ? 'matrix' : sub); if (n !== sub) { sub = n; try { localStorage.setItem('scrSub', sub); } catch {} } const el = box(); if (el) el.dataset.h = ''; window.scrRender(); };
   window.scrOpenPair = openPair; // 02.12.2026: also used by the «День» screen
   window.scrRender = function () {
     try {

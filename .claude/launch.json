@@ -1,6 +1,15 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "mobile", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve-mobile.js"], "port": 7790 }
+    {
+      "name": "scrdemo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/pfrun/AppData/Local/Temp/claude/891f8ea5e493c313/ccc150ed-c205-43e4-9b1a-79cca6f1ecd8/scratchpad/scrdemo3.js",
+        "C:/Users/pfrun/Documents/PocketSignals-Projekt-1.0.243/PocketSignals-Projekt",
+        "C:/Users/pfrun/AppData/Local/Temp/claude/891f8ea5e493c313/ccc150ed-c205-43e4-9b1a-79cca6f1ecd8/scratchpad/scrdata"
+      ],
+      "port": 7791
+    }
   ]
 }

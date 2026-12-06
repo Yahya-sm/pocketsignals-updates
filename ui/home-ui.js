@@ -1,0 +1,108 @@
+// 06.12.2026 (user): new main screen. Compact top (Demo/Real + balance + my trades in one strip), then small module cards:
+// Radar, Patterns, Screener, Stairs and one card per switched-on strategy. A tap opens that module over the whole screen;
+// the opened module is the ACTIVE one – only it rings, notifies and switches the PocketOption chart (window.psModOn), the
+// others keep computing for their cards but stay silent. Back arrow / «Главная» = cards again (the active module stays).
+// Bottom bar: Главная · Журнал (with «День») · Лаборатория (Каталог, Бэктест, Риск). Uses the globals of app.js.
+(function () {
+  const T = (ru, de, en) => (LANG === 'de' ? de : LANG === 'en' ? en : ru);
+  let mod = null, view = 'home';
+  try { mod = localStorage.getItem('psMod') || null; } catch {}
+  // no module opened yet (first start) = everything rings as before
+  window.psModOn = k => !mod || mod === k;
+  window.psStrat = null;
+  const ago = ms => { if (!ms) return ''; const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? T('сейчас', 'jetzt', 'now') : m < 60 ? m + ' ' + T('мин', 'min', 'min') : Math.round(m / 60) + ' ' + T('ч', 'h', 'h'); };
+  const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+  const GROUPS = { history: ['history', 'day'], catalog: ['catalog', 'backtest', 'risk'] };
+  const groupOf = tab => Object.keys(GROUPS).find(g => GROUPS[g].includes(tab)) || tab;
+
+  function mods() {
+    const s = state.settings || {}, R = state.radar || { list: [] }, P = state.patRadar || { list: [] }, S = state.screener || {}, St = S.stairs || { rows: [] };
+    const off = T('выключен', 'aus', 'off'), arrow = d => d > 0 || d === 'up' ? '▲' : '▼';
+    const out = [
+      { k: 'radar', ic: '◎', name: T('Радар', 'Radar', 'Radar'), on: R.on !== false,
+        l1: R.on === false ? off : `${R.list.length} ${T('пар с рывком', 'Paare mit Schub', 'pairs moving')}`, l2: R.list[0] ? `${R.list[0].name} ${R.list[0].dir ? arrow(R.list[0].dir) : ''}` : '' },
+      { k: 'pat', ic: '◇', name: T('Паттерны', 'Muster', 'Patterns'), on: P.on !== false,
+        l1: P.on === false ? off : `${P.list.length} ${T('паттернов', 'Muster', 'patterns')}`, l2: P.list[0] ? `${P.list[0].name} ${arrow(P.list[0].dir)} ${LANG === 'ru' ? P.list[0].ru : P.list[0].en}` : '' },
+      { k: 'scr', ic: '▦', name: T('Скринер', 'Screener', 'Screener'), on: !!S.on,
+        l1: !S.on ? off : `${(S.fresh || []).length} ${T('сигналов перекоса', 'Signale', 'skew signals')}`, l2: (() => { const f = (S.fresh || [])[(S.fresh || []).length - 1]; return f ? `${f.name} ${arrow(f.dir)} ${f.dir > 0 ? f.pct : 100 - f.pct}%` : ''; })() },
+      { k: 'stairs', ic: '⟋', name: T('Лесенка', 'Treppe', 'Stairs'), on: !!S.on,
+        l1: !S.on ? off : `${St.rows.length} ${T('лесенок', 'Treppen', 'stairs')} · ${St.tf || 'M1'}`, l2: St.rows[0] ? `${St.rows[0].name} ${arrow(St.rows[0].dir)}` : '' },
+    ];
+    for (const k of s.strategies || []) {
+      const m = (s.allStrategies || []).find(x => x.key === k) || {};
+      const nm = (m.names && (m.names[LANG] || m.names.ru)) || m.name || k;
+      const sig = (state.signals || []).filter(x => x.strategy === k), open = sig.filter(x => !x.result);
+      out.push({ k: 'strat:' + k, ic: '↗', name: nm, on: true,
+        l1: open.length ? `${open.length} ${T('активных сигналов', 'aktive Signale', 'active signals')}` : T('ждёт сигнал', 'wartet', 'waiting'),
+        l2: sig[0] ? `${sig[0].name} ${sig[0].dir === 'CALL' ? '▲' : '▼'} · ${ago(sig[0].created)}` : '' });
+    }
+    return out;
+  }
+  const nameOf = k => (mods().find(m => m.k === k) || { name: '' }).name;
+
+  function renderCards() {
+    const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
+    setHtml(el, mods().map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}" data-hmod="${esc(m.k)}">
+      <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b><em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em></span>
+      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join(''));
+  }
+  function renderBar() {
+    const el = document.getElementById('modBar'); if (!el) return;
+    if (view !== 'mod' || !mod) { el.hidden = true; return; }
+    el.hidden = false;
+    const real = state && state.lab && state.lab.account === 'REAL';
+    setHtml(el, `<button type="button" class="mback" data-hhome="1" aria-label="${T('Назад', 'Zurück', 'Back')}">←</button><b>${esc(nameOf(mod))}</b>
+      <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>`);
+  }
+  function showSection(id) {
+    document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === id));
+    const g = groupOf(id === 'screener' ? 'signals' : id);
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === g));
+  }
+  function apply() {
+    const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
+    b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
+    ['radar', 'pat', 'scr', 'stairs', 'strat'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
+    if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
+      try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}
+    }
+    if (view === 'mod' && (kind === 'scr' || kind === 'stairs')) {
+      showSection('screener');
+      if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
+    } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
+    renderBar(); renderCards();
+    try { renderRadar(true); renderLive(); } catch {}
+    const m = document.querySelector('main'); if (m) m.scrollTop = 0;
+  }
+  function open(k) { mod = k; view = 'mod'; try { localStorage.setItem('psMod', k); } catch {} apply(); }
+  function home() { view = 'home'; showSection('signals'); apply(); }
+
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-hmod]'); if (c) { e.preventDefault(); open(c.dataset.hmod); return; }
+    if (e.target.closest('[data-hhome]')) { e.preventDefault(); home(); return; }
+    const sub = e.target.closest('[data-hsub]'); if (sub) { e.preventDefault(); const btn = document.querySelector(`#tabs [data-tab="${sub.dataset.hsub}"]`); if (btn) btn.click(); return; }
+  });
+  // after app.js switched the section: the bottom bar shows the group, «Главная» = the cards
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#tabs [data-tab]'); if (!b) return;
+    setTimeout(() => {
+      if (b.dataset.tab === 'signals') { home(); return; }
+      view = 'home'; apply(); showSection(b.dataset.tab); renderSubnav();
+    }, 0);
+  });
+  function renderSubnav() {
+    for (const [g, list] of Object.entries(GROUPS)) for (const id of list) {
+      const sec = document.getElementById(id); if (!sec) continue;
+      let nav = sec.querySelector(':scope > .hsubnav');
+      if (!nav) { nav = document.createElement('div'); nav.className = 'chips hsubnav'; sec.insertBefore(nav, sec.firstChild); }
+      const L = { history: T('Журнал', 'Journal', 'Journal'), day: T('День', 'Tag', 'Day'), catalog: T('Каталог', 'Katalog', 'Catalog'), backtest: T('Бэктест', 'Backtest', 'Backtest'), risk: T('Риск', 'Risiko', 'Risk') };
+      setHtml(nav, list.map(x => `<button type="button" class="chip${x === id ? ' active' : ''}" data-hsub="${x}">${L[x]}</button>`).join(''));
+    }
+    const lab = document.querySelector('#tabs [data-tab=catalog] b'); if (lab) lab.textContent = T('Лаборатория', 'Labor', 'Lab');
+    const hm = document.querySelector('#tabs [data-tab=signals] b'); if (hm) hm.textContent = T('Главная', 'Start', 'Home');
+  }
+
+  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); } catch (e) { console.error(e); } };
+  const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); apply(); window.homeRender(); } }, 200);
+})();

@@ -129,6 +129,7 @@ function render() {
   if (window.labRender) window.labRender();
   if (window.scrRender) window.scrRender();
   if (window.dayRender) window.dayRender();
+  if (window.homeRender) window.homeRender();
   $('#liveCount').textContent = open || '';
   // No (working) PocketOption session yet: ask to log in; the app takes the session over automatically.
   $('#loginBox').hidden = !['no_ssid', 'expired'].includes(state.status) || (!isDesktop && !isAndroid);
@@ -145,13 +146,12 @@ function render() {
 
   const s = state.settings;
   if (!$('#settings').contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') {
-    $('#sOn').checked = s.signals_on; $('#sSound').checked = s.sound; $('#sAuto').checked = s.auto_po; $('#sQuick').checked = !!s.quick_trade; $('#sQuickReal').checked = !!s.quick_real; $('#sRegimeMode').value = s.regime_mode || 'off'; document.querySelectorAll('[data-rg]').forEach(i => { i.value = s[i.dataset.rg]; }); $('#sChaos').checked = s.chaos_skip; $('#sPoClick').checked = s.po_click_toggle; $('#sMini').checked = s.mini_on_blur; $('#sM5').checked = s.show_m5;
-    $('#sPoStart').value = s.po_start_mode || 'last'; $('#sTvOpen').value = s.tv_open || 'external'; $('#sMiniTf').value = s.mini_tf || 'M5'; $('#sMktLevel').value = String(s.mkt_level || 0); $('#sQuotesDemo').checked = !!s.quotes_demo; document.querySelectorAll('[data-trendtf]').forEach(x => { x.checked = (s.trend_tfs || ['M5']).includes(x.value); }); $('#sTrendFilter').checked = s.trend_filter; $('#sOtcRec').checked = s.otc_record !== false;
+    $('#sOn').checked = s.signals_on; $('#sSound').checked = s.sound; $('#sAuto').checked = s.auto_po; $('#sQuick').checked = !!s.quick_trade; $('#sQuickReal').checked = !!s.quick_real; $('#sPoClick').checked = s.po_click_toggle; $('#sMini').checked = s.mini_on_blur;
+    $('#sTvOpen').value = s.tv_open || 'external'; $('#sMiniTf').value = s.mini_tf || 'M5'; $('#sQuotesDemo').checked = !!s.quotes_demo; $('#sOtcRec').checked = s.otc_record !== false;
     { const r = state.otcRec || {}; let extra = ''; if (isAndroid && window.AndroidApp.recInfo) { try { const a = JSON.parse(window.AndroidApp.recInfo()); extra = ' · ' + t('otc_rec_store', { d: a.days, mb: (a.bytes / 1048576).toFixed(1) }); } catch {} } else if (isDesktop && r.dir) extra = ' · ' + r.dir;
       $('#otcRecInfo').textContent = (r.error ? r.error + ' · ' : '') + t('otc_rec_info', { n: r.rows || 0, p: r.pairs || 0 }) + extra; $('#otcExportBtn').hidden = !(isAndroid && window.AndroidApp.recExport); }
-    $('#poLastInfo').textContent = s.po_last_mode ? t('po_last_was', { m: t(s.po_last_mode === 'demo' ? 'po_demo' : 'po_real') }) : '';
     $('#sMiniCount').value = String(s.mini_count || 2); $('#sMiniPos').value = s.mini_pos || 'tr'; $('#sInterval').value = String(s.scan_interval || 60);
-    $('#sMin').value = s.min_strength; $('#sMax').value = s.max_per_scan; $('#sPayout').value = s.min_payout;
+    $('#sPayout').value = s.min_payout;
     renderMarkets(s);
     renderStrategies(s);
   }
@@ -162,8 +162,6 @@ function render() {
     : t('session_none');
   const logText = [...(window.__bootErrors || []).map(e => '⚠ ' + e), ...(state.log || [])].join('\n') || '–';
   if ($('#connLog').textContent !== logText) { $('#connLog').textContent = logText; $('#connLog').scrollTop = 1e6; }
-  $('#lanBox').hidden = isAndroid;
-  $('#lan').innerHTML = (state.lan || []).map(u => `<a href="${u}">${u}</a>`).join('') || `<span class="hint">${t('no_network')}</span>`;
 }
 
 // A signal disappears as soon as its expiry is over.
@@ -217,7 +215,7 @@ function renderLive() {
   if (!state) return;
   const all = visibleSignals();
   const sig = s => [s.id, isDone(s) ? 1 : 0, s.result || '', (s.trends || []).map(x => x.tf + x.dir).join(), pins.includes(s.id) ? 1 : 0].join(':');
-  let live = all.filter(s => dirFilter === 'all' || s.dir === dirFilter);
+  let live = all.filter(s => (dirFilter === 'all' || s.dir === dirFilter) && (!window.psStrat || s.strategy === window.psStrat)); // 06.12.2026: opened strategy card = only its signals
   // Scrolled down to a signal: the order is held, new signals wait behind the "↑ N new" pill (no jumping cards).
   // At the top, after the pill or the Signals tab: newest first again.
   const main = $('main'), scrolled = main.scrollTop > 40 && $('#signals').classList.contains('active');
@@ -805,6 +803,7 @@ function patAlerts(PR) {
   // is still on time (<= 1 min), so every pattern new to the list rings (22.11.2026).
   const fresh = PR.list.filter((p, i) => !patSeen.has(keys[i]));
   keys.forEach(k => patSeen.add(k)); if (patSeen.size > 3000) patSeen = new Set(keys);
+  if (window.psModOn && !window.psModOn('pat')) return; // 06.12.2026: only the active module rings / switches the chart
   if (PR.auto && fresh.length) { const b = fresh.slice().sort((x, y) => patScore(y) - patScore(x))[0]; autoOpenPair(b.symbol, `${b.dir === 'up' ? '▲' : '▼'} ${LANG === 'ru' ? b.ru : b.en} · ${LANG === 'ru' ? 'свеча' : 'candle'} ${new Date(b.time * 1000).toTimeString().slice(0, 5)}`, b.dir === 'up'); }
   if (!PR.alert || !fresh.length || isFocusMuted()) return;
   const p = fresh[0], ru = LANG === 'ru', snd = PR.sound || 'bell';
@@ -830,6 +829,7 @@ function radarAlerts(R) {
   if (!radSeen) { radSeen = new Set(keys); return; }
   const fresh = R.list.filter((p, i) => !radSeen.has(keys[i]) && Date.now() / 1000 - p.since < 180);
   keys.forEach(k => radSeen.add(k)); if (radSeen.size > 3000) radSeen = new Set(keys);
+  if (window.psModOn && !window.psModOn('radar')) return;
   if (R.auto && fresh.length) { const b = fresh.slice().sort((x, y) => y.big - x.big || y.size - x.size || (y.payout || 0) - (x.payout || 0))[0]; autoOpenPair(b.symbol, '', b.dir === 'up'); }
   if (!R.alert || !fresh.length) return;
   const p = fresh[0], ru = LANG === 'ru';
@@ -1314,9 +1314,9 @@ function parseSettings(text) {
   if (a >= 0 && b > a) try { return JSON.parse(text.slice(a, b + 1)); } catch {}
   return null;
 }
-$('#importPick').onclick = () => $('#importFile').click();
-$('#importFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#importText').value = await f.text(); e.target.value = ''; };
-$('#importBtn').onclick = async () => {
+if ($('#importPick')) $('#importPick').onclick = () => $('#importFile').click();
+if ($('#importFile')) $('#importFile').onchange = async e => { const f = e.target.files[0]; if (f) $('#importText').value = await f.text(); e.target.value = ''; };
+if ($('#importBtn')) $('#importBtn').onclick = async () => {
   const data = parseSettings($('#importText').value.trim());
   if (!data) { toast(t('toast_no_json')); return; }
   const r = await call({ action: 'import', data });
@@ -1327,7 +1327,7 @@ $('#otcExportBtn').onclick = () => {
   const p = window.AndroidApp.recExport();
   toast(p ? t('otc_export_ok', { p }) : t('otc_export_fail'));
 };
-$('#exportBtn').onclick = async () => {
+if ($('#exportBtn')) $('#exportBtn').onclick = async () => {
   const r = await call({ action: 'export' }); if (!r.ok) return;
   const text = JSON.stringify(r.data, null, 1);
   try { await navigator.clipboard.writeText(text); toast(t('toast_exported')); }
@@ -1358,6 +1358,7 @@ function onSignal(s) {
   // Notifications only for the chosen strategies (Strategy Lab settings; empty list = all).
   const ns = state && state.lab && state.lab.notify_strats;
   if (ns && ns.length && !ns.includes(s.strategy)) return;
+  if (window.psModOn && !window.psModOn('strat:' + s.strategy)) return; // 06.12.2026: only the active module
   const snd = soundOf(s.strategy);
   // The phone plays the strategy's sound with the notification (its own channel); the app only on the PC/browser.
   if (state && state.settings.sound && !isAndroid) beep(snd);
