@@ -29,14 +29,14 @@
         l1: !S.on ? off : `${St.rows.length} ${T('лесенок', 'Treppen', 'stairs')} · ${St.tf || 'M1'}`, l2: St.rows[0] ? `${St.rows[0].name} ${arrow(St.rows[0].dir)}` : '' },
     ];
     { const M = state.mtf || {}, L = (M.log || [])[0], ready = (M.rows || []).filter(r => r.state === 'READY_TO_TRIGGER').length, trend = (M.rows || []).filter(r => r.htfDir).length;
-      out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on,
+      out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on, n: M.on ? ready : 0,
         l1: !M.on ? off : `S${M.strict} · ${trend} ${T('в тренде', 'im Trend', 'trending')} · ${ready} ${T('готовы', 'bereit', 'ready')}`,
         l2: L ? `${L.name} ${L.dir === 'CALL' ? '▲' : '▼'} ${L.score}/10 · ${ago(L.t)}` : '' }); }
     for (const k of s.strategies || []) {
       const m = (s.allStrategies || []).find(x => x.key === k) || {};
       const nm = (m.names && (m.names[LANG] || m.names.ru)) || m.name || k;
       const sig = (state.signals || []).filter(x => x.strategy === k), open = sig.filter(x => !x.result);
-      out.push({ k: 'strat:' + k, ic: '↗', name: nm, on: true,
+      out.push({ k: 'strat:' + k, ic: '↗', name: nm, on: true, n: open.length,
         l1: open.length ? `${open.length} ${T('активных сигналов', 'aktive Signale', 'active signals')}` : T('ждёт сигнал', 'wartet', 'waiting'),
         l2: sig[0] ? `${sig[0].name} ${sig[0].dir === 'CALL' ? '▲' : '▼'} · ${ago(sig[0].created)}` : '' });
     }
@@ -46,8 +46,8 @@
 
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
-    setHtml(el, mods().map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}" data-hmod="${esc(m.k)}">
-      <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b><em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em></span>
+    setHtml(el, mods().map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+      <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em></span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join(''));
   }
   function renderBar() {

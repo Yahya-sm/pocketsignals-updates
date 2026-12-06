@@ -993,3 +993,9 @@ body:not(.m-strat) #stratSet { display: none !important; }
 #mtfBox .zu { color: var(--call); } #mtfBox .zd { color: #e74c3c; } #mtfBox .z0 { color: var(--muted); opacity: .6; }
 #mtfBox .marr { display: flex; gap: 6px; } #mtfBox .mtf { font-style: normal; font-weight: 700; }
 #mtfBox .mst.ms2.dn { color: #e74c3c; border-color: #e74c3c; }
+/* 06.12.2026 (user): cards with active signals stand out – big green number, bright text; none = grey */
+.hcard.cold .hh b, .hcard.cold small { color: var(--muted); opacity: .75; }
+.hcard.hot { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e inset, 0 0 12px rgba(34,197,94,.35); }
+.hcard.hot .hh b { color: #fff; } .hcard.hot small { color: #86efac; }
+.hcard .hn { flex: none; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: #22c55e; color: #052e16; font: 800 17px/26px sans-serif; text-align: center; margin-left: auto; }
+.hcard .hn + .hdot { margin-left: 4px; }
