@@ -956,3 +956,8 @@ body.m-scr #screener > h3, body.m-stairs #screener > h3 { display: none; }
 .hsubnav { margin-bottom: 8px; }
 #tabs button[hidden] { display: none !important; }
 @media (min-width: 700px) { #homeCards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.zsq { font-style: normal; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 4px; margin-left: 4px; }
+/* 06.12.2026 (user): Radar and Patterns are separate modules – each shows only its own header controls */
+body.m-radar .pradar [data-rtab=pat], body.m-radar .pradar [data-pwr=pat_on], body.m-radar .pradar [data-rauto=pat_auto], body.m-radar .pradar [data-rcfg=pat],
+body.m-pat .pradar [data-rtab=pairs], body.m-pat .pradar [data-pwr=radar_on], body.m-pat .pradar [data-rauto=radar_auto], body.m-pat .pradar [data-rcfg=pairs],
+body.v-mod .pradar .rtabs { display: none !important; }

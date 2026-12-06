@@ -23,6 +23,34 @@ function swings(c, k) {
   return out;
 }
 
+// 06.12.2026 (user: «иногда выдаёт лесенки, которые на лесенки не похожи») – shape checks on top of the rising swings:
+//   ret   – no pullback inside the staircase deeper than ret % of the step before it (default 80; 100 = off),
+//   even  – the smallest step is at least even % of the average step (no single spike + tiny steps; default 30; 0 = off),
+//   r2    – straightness: R² of the closes from the first step to now against a straight line, in % (default 50; 0 = off),
+//   fresh – the newest swing is not older than 2 × the average distance between swings (an old, finished staircase is dropped).
+// q = straightness in % for the list.
+function shapeOk(c, sw, dir, steps, o) {
+  const ret = o.ret == null ? 80 : +o.ret, even = o.even == null ? 30 : +o.even, r2min = o.r2 == null ? 50 : +o.r2;
+  const tops = sw.filter(s => s.t === (dir > 0 ? 'H' : 'L')).slice(-(steps + 1));
+  const adv = []; for (let j = 1; j < tops.length; j++) adv.push(Math.abs(tops[j].p - tops[j - 1].p));
+  const mean = adv.reduce((a, b) => a + b, 0) / (adv.length || 1);
+  if (even > 0 && mean > 0 && Math.min(...adv) < mean * even / 100) return null;
+  const startI = sw.indexOf(tops[0]) - 1, seg = sw.slice(Math.max(0, startI));
+  if (ret < 100) for (let j = 2; j < seg.length; j++) { // leg j-1 = move with the trend, leg j = the pullback after it
+    const a = seg[j - 2], b = seg[j - 1], x = seg[j]; if ((dir > 0 && b.t !== 'H') || (dir < 0 && b.t !== 'L')) continue;
+    const up = Math.abs(b.p - a.p), back = Math.abs(b.p - x.p); if (up > 0 && back > up * ret / 100) return null;
+  }
+  const i0 = seg[0].i, n = c.length - i0; if (n < 5) return null;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
+  for (let j = 0; j < n; j++) { const y = c[i0 + j].close; sx += j; sy += y; sxx += j * j; sxy += j * y; syy += y * y; }
+  const cov = sxy - sx * sy / n, vx = sxx - sx * sx / n, vy = syy - sy * sy / n;
+  const r2 = vx > 0 && vy > 0 ? cov * cov / (vx * vy) : 0;
+  if (Math.sign(cov) !== dir || 100 * r2 < r2min) return null;
+  const gap = (sw[sw.length - 1].i - seg[0].i) / Math.max(1, seg.length - 1);
+  if (c.length - 1 - sw[sw.length - 1].i > 2 * gap + 3) return null;
+  return { q: Math.round(100 * r2) };
+}
+
 function stairs(c, o = {}) {
   const need = Math.max(1, o.n || 2), k = o.k || 2;
   const sw = swings(c, k); if (sw.length < 2 * need + 2) return null;
@@ -42,8 +70,9 @@ function stairs(c, o = {}) {
     if (pct < 0) return null; // already below the last low (up) – broken
     phase = 'IMPULSE';
   }
+  const shp = shapeOk(c, sw, dir, steps, o); if (!shp) return null;
   const first = (dir > 0 ? L : H)[(dir > 0 ? L : H).length - 1 - steps];
-  return { dir, steps, phase, pct, since: first ? c[first.i].time : null, last: c[last.i].time, lastP: last.p };
+  return { dir, steps, phase, pct, q: shp.q, since: first ? c[first.i].time : null, last: c[last.i].time, lastP: last.p };
 }
 
 module.exports = { swings, stairs };

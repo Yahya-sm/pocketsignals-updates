@@ -70,13 +70,17 @@
     const PH = { PULL: ['zsp', T('откат', 'Rücksetzer', 'pullback')], DEEP: ['zsd', T('глубокий откат', 'tiefer Rücksetzer', 'deep pullback')], TOP: ['zst', T('у вершины', 'am Hoch', 'at the top')], IMPULSE: ['zsi', T('новая ступень', 'neue Stufe', 'new step')] };
     const ago = t => { if (!t) return ''; const m = Math.max(0, Math.round(Date.now() / 60000 - t / 60)); return m < 60 ? m + ' ' + T('мин', 'min', 'min') : Math.round(m / 60) + ' ' + T('ч', 'h', 'h'); };
     const rows = St.rows.map(r => { const [cl, txt] = PH[r.phase] || ['', r.phase], up = r.dir > 0;
-      return `<div class="zstr" data-zpo="${esc(r.symbol)}" data-zdir="${up ? 'CALL' : 'PUT'}"><b>${esc(r.name)}</b><span class="zsdir ${up ? 'up' : 'dn'}">${up ? '↗' : '↘'} ${r.steps + 1} ${T('ступ.', 'Stufen', 'steps')}</span><span class="zsph ${cl}">${txt}${r.phase === 'IMPULSE' ? '' : ' ' + r.pct + '%'}</span><small>${ago(r.since)}</small></div>`; }).join('');
+      return `<div class="zstr" data-zpo="${esc(r.symbol)}" data-zdir="${up ? 'CALL' : 'PUT'}"><b>${esc(r.name)}</b><span class="zsdir ${up ? 'up' : 'dn'}">${up ? '↗' : '↘'} ${r.steps + 1} ${T('ступ.', 'Stufen', 'steps')}</span><span class="zsph ${cl}">${txt}${r.phase === 'IMPULSE' ? '' : ' ' + r.pct + '%'}</span>${r.q != null ? `<em class="zsq" title="${T('прямота лесенки', 'Geradheit', 'straightness')}">${r.q}%</em>` : ''}<small>${ago(r.since)}</small></div>`; }).join('');
     const tfs = ['M1', 'M2', 'M3', 'M5', 'M15'].map(x => `<button class="ztfb ${St.tf === x ? 'on' : ''}" data-zstf="${x.slice(1)}">${x}</button>`).join('');
     const st = (k, txt) => `<span class="zstp"><button data-zstep="${k}|-1">−</button><b>${txt}</b><button data-zstep="${k}|1">+</button></span>`;
     return `<details class="zsmd zpset" ${stOpen ? 'open' : ''} data-zstopen="1"><summary>⚙ ${St.tf} · ${T('от', 'ab', 'from')} ${St.n + 1} ${T('ступеней', 'Stufen', 'steps')}</summary>`
       + `<div class="zbar">${tfs}</div>`
       + `<div class="zbar">${T('Ступеней от', 'Stufen ab', 'Steps from')} ${st('stair_n', St.n + 1)}</div>`
       + `<div class="zbar">${T('Размер ступени ×', 'Stufengröße ×', 'Step size ×')} ${st('stair_k', St.k)} <small>${T('средней свечи', 'mittlere Kerze', 'mean candle')}</small></div>`
+      + `<div class="zbar">${T('Откат внутри лесенки не глубже', 'Rücksetzer höchstens', 'Pullback inside at most')} ${st('stair_ret', (St.ret ?? 80) >= 100 ? T('выкл', 'aus', 'off') : (St.ret ?? 80) + '%')} <small>${T('прошлой ступени', 'der Stufe davor', 'of the step before')}</small></div>`
+      + `<div class="zbar">${T('Ровность: меньшая ступень от средней', 'Gleichmäßigkeit', 'Evenness: smallest step of average')} ${st('stair_even', (St.even ?? 30) ? (St.even ?? 30) + '%' : T('выкл', 'aus', 'off'))}</div>`
+      + `<div class="zbar">${T('Прямота (насколько цена идёт по линии)', 'Geradheit', 'Straightness')} ${st('stair_r2', (St.r2 ?? 50) ? (St.r2 ?? 50) + '%' : T('выкл', 'aus', 'off'))}</div>`
+      + `<p class="hint">${T('Чем выше ровность и прямота и чем меньше допустимый откат, тем меньше пар, но тем больше они похожи на настоящую лесенку. Старая, уже закончившаяся лесенка не показывается.', 'Strenger = weniger, aber sauberere Treppen.', 'Stricter = fewer but cleaner staircases.')}</p>`
       + `<p class="hint">${T('Лесенка = подряд растущие вершины и растущие впадины (или падающие). «Откат» = цена вернулась на 25–62 % последней ступени и ещё не пробила предыдущую впадину — здесь ждут вход по тренду. Это структура рынка, не сигнал: в истории вход по лесенке на откате давал около 50 %, на глубоком откате M5 — 51–53 %.', 'Treppe = steigende Hochs und Tiefs nacheinander. Struktur, kein Signal.', 'Staircase = rising highs and lows one after another. Structure, not a signal.')}</p></details>`
       + (rows || `<p class="hint">${T('Сейчас нет пар с лесенкой по этим настройкам', 'Gerade keine Treppe', 'No staircase right now')}</p>`);
   }
@@ -157,7 +161,7 @@
       const S = state.screener;
       if (!S || !S.on) { setHtml(el, `<p class="hint">${T('Скринер показывает матрицу индикаторов (MA, MACD, Bollinger, Ишимоку, стохастик, Williams, ZigZag) по таймфреймам M1–D1, рекомендацию по каждому и список пар. Загружает дополнительные свечи, поэтому включается отдельно.', 'Indikator-Matrix M1–D1. Lädt zusätzliche Kerzen, daher separat einschalten.', 'Indicator matrix M1–D1. Loads extra candles, so it is switched on separately.')}</p><button class="zon" data-zon="1">${T('Включить скринер', 'Screener einschalten', 'Switch the screener on')}</button>`); return; }
       const seg = `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')], ['stairs', T('Лесенка', 'Treppe', 'Stairs')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}<button class="zauto ${S.auto ? 'on' : ''}" data-zauto="1" title="${T('Автопереключение графика PO на новую пару с перекосом (Ctrl — пауза)', 'Auto-Umschalten des PO-Charts (Strg = Pause)', 'Auto-switch the PO chart (Ctrl = pause)')}">⇄</button><button class="zpow" data-zon="0" title="${T('Выключить скринер', 'Screener aus', 'Screener off')}">⏻</button></div>`; // 03.12.2026 (user): switch off right here
-      setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : sub === 'stairs' ? stairsHtml(S) : matrixHtml(S)) + settingsHtml(S));
+      setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : sub === 'stairs' ? stairsHtml(S) : matrixHtml(S)) + (sub === 'stairs' ? '' : settingsHtml(S))); // 06.12.2026: the stairs have only their own settings
     } catch (e) { console.error(e); }
   };
 
@@ -187,6 +191,9 @@
       if (k === 'scr_adx') { v = S.adxMin || 0; v = !v ? (d > 0 ? 15 : 0) : v + d; if (v < 15) v = 0; if (v > 60) v = 60; if (S.adxMax && v > S.adxMax) v = S.adxMax; S.adxMin = v; }
       else if (k === 'scr_adx_max') { v = S.adxMax || 0; v = !v ? (d < 0 ? 50 : 0) : v + d; if (v > 60) v = 0; if (v && v < Math.max(10, S.adxMin || 0)) v = Math.max(10, S.adxMin || 0); S.adxMax = v; }
       else if (k === 'stair_n') { const St = S.stairs || {}; v = Math.min(5, Math.max(1, (St.n || 2) + d)); St.n = v; }
+      else if (k === 'stair_ret') { const St = S.stairs || {}; v = Math.min(100, Math.max(30, (St.ret ?? 80) + d * 10)); St.ret = v; }
+      else if (k === 'stair_even') { const St = S.stairs || {}; v = Math.min(90, Math.max(0, (St.even ?? 30) + d * 10)); St.even = v; }
+      else if (k === 'stair_r2') { const St = S.stairs || {}; v = Math.min(95, Math.max(0, (St.r2 ?? 50) + d * 10)); St.r2 = v; }
       else if (k === 'stair_k') { const St = S.stairs || {}; v = Math.min(4, Math.max(1, (St.k || 2) + d * 0.5)); St.k = v; }
       else if (k === 'scr_pay') { v = S.payMin || 0; v = !v ? (d > 0 ? 70 : 0) : v + d; if (v < 50) v = 0; if (v > 95) v = 95; S.payMin = v; }
       else { v = (S.thr || 90) + d * 5; v = Math.min(100, Math.max(50, v)); S.thr = v; }

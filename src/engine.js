@@ -450,15 +450,17 @@ class Engine extends EventEmitter {
   // ≈ 50 % (M1) and 51–53 % in a deep pullback on M5 – the structure, not an edge.
   _stairsList(list) {
     const s = this.settings, tf = [1, 2, 3, 5, 15].includes(+s.stair_tf) ? +s.stair_tf : 1, n = Math.min(5, Math.max(1, +s.stair_n || 2)), k = Math.min(4, Math.max(1, +s.stair_k || 2));
+    // 06.12.2026: shape checks (stairs.js shapeOk) – max pullback %, evenness %, straightness %
+    const ret = s.stair_ret != null ? Math.min(100, Math.max(30, +s.stair_ret)) : 80, even = s.stair_even != null ? Math.min(90, Math.max(0, +s.stair_even)) : 30, r2 = s.stair_r2 != null ? Math.min(95, Math.max(0, +s.stair_r2)) : 50;
     const rows = [];
     for (const a of list) {
       let c; if (tf === 15) c = this._scrCandles(a.symbol, 15); else { const m1 = this.candles.get(a.symbol); c = m1 ? I.resample(this._withLive(a.symbol, m1, 60), tf, true) : null; }
       if (!c || c.length < 40) continue;
-      const r = STAIRS.stairs(c, { n, k }); if (r) rows.push({ symbol: a.symbol, name: a.name, payout: a.payout, ...r });
+      const r = STAIRS.stairs(c, { n, k, ret, even, r2 }); if (r) rows.push({ symbol: a.symbol, name: a.name, payout: a.payout, ...r });
     }
     const ord = { PULL: 0, DEEP: 1, TOP: 2, IMPULSE: 3 };
     rows.sort((x, y) => ord[x.phase] - ord[y.phase] || y.steps - x.steps);
-    return { tf: 'M' + tf, n, k, rows };
+    return { tf: 'M' + tf, n, k, ret, even, r2, rows };
   }
   _scrCandles(sym, m) {
     const c1 = this.candles.get(sym), m1 = c1 ? this._withLive(sym, c1, 60) : null;
