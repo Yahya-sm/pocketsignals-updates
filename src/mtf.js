@@ -62,6 +62,8 @@ function step(st, m1, H, P, now) {
   if (st.dir && st.dir !== d) st = { state: 'SEARCH_TREND' };
   // the higher TF's key level: the price must stay on the trend side of its EMA50
   if (H.ema50 != null && (live.close - H.ema50) * d < 0) return reset('цена за EMA50 старшего ТФ — сценарий сломан');
+  // 06.12.2026 (user: «без ADX вертится на одном месте»): M1 must move too – ADX(14) of the closed M1 ≥ m1Adx (0 = off)
+  if (P.m1Adx) { const ax = last(I.adx(closed, 14)); if (ax && ax.adx < P.m1Adx) return reset(`M1 ADX ${ax.adx.toFixed(1)} < ${P.m1Adx} — флет на M1`); }
   if (st.state === 'SEARCH_TREND') {
     const sw = swings(closed, 1.5), b = last(sw), a = sw[sw.length - 2];
     if (!a || !b || b.t !== (d > 0 ? 'H' : 'L') || closed.length - 1 - b.i > 30) return reset('ждём импульс M1 по тренду');

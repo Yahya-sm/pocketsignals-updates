@@ -370,3 +370,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 06.12.2026: mtf-ui rows: arrows M15/M5/M1 coloured (green up / red down), M1 lit when READY; ready badge red for PUT.
 
 - 06.12.2026: main.js PO-Probe (temporary): records PO chart structure (canvas, price labels) to <userData>/data/po-probe.json, up to 6x per run, for the planned S/R lines of «Тренд → откат».
+
+- 06.12.2026: Тренд→откат: own ADX settings – mtf_adx (min ADX higher TF, 0 = auto by S) and mtf_adx1 (min ADX(14) M1, 0 = off, blocks chop); steppers in mtf-ui. PO probe result: price scale is drawn on one canvas (canvas.layer.plot in #chart-1), no DOM price labels -> lines need another way.

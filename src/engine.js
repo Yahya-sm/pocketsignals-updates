@@ -497,11 +497,12 @@ class Engine extends EventEmitter {
   mtfState() {
     const s = this.settings, strict = Math.min(10, Math.max(1, +s.mtf_strict || 5)), hm = +s.mtf_htf === 60 ? 60 : 15;
     if (!this._mtf) this._mtf = { pairs: new Map(), htf: new Map(), htfAt: 0, tickAt: 0, log: readJson(path.join(DATA, 'mtf_log.json'), []), savedAt: 0, dirty: false };
-    const M = this._mtf, P = MTF.params(strict);
+    const M = this._mtf, P = MTF.params(strict); // 06.12.2026 (user: «ADX должен быть»): own ADX thresholds over S
+    if (+s.mtf_adx > 0) P.htfAdx = +s.mtf_adx; P.m1Adx = +s.mtf_adx1 || 0;
     if (s.mtf_on && Date.now() - M.tickAt >= 4500) { try { this._mtfTick(P, hm); } catch (e) { M.err = String(e && e.message || e); } }
     const st = (list, n) => { const v = list.map(e => e['r' + n]).filter(r => r === 'WIN' || r === 'LOSS'); return { w: v.filter(r => r === 'WIN').length, n: v.length }; };
     const mine = M.log.filter(e => e.strict === strict);
-    return { on: !!s.mtf_on, strict, htf: hm === 60 ? 'H1' : 'M15', mid: s.mtf_mid !== false, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
+    return { on: !!s.mtf_on, strict, htf: hm === 60 ? 'H1' : 'M15', mid: s.mtf_mid !== false, adx: +s.mtf_adx || 0, adx1: +s.mtf_adx1 || 0, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
       rows: [...M.pairs.values()].sort((a, b) => ({ READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[a.state] - { READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[b.state]) || (b.dir ? 1 : 0) - (a.dir ? 1 : 0)),
       log: M.log.slice(-40).reverse(), stats: { cur: [1, 2, 3].map(n => st(mine, n)), all: [1, 2, 3].map(n => st(M.log, n)) } };
   }

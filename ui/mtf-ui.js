@@ -33,6 +33,8 @@
         <span class="zstp"><button data-mtfs="-1">−</button><b>S${M.strict || 5} · ${LV(M.strict || 5)}</b><button data-mtfs="1">+</button></span>
         ${['M15', 'H1'].map(x => `<button class="ztfb${(M.htf || 'M15') === x ? ' on' : ''}" data-mtfh="${x === 'H1' ? 60 : 15}">${x}</button>`).join('')}
         <button class="chip${M.mid ? ' active' : ''}" data-mtf="mid" title="${T('M5 должен идти в ту же сторону, что и старший ТФ', 'M5 muss in dieselbe Richtung gehen', 'M5 must go the same way')}">M5 ${M.mid ? '✓' : '—'}</button>
+        <span class="zstp" title="${T('мин. ADX старшего ТФ; авто = по строгости S', 'min. ADX höherer TF; auto = nach S', 'min ADX higher TF; auto = by S')}"><button data-mtfa="-1">−</button><b>ADX ${M.htf || 'M15'} ≥ ${M.adx || (M.P || {}).htfAdx || ''}${M.adx ? '' : ' ' + T('авто', 'auto', 'auto')}</b><button data-mtfa="1">+</button></span>
+        <span class="zstp" title="${T('мин. ADX на M1: отсекает пилу на месте', 'min. ADX M1', 'min ADX M1')}"><button data-mtfa1="-1">−</button><b>ADX M1 ≥ ${M.adx1 || T('выкл', 'aus', 'off')}</b><button data-mtfa1="1">+</button></span>
         <button class="chip${M.auto ? ' active' : ''}" data-mtf="auto" title="${T('автопереключение графика PO', 'Auto-Wechsel', 'auto switch')}">⇄</button>
         <button class="chip${M.alert ? ' active' : ''}" data-mtf="alert">🔔</button></div>`;
       if (!M.on) { setHtml(el, top + `<p class="hint">${T('Старший таймфрейм задаёт направление (EMA20/50, ADX), на M1 ждём откат и разворот по тренду. Включите кнопкой ⏻.', 'Höherer TF gibt die Richtung, M1 wartet auf Rücksetzer und Wende. Mit ⏻ einschalten.', 'Higher TF gives the direction, M1 waits for a pullback and a turn. Switch on with ⏻.')}</p>`); return; }
@@ -62,6 +64,8 @@
     const b = e.target.closest('[data-mtf]');
     if (b) { const k = b.dataset.mtf; if (k === 'on') { M.on = !M.on; set({ mtf_on: M.on }); } else if (k === 'auto') { M.auto = !M.auto; set({ mtf_auto: M.auto }); } else if (k === 'mid') { M.mid = !M.mid; set({ mtf_mid: M.mid }); } else { M.alert = !M.alert; set({ mtf_alert: M.alert }); } window.mtfRender(); return; }
     const s = e.target.closest('[data-mtfs]'); if (s) { M.strict = Math.min(10, Math.max(1, (M.strict || 5) + +s.dataset.mtfs)); set({ mtf_strict: M.strict }); window.mtfRender(); return; }
+    const a = e.target.closest('[data-mtfa]'); if (a) { const cur = M.adx || (M.P || {}).htfAdx || 20, v = cur + 2 * a.dataset.mtfa; M.adx = v < 10 ? 0 : Math.min(50, v); set({ mtf_adx: M.adx }); window.mtfRender(); return; }
+    const a1 = e.target.closest('[data-mtfa1]'); if (a1) { const cur = M.adx1 || 0, v = cur ? cur + 2 * a1.dataset.mtfa1 : (+a1.dataset.mtfa1 > 0 ? 15 : 0); M.adx1 = v < 15 ? 0 : Math.min(50, v); set({ mtf_adx1: M.adx1 }); window.mtfRender(); return; }
     const h = e.target.closest('[data-mtfh]'); if (h) { M.htf = +h.dataset.mtfh === 60 ? 'H1' : 'M15'; set({ mtf_htf: +h.dataset.mtfh }); window.mtfRender(); return; }
     const r = e.target.closest('[data-zpo]'); if (r && window.scrOpenPair) { window.scrOpenPair(r.dataset.zpo, { dir: r.dataset.zdir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') }); }
   });
