@@ -1,0 +1,66 @@
+// 06.12.2026 (user): screen of the «Тренд → откат» module (data: state.mtf from engine.mtfState(), logic in src/mtf.js).
+// Strictness 1–10, higher TF M15 / H1, ⇄ auto switch of the PO chart, 🔔 sound; new signals ring / switch only while this
+// module is the active one (window.psModOn('mtf')). Journal with WIN / LOSS after 1, 2, 3 minutes.
+(function () {
+  const T = (ru, de, en) => (LANG === 'de' ? de : LANG === 'en' ? en : ru);
+  const box = () => document.getElementById('mtfBox');
+  const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+  const ST = { SEARCH_TREND: ['ms0', T('поиск тренда', 'Trendsuche', 'trend search')], WAIT_PULLBACK: ['ms1', T('ждём откат', 'warte Rücksetzer', 'wait pullback')],
+    READY_TO_TRIGGER: ['ms2', T('готов к входу', 'bereit', 'ready')], COOLDOWN: ['ms3', T('пауза', 'Pause', 'cooldown')] };
+  const LV = s => s <= 2 ? T('мягко', 'locker', 'soft') : s <= 4 ? T('умеренно', 'mäßig', 'moderate') : s <= 6 ? T('баланс', 'Balance', 'balanced') : s <= 8 ? T('строго', 'streng', 'strict') : T('снайпер', 'Sniper', 'sniper');
+  const hm = ms => new Date(ms).toLocaleTimeString(LANG === 'en' ? 'en-GB' : LANG, { hour: '2-digit', minute: '2-digit' });
+  const pc = x => x.n ? Math.round(100 * x.w / x.n) + '%' : '–';
+  const res = r => r === 'WIN' ? '<i class="mw">W</i>' : r === 'LOSS' ? '<i class="ml">L</i>' : r === 'DRAW' ? '<i class="md">=</i>' : r ? '<i class="md">·</i>' : '<i class="mp">…</i>';
+  let seen = null, helpOpen = false;
+
+  function alerts(M) {
+    const ids = (M.log || []).map(e => e.id); if (!seen) { seen = new Set(ids); return; }
+    const nw = (M.log || []).filter(e => !seen.has(e.id)); ids.forEach(i => seen.add(i)); if (!nw.length) return;
+    if (window.psModOn && !window.psModOn('mtf')) return;
+    const e = nw[0];
+    if (M.auto && typeof autoOpenPair === 'function') autoOpenPair(e.symbol, '', e.dir === 'CALL', { dir: e.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') + ` ${e.score}/10` });
+    if (M.alert) { try { beep(e.dir === 'CALL' ? 'rise' : 'fall'); } catch {} }
+    try { toast(`⤴ ${e.name} ${e.dir === 'CALL' ? '▲ CALL' : '▼ PUT'} · ${T('балл', 'Punkte', 'score')} ${e.score}/10 · S${e.strict}`); } catch {}
+  }
+
+  window.mtfRender = function () {
+    try {
+      if (typeof state === 'undefined' || !state) return;
+      const M = state.mtf || { on: false }; if (M.on) alerts(M);
+      const el = box(); if (!el || !document.body.classList.contains('m-mtf')) return;
+      if (document.activeElement && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+      const top = `<div class="mtop"><button class="chip${M.on ? ' active' : ''}" data-mtf="on">⏻ ${M.on ? T('включён', 'an', 'on') : T('выключен', 'aus', 'off')}</button>
+        <span class="zstp"><button data-mtfs="-1">−</button><b>S${M.strict || 5} · ${LV(M.strict || 5)}</b><button data-mtfs="1">+</button></span>
+        ${['M15', 'H1'].map(x => `<button class="ztfb${(M.htf || 'M15') === x ? ' on' : ''}" data-mtfh="${x === 'H1' ? 60 : 15}">${x}</button>`).join('')}
+        <button class="chip${M.auto ? ' active' : ''}" data-mtf="auto" title="${T('автопереключение графика PO', 'Auto-Wechsel', 'auto switch')}">⇄</button>
+        <button class="chip${M.alert ? ' active' : ''}" data-mtf="alert">🔔</button></div>`;
+      if (!M.on) { setHtml(el, top + `<p class="hint">${T('Старший таймфрейм задаёт направление (EMA20/50, ADX), на M1 ждём откат и разворот по тренду. Включите кнопкой ⏻.', 'Höherer TF gibt die Richtung, M1 wartet auf Rücksetzer und Wende. Mit ⏻ einschalten.', 'Higher TF gives the direction, M1 waits for a pullback and a turn. Switch on with ⏻.')}</p>`); return; }
+      const P = M.P || {}, S = M.stats || { cur: [], all: [] };
+      const stats = `<div class="mstat">${[1, 2, 3].map((n, i) => `<span><small>${n} ${T('мин', 'min', 'min')}</small><b>${pc(S.cur[i] || {})}</b><small>n ${(S.cur[i] || {}).n || 0}</small></span>`).join('')}<span class="mall"><small>${T('все уровни', 'alle', 'all')}</small>${[1, 2, 3].map((n, i) => `${n}м ${pc(S.all[i] || {})}`).join(' · ')}</span></div>`;
+      const log = (M.log || []).slice(0, 15).map(e => `<div class="mlog" data-zpo="${esc(e.symbol)}" data-zdir="${e.dir}"><b>${esc(e.name)}</b><span class="${e.dir === 'CALL' ? 'zu' : 'zd'}">${e.dir === 'CALL' ? '▲' : '▼'} ${e.dir}</span><em>${e.score}/10 · S${e.strict}</em><span class="mres">${res(e.r1)}${res(e.r2)}${res(e.r3)}</span><small>${hm(e.t)}</small></div>`).join('');
+      const rows = (M.rows || []).filter(r => r.htfDir).map(r => { const [cl, txt] = ST[r.state] || ['ms0', r.state];
+        return `<div class="mrowp" data-zpo="${esc(r.symbol)}" data-zdir="${r.htfDir > 0 ? 'CALL' : 'PUT'}"><b>${esc(r.name)}</b><span class="${r.htfDir > 0 ? 'zu' : 'zd'}">${r.htfDir > 0 ? '▲' : '▼'} ${M.htf}</span><span class="mst ${cl}">${txt}</span><small>${esc(r.note || '')}</small></div>`; }).join('');
+      const skip = (M.rows || []).filter(r => !r.htfDir).length;
+      const help = `<details class="zsmd mhelp" ${helpOpen ? 'open' : ''} data-mhelp="1"><summary>${T('Что значит строгость S', 'Was bedeutet S', 'What S means')} ${M.strict}</summary><div class="hint">
+        ${T('Сейчас', 'Jetzt', 'Now')}: ${T('балл от', 'Punkte ab', 'score from')} <b>${P.minScore}</b>/10 · ADX ${T('старшего ТФ от', 'höherer TF ab', 'higher TF from')} <b>${P.htfAdx}</b> · ${T('зазор EMA20–50 от', 'EMA-Abstand ab', 'EMA gap from')} <b>${P.htfSep}</b> ATR · ${T('импульс M1 от', 'Impuls ab', 'impulse from')} <b>${P.impulse}</b> ATR ·
+        ${T('откат', 'Rücksetzer', 'pullback')} <b>${Math.round((P.retMin || 0) * 100)}–${Math.round((P.retMax || 0) * 100)}%</b> · ${T('свеча не больше', 'Kerze höchstens', 'candle at most')} <b>${P.spike}×</b> ${T('средней', 'Mittel', 'mean')} · ${T('до уровня не меньше', 'Abstand zum Level', 'room to level')} <b>${P.room}</b> ATR · ${T('пауза', 'Pause', 'cooldown')} <b>${P.cool}</b> ${T('мин', 'min', 'min')}.<br>
+        ${T('S1 — мягко, много сигналов; S5–6 — рабочий баланс; S9–10 — снайпер, бывает 0–1 сигнал в день. Балл: тренд старшего ТФ 2 + откат в норме 2 + разворот и пробой 2 + EMA20 M1 1 + MACD 1 + стохастик 1 + Боллинджер 0,5 + Ишимоку 0,5. Результат W/L — цена через 1, 2, 3 минуты после сигнала против цены сигнала. Это подсказка для глаз, решение о входе — ваше.', 'S1 soft … S10 sniper. Result W/L = price after 1, 2, 3 min vs the signal price. A hint, the decision is yours.', 'S1 soft … S10 sniper. Result W/L = price after 1, 2, 3 min vs the signal price. A hint, the decision is yours.')}</div></details>`;
+      setHtml(el, top + help + `<h4 class="mh">${T('Сигналы', 'Signale', 'Signals')} <small>S${M.strict}: ${T('побед через', 'Treffer nach', 'wins after')}</small></h4>` + stats
+        + (log || `<p class="hint">${T('Сигналов пока нет', 'Noch keine Signale', 'No signals yet')}</p>`)
+        + `<h4 class="mh">${T('Пары с трендом на', 'Paare mit Trend auf', 'Pairs trending on')} ${M.htf} <small>${skip ? `${skip} ${T('без тренда скрыто', 'ohne Trend ausgeblendet', 'without trend hidden')}` : ''}</small></h4>`
+        + (rows || `<p class="hint">${T('Сейчас ни одна пара не в тренде на старшем ТФ по этой строгости', 'Gerade kein Paar im Trend', 'No pair trending right now')}</p>`)
+        + (M.err ? `<p class="hint">⚠ ${esc(M.err)}</p>` : ''));
+    } catch (e) { console.error(e); }
+  };
+
+  document.addEventListener('click', e => {
+    const el = box(); if (!el || !el.contains(e.target)) return;
+    const M = state && state.mtf || {}, set = patch => { call({ action: 'settings', patch }); el.dataset.h = ''; };
+    const b = e.target.closest('[data-mtf]');
+    if (b) { const k = b.dataset.mtf; if (k === 'on') { M.on = !M.on; set({ mtf_on: M.on }); } else if (k === 'auto') { M.auto = !M.auto; set({ mtf_auto: M.auto }); } else { M.alert = !M.alert; set({ mtf_alert: M.alert }); } window.mtfRender(); return; }
+    const s = e.target.closest('[data-mtfs]'); if (s) { M.strict = Math.min(10, Math.max(1, (M.strict || 5) + +s.dataset.mtfs)); set({ mtf_strict: M.strict }); window.mtfRender(); return; }
+    const h = e.target.closest('[data-mtfh]'); if (h) { M.htf = +h.dataset.mtfh === 60 ? 'H1' : 'M15'; set({ mtf_htf: +h.dataset.mtfh }); window.mtfRender(); return; }
+    const r = e.target.closest('[data-zpo]'); if (r && window.scrOpenPair) { window.scrOpenPair(r.dataset.zpo, { dir: r.dataset.zdir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') }); }
+  });
+  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.mhelp) helpOpen = e.target.open; }, true);
+})();

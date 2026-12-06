@@ -11,7 +11,8 @@ const PAT = require('./patterns'); // pattern radar (21.11.2026)
 const LAB = require('./lab');
 const SCR = require('./screener'); // screener matrix M1–D1 (01.12.2026)
 const BT = require('./backtest'); // 05.12.2026: backtest core (worker thread on the PC)
-const STAIRS = require('./stairs'); // 05.12.2026: staircase finder (screener tab «Лесенка»)
+const STAIRS = require('./stairs');
+const MTF = require('./mtf'); // 06.12.2026: «Тренд → откат» module (higher TF direction, M1 pullback + turn) // 05.12.2026: staircase finder (screener tab «Лесенка»)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
 const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat', 'n_scrma']; // + its copy with market weather filters (14.11.2026)
 const HIDDEN = strategies.list.filter(k => !KEEP.includes(k) && !LAB.STRAT[k]);
@@ -400,6 +401,7 @@ class Engine extends EventEmitter {
     // 02.12.2026 (user): «in one direction» in the pair list – every pair needs the chosen timeframes (M1 … D1)
     // 02.12.2026 (user): «День» screen – D1 and H1 history of every pair
     if (this.settings.day_on) for (const a of list) { need.push([a.symbol, 1440]); need.push([a.symbol, 60]); }
+    if (this.settings.mtf_on) { const hm = +this.settings.mtf_htf === 60 ? 60 : 15; for (const a of list) need.push([a.symbol, hm]); } // 06.12.2026: «Тренд → откат»
     if (this.settings.scr_on && this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
     const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
     let k = 0;
@@ -487,6 +489,55 @@ class Engine extends EventEmitter {
     let dir = 0, k = 0; const names = [];
     for (const m of cfg.tfs) { const s = side(this._scrCandles(sym, m)); if (!s || (dir && s !== dir)) break; dir = s; k++; names.push(m === 60 ? 'H1' : m === 240 ? 'H4' : m === 1440 ? 'D1' : 'M' + m); }
     return { dir: k ? dir : 0, k, n: cfg.tfs.length, tfs: names };
+  }
+  // ---------- 06.12.2026 (user): «Тренд → откат» (src/mtf.js) ----------
+  // Higher TF every 60 s on closed candles, M1 state machine every ~5 s (computed when the state is sent, at most every 4.5 s,
+  // so it works with and without a scan). Signals go to data/mtf_log.json with the result after 1, 2 and 3 minutes
+  // (price at that moment vs the price at the signal, taken from the live M1 candle – accurate to the update step).
+  mtfState() {
+    const s = this.settings, strict = Math.min(10, Math.max(1, +s.mtf_strict || 5)), hm = +s.mtf_htf === 60 ? 60 : 15;
+    if (!this._mtf) this._mtf = { pairs: new Map(), htf: new Map(), htfAt: 0, tickAt: 0, log: readJson(path.join(DATA, 'mtf_log.json'), []), savedAt: 0, dirty: false };
+    const M = this._mtf, P = MTF.params(strict);
+    if (s.mtf_on && Date.now() - M.tickAt >= 4500) { try { this._mtfTick(P, hm); } catch (e) { M.err = String(e && e.message || e); } }
+    const st = (list, n) => { const v = list.map(e => e['r' + n]).filter(r => r === 'WIN' || r === 'LOSS'); return { w: v.filter(r => r === 'WIN').length, n: v.length }; };
+    const mine = M.log.filter(e => e.strict === strict);
+    return { on: !!s.mtf_on, strict, htf: hm === 60 ? 'H1' : 'M15', P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
+      rows: [...M.pairs.values()].sort((a, b) => ({ READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[a.state] - { READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[b.state]) || (b.dir ? 1 : 0) - (a.dir ? 1 : 0)),
+      log: M.log.slice(-40).reverse(), stats: { cur: [1, 2, 3].map(n => st(mine, n)), all: [1, 2, 3].map(n => st(M.log, n)) } };
+  }
+  _mtfTick(P, hm) {
+    const M = this._mtf, now = Date.now(), pay = +this.settings.mtf_pay || 0; M.tickAt = now;
+    const list = this.selectedAssets().filter(a => !pay || a.payout >= pay), live = new Map();
+    for (const a of list) { const c = this.candles.get(a.symbol); if (c && c.length) live.set(a.symbol, this._withLive(a.symbol, c, 60)); }
+    if (now - M.htfAt >= 60000 || M.htfP !== P.s + '|' + hm) {
+      M.htfAt = now; M.htfP = P.s + '|' + hm;
+      for (const a of list) {
+        let c = this._scrCandles(a.symbol, hm); const m1 = live.get(a.symbol);
+        if ((!c || c.length < 60) && m1) c = I.resample(m1, hm, true);
+        const closed = (c || []).filter(k => k.time + hm * 60 <= now / 1000); // closed candles only
+        M.htf.set(a.symbol, MTF.htf(closed, P));
+      }
+    }
+    const keep = new Set(list.map(a => a.symbol)); for (const k of [...M.pairs.keys()]) if (!keep.has(k)) M.pairs.delete(k);
+    for (const a of list) {
+      const H = M.htf.get(a.symbol) || { dir: 0, why: 'нет данных' }, prev = M.pairs.get(a.symbol);
+      const r = MTF.step(prev, live.get(a.symbol), H, P, now);
+      M.pairs.set(a.symbol, { ...r, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir, adx: H.adx, signal: undefined });
+      if (r.signal) {
+        M.log.push({ id: a.symbol + '|' + now, t: now, symbol: a.symbol, name: a.name, payout: a.payout, dir: r.signal.dir > 0 ? 'CALL' : 'PUT', price: r.signal.price,
+          score: r.signal.score, strict: P.s, htf: hm === 60 ? 'H1' : 'M15', parts: r.signal.parts, r1: null, r2: null, r3: null });
+        if (M.log.length > 1000) M.log = M.log.slice(-1000); M.dirty = true;
+        try { this.po._log(`⤴ Тренд→откат: ${a.name} ${r.signal.dir > 0 ? 'CALL' : 'PUT'} · балл ${r.signal.score}/10 · строгость ${P.s}`); } catch {}
+      }
+    }
+    for (const e of M.log) for (const n of [1, 2, 3]) {
+      if (e['r' + n] || now < e.t + n * 60000) continue;
+      const c = live.get(e.symbol) || (this.candles.get(e.symbol) ? this._withLive(e.symbol, this.candles.get(e.symbol), 60) : null);
+      if (!c || !c.length) { if (now > e.t + n * 60000 + 120000) { e['r' + n] = 'N/A'; M.dirty = true; } continue; }
+      const px = c[c.length - 1].close, mv = (px - e.price) * (e.dir === 'CALL' ? 1 : -1);
+      e['r' + n] = mv > 0 ? 'WIN' : mv < 0 ? 'LOSS' : 'DRAW'; e['p' + n] = px; M.dirty = true;
+    }
+    if (M.dirty && now - M.savedAt > 10000) { M.dirty = false; M.savedAt = now; try { writeJson(path.join(DATA, 'mtf_log.json'), M.log); } catch {} }
   }
   screenerState() {
     if (!this.settings.scr_on) return { on: false };
@@ -1560,7 +1611,7 @@ class Engine extends EventEmitter {
     const done =this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS');
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
-      radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), day: this.dayState(),
+      radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),

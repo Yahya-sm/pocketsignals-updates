@@ -28,6 +28,10 @@
       { k: 'stairs', ic: '⟋', name: T('Лесенка', 'Treppe', 'Stairs'), on: !!S.on,
         l1: !S.on ? off : `${St.rows.length} ${T('лесенок', 'Treppen', 'stairs')} · ${St.tf || 'M1'}`, l2: St.rows[0] ? `${St.rows[0].name} ${arrow(St.rows[0].dir)}` : '' },
     ];
+    { const M = state.mtf || {}, L = (M.log || [])[0], ready = (M.rows || []).filter(r => r.state === 'READY_TO_TRIGGER').length, trend = (M.rows || []).filter(r => r.htfDir).length;
+      out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on,
+        l1: !M.on ? off : `S${M.strict} · ${trend} ${T('в тренде', 'im Trend', 'trending')} · ${ready} ${T('готовы', 'bereit', 'ready')}`,
+        l2: L ? `${L.name} ${L.dir === 'CALL' ? '▲' : '▼'} ${L.score}/10 · ${ago(L.t)}` : '' }); }
     for (const k of s.strategies || []) {
       const m = (s.allStrategies || []).find(x => x.key === k) || {};
       const nm = (m.names && (m.names[LANG] || m.names.ru)) || m.name || k;
@@ -62,7 +66,7 @@
   function apply() {
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
-    ['radar', 'pat', 'scr', 'stairs', 'strat'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
     if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
       try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}
@@ -72,7 +76,7 @@
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
     renderBar(); renderCards();
-    try { renderRadar(true); renderLive(); } catch {}
+    try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
   function open(k) { mod = k; view = 'mod'; try { localStorage.setItem('psMod', k); } catch {} apply(); }
