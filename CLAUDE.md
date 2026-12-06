@@ -366,3 +366,7 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 06.12.2026: Скользящие 2/5 (n_macross): фильтр размера свечей ma_vol_min / ma_vol_max — ATR(14) закрытых M1 в % цены (0 = выкл), группа «Размер свечей (ATR)». tools/research-ma25-vol.js: 10 дней OTC, 838 сигналов 48,6%; по пятым частям ATR мелкие 49%, крупнейшие 43,5%; ADX без явной пользы. Настройки стратегии теперь и внутри её модуля: кнопка ⚙ в шапке модуля (app.js stratBody/renderStratSet/toggleStratSet, #stratSet). data-tf обработчик ограничен своим блоком. Бэкапы ../*.bak-*e.
 
 - 06.12.2026: «Тренд → откат»: M5 как подтверждение (mtf_mid, по умолчанию вкл, кнопка «M5 ✓»): MTF.mid() — EMA20/50, цена за EMA20, наклон, на закрытых M5; если M5 не в сторону старшего ТФ — пара ждёт с пояснением. В строках стрелки M15 и M5. Бэкапы ../*.bak-*f.
+
+- 06.12.2026: mtf-ui rows: arrows M15/M5/M1 coloured (green up / red down), M1 lit when READY; ready badge red for PUT.
+
+- 06.12.2026: main.js PO-Probe (temporary): records PO chart structure (canvas, price labels) to <userData>/data/po-probe.json, up to 6x per run, for the planned S/R lines of «Тренд → откат».

@@ -989,3 +989,7 @@ body:not(.m-strat) #stratSet { display: none !important; }
 #stratSet .strat { border: 1px solid var(--accent); border-radius: 12px; background: var(--card); }
 #modBar .mgear { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 10px; width: 32px; height: 30px; font-size: 15px; cursor: pointer; }
 #modBar .mgear.on { border-color: var(--accent); color: var(--accent); }
+/* 06.12.2026: Тренд→откат – arrows M15/M5/M1 green up, red down; ready badge red for PUT */
+#mtfBox .zu { color: var(--call); } #mtfBox .zd { color: #e74c3c; } #mtfBox .z0 { color: var(--muted); opacity: .6; }
+#mtfBox .marr { display: flex; gap: 6px; } #mtfBox .mtf { font-style: normal; font-weight: 700; }
+#mtfBox .mst.ms2.dn { color: #e74c3c; border-color: #e74c3c; }
