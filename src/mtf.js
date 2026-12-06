@@ -32,11 +32,22 @@ function htf(c, P) {
   if ((e20[L] - e20[L - 3]) * dir <= 0) return { dir: 0, adx, why: 'EMA20 не наклонена по тренду' };
   const sep = Math.abs(e20[L] - e50[L]) / atr;
   if (sep < P.htfSep) return { dir: 0, adx, why: `EMA близко (${sep.toFixed(2)} ATR < ${P.htfSep}) — боковик` };
-  if (ax.adx < P.htfAdx) return { dir: 0, adx, why: `ADX ${adx} < ${P.htfAdx} — тренд слабый` };
+  if (ax.adx < P.htfAdx) return { dir: 0, adx, why: `ADX ${ax.adx.toFixed(1)} < ${P.htfAdx} — тренд слабый` };
   if (Math.sign(ax.pdi - ax.mdi) !== dir) return { dir: 0, adx, why: '+DI/−DI против EMA' };
   const w = n => c.slice(-n), hh = n => Math.max(...w(n).map(x => x.high)), ll = n => Math.min(...w(n).map(x => x.low));
   const tk = (hh(9) + ll(9)) / 2, kj = (hh(26) + ll(26)) / 2, ichi = dir > 0 ? cl[L] > kj && tk > kj : cl[L] < kj && tk < kj;
   return { dir, adx, ichi, ema50: e50[L], why: `${dir > 0 ? 'рост' : 'падение'}: EMA20 ${dir > 0 ? '>' : '<'} EMA50, ADX ${adx}` };
+}
+
+// 06.12.2026 (user: «при тренде на 15 минутах на 5 минутах нужен тренд, на 1 минуте вход»): middle TF M5 as a confirmation –
+// on closed M5 candles EMA20 vs EMA50, the price on the same side of EMA20 and EMA20 sloping that way. Only the direction, no
+// ADX / gap thresholds (those are the higher TF's job), so it does not filter twice.
+function mid(c) {
+  if (!c || c.length < 55) return { dir: 0, why: 'мало свечей M5' };
+  const cl = c.map(x => x.close), e20 = I.ema(cl, 20), e50 = I.ema(cl, 50), L = c.length - 1;
+  if (e50[L] == null) return { dir: 0, why: 'мало свечей M5' };
+  const dir = e20[L] > e50[L] && cl[L] > e20[L] && e20[L] > e20[L - 2] ? 1 : e20[L] < e50[L] && cl[L] < e20[L] && e20[L] < e20[L - 2] ? -1 : 0;
+  return { dir, why: dir ? (dir > 0 ? 'M5 вверх' : 'M5 вниз') : 'M5 без направления' };
 }
 
 // st = previous state of the pair; m1 = M1 candles with the live candle last; H = htf(); now = ms
@@ -90,4 +101,4 @@ function step(st, m1, H, P, now) {
   return { state: 'COOLDOWN', dir: d, coolUntil: now + P.cool * 60000, note: 'сигнал', signal: { dir: d, price: live.close, score, parts: parts.map(p => p[0]) } };
 }
 
-module.exports = { params, htf, step };
+module.exports = { params, htf, mid, step };

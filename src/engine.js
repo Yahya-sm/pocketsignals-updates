@@ -401,7 +401,7 @@ class Engine extends EventEmitter {
     // 02.12.2026 (user): «in one direction» in the pair list – every pair needs the chosen timeframes (M1 … D1)
     // 02.12.2026 (user): «День» screen – D1 and H1 history of every pair
     if (this.settings.day_on) for (const a of list) { need.push([a.symbol, 1440]); need.push([a.symbol, 60]); }
-    if (this.settings.mtf_on) { const hm = +this.settings.mtf_htf === 60 ? 60 : 15; for (const a of list) need.push([a.symbol, hm]); } // 06.12.2026: «Тренд → откат»
+    if (this.settings.mtf_on) { const hm = +this.settings.mtf_htf === 60 ? 60 : 15; for (const a of list) { need.push([a.symbol, hm]); if (this.settings.mtf_mid !== false) need.push([a.symbol, 5]); } } // 06.12.2026: «Тренд → откат»
     if (this.settings.scr_on && this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
     const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
     let k = 0;
@@ -501,7 +501,7 @@ class Engine extends EventEmitter {
     if (s.mtf_on && Date.now() - M.tickAt >= 4500) { try { this._mtfTick(P, hm); } catch (e) { M.err = String(e && e.message || e); } }
     const st = (list, n) => { const v = list.map(e => e['r' + n]).filter(r => r === 'WIN' || r === 'LOSS'); return { w: v.filter(r => r === 'WIN').length, n: v.length }; };
     const mine = M.log.filter(e => e.strict === strict);
-    return { on: !!s.mtf_on, strict, htf: hm === 60 ? 'H1' : 'M15', P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
+    return { on: !!s.mtf_on, strict, htf: hm === 60 ? 'H1' : 'M15', mid: s.mtf_mid !== false, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
       rows: [...M.pairs.values()].sort((a, b) => ({ READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[a.state] - { READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[b.state]) || (b.dir ? 1 : 0) - (a.dir ? 1 : 0)),
       log: M.log.slice(-40).reverse(), stats: { cur: [1, 2, 3].map(n => st(mine, n)), all: [1, 2, 3].map(n => st(M.log, n)) } };
   }
@@ -509,20 +509,27 @@ class Engine extends EventEmitter {
     const M = this._mtf, now = Date.now(), pay = +this.settings.mtf_pay || 0; M.tickAt = now;
     const list = this.selectedAssets().filter(a => !pay || a.payout >= pay), live = new Map();
     for (const a of list) { const c = this.candles.get(a.symbol); if (c && c.length) live.set(a.symbol, this._withLive(a.symbol, c, 60)); }
-    if (now - M.htfAt >= 60000 || M.htfP !== P.s + '|' + hm) {
-      M.htfAt = now; M.htfP = P.s + '|' + hm;
+    const useMid = this.settings.mtf_mid !== false; M.mid = M.mid || new Map();
+    if (now - M.htfAt >= 60000 || M.htfP !== P.s + '|' + hm + '|' + useMid) {
+      M.htfAt = now; M.htfP = P.s + '|' + hm + '|' + useMid;
       for (const a of list) {
         let c = this._scrCandles(a.symbol, hm); const m1 = live.get(a.symbol);
         if ((!c || c.length < 60) && m1) c = I.resample(m1, hm, true);
         const closed = (c || []).filter(k => k.time + hm * 60 <= now / 1000); // closed candles only
-        M.htf.set(a.symbol, MTF.htf(closed, P));
+        let H = MTF.htf(closed, P);
+        // 06.12.2026: M5 must trend the same way (switchable); otherwise the pair waits like a flat higher TF
+        if (useMid) { let c5 = this._scrCandles(a.symbol, 5); if ((!c5 || c5.length < 55) && m1) c5 = I.resample(m1, 5, true);
+          const md = MTF.mid((c5 || []).filter(k => k.time + 300 <= now / 1000)); M.mid.set(a.symbol, md.dir);
+          if (H.dir && md.dir !== H.dir) H = { ...H, dir: 0, htfDir: H.dir, why: `${H.dir > 0 ? 'рост' : 'падение'} на ${hm === 60 ? 'H1' : 'M15'}, но ${md.why}` }; }
+        else M.mid.delete(a.symbol);
+        M.htf.set(a.symbol, H);
       }
     }
     const keep = new Set(list.map(a => a.symbol)); for (const k of [...M.pairs.keys()]) if (!keep.has(k)) M.pairs.delete(k);
     for (const a of list) {
       const H = M.htf.get(a.symbol) || { dir: 0, why: 'нет данных' }, prev = M.pairs.get(a.symbol);
       const r = MTF.step(prev, live.get(a.symbol), H, P, now);
-      M.pairs.set(a.symbol, { ...r, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir, adx: H.adx, signal: undefined });
+      M.pairs.set(a.symbol, { ...r, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir || H.htfDir || 0, ok: !!H.dir, midDir: M.mid.has(a.symbol) ? M.mid.get(a.symbol) : null, adx: H.adx, signal: undefined });
       if (r.signal) {
         M.log.push({ id: a.symbol + '|' + now, t: now, symbol: a.symbol, name: a.name, payout: a.payout, dir: r.signal.dir > 0 ? 'CALL' : 'PUT', price: r.signal.price,
           score: r.signal.score, strict: P.s, htf: hm === 60 ? 'H1' : 'M15', parts: r.signal.parts, r1: null, r2: null, r3: null });
