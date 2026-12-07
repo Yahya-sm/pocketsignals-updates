@@ -382,3 +382,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 06.12.2026: mtf-ui: signal on screen only < 60 s (then history); compact top row ⏻ · S · M5 M15 H1 · ADX higher/M1 · ⇄ 🔔.
 
 - 06.12.2026: home cards: live m:ss timer since the last signal (ticks every second).
+
+- 07.12.2026: Тренд→откат: M5/M15/H1 each switchable (mtf_tfs, old mtf_htf/mtf_mid as fallback); highest = trend (htf), others direction (mid); mtf.levels(): swing H/L of last 80 + 30-candle extreme per TF; step() blocks a signal into a level closer than roomH (S1 0.25 … S10 0.8) × ATR of that TF. Rows show arrows per TF from r.tfd.

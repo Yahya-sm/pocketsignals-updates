@@ -401,7 +401,7 @@ class Engine extends EventEmitter {
     // 02.12.2026 (user): «in one direction» in the pair list – every pair needs the chosen timeframes (M1 … D1)
     // 02.12.2026 (user): «День» screen – D1 and H1 history of every pair
     if (this.settings.day_on) for (const a of list) { need.push([a.symbol, 1440]); need.push([a.symbol, 60]); }
-    if (this.settings.mtf_on) { const hm = +this.settings.mtf_htf === 60 ? 60 : 15; for (const a of list) { need.push([a.symbol, hm]); if (this.settings.mtf_mid !== false) need.push([a.symbol, 5]); } } // 06.12.2026: «Тренд → откат»
+    if (this.settings.mtf_on) { const tfs = this._mtfTfs(); for (const a of list) for (const m of tfs) need.push([a.symbol, m]); } // 07.12.2026: «Тренд → откат» – every switched-on TF
     if (this.settings.scr_on && this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
     const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
     let k = 0;
@@ -494,46 +494,50 @@ class Engine extends EventEmitter {
   // Higher TF every 60 s on closed candles, M1 state machine every ~5 s (computed when the state is sent, at most every 4.5 s,
   // so it works with and without a scan). Signals go to data/mtf_log.json with the result after 1, 2 and 3 minutes
   // (price at that moment vs the price at the signal, taken from the live M1 candle – accurate to the update step).
+  // 07.12.2026 (user): M5 / M15 / H1 each switchable (any 1–3). Old settings: the higher TF (mtf_htf) + M5 if mtf_mid.
+  _mtfTfs() { const s = this.settings; let t = Array.isArray(s.mtf_tfs) ? s.mtf_tfs.map(Number).filter(m => [5, 15, 60].includes(m)) : null;
+    if (!t || !t.length) t = [+s.mtf_htf === 60 ? 60 : 15].concat(s.mtf_mid !== false ? [5] : []); return [...new Set(t)].sort((a, b) => b - a); }
   mtfState() {
-    const s = this.settings, strict = Math.min(10, Math.max(1, +s.mtf_strict || 5)), hm = +s.mtf_htf === 60 ? 60 : 15;
+    const s = this.settings, strict = Math.min(10, Math.max(1, +s.mtf_strict || 5)), tfs = this._mtfTfs(), hm = tfs[0], TN = m => m === 60 ? 'H1' : 'M' + m;
     if (!this._mtf) this._mtf = { pairs: new Map(), htf: new Map(), htfAt: 0, tickAt: 0, log: readJson(path.join(DATA, 'mtf_log.json'), []), savedAt: 0, dirty: false };
     const M = this._mtf, P = MTF.params(strict); // 06.12.2026 (user: «ADX должен быть»): own ADX thresholds over S
     if (+s.mtf_adx > 0) P.htfAdx = +s.mtf_adx; P.m1Adx = +s.mtf_adx1 || 0;
-    if (s.mtf_on && Date.now() - M.tickAt >= 4500) { try { this._mtfTick(P, hm); } catch (e) { M.err = String(e && e.message || e); } }
+    if (s.mtf_on && Date.now() - M.tickAt >= 4500) { try { this._mtfTick(P, tfs); } catch (e) { M.err = String(e && e.message || e); } }
     const st = (list, n) => { const v = list.map(e => e['r' + n]).filter(r => r === 'WIN' || r === 'LOSS'); return { w: v.filter(r => r === 'WIN').length, n: v.length }; };
     const mine = M.log.filter(e => e.strict === strict);
-    return { on: !!s.mtf_on, strict, htf: hm === 60 ? 'H1' : 'M15', mid: s.mtf_mid !== false, adx: +s.mtf_adx || 0, adx1: +s.mtf_adx1 || 0, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
+    return { on: !!s.mtf_on, strict, htf: TN(hm), tfs: tfs.map(TN), mid: tfs.includes(5), adx: +s.mtf_adx || 0, adx1: +s.mtf_adx1 || 0, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
       rows: [...M.pairs.values()].sort((a, b) => ({ READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[a.state] - { READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[b.state]) || (b.dir ? 1 : 0) - (a.dir ? 1 : 0)),
       log: M.log.slice(-40).reverse(), stats: { cur: [1, 2, 3].map(n => st(mine, n)), all: [1, 2, 3].map(n => st(M.log, n)) } };
   }
-  _mtfTick(P, hm) {
-    const M = this._mtf, now = Date.now(), pay = +this.settings.mtf_pay || 0; M.tickAt = now;
+  _mtfTick(P, tfs) {
+    const M = this._mtf, now = Date.now(), pay = +this.settings.mtf_pay || 0, hm = tfs[0], TN = m => m === 60 ? 'H1' : 'M' + m; M.tickAt = now;
     const list = this.selectedAssets().filter(a => !pay || a.payout >= pay), live = new Map();
     for (const a of list) { const c = this.candles.get(a.symbol); if (c && c.length) live.set(a.symbol, this._withLive(a.symbol, c, 60)); }
-    const useMid = this.settings.mtf_mid !== false; M.mid = M.mid || new Map();
-    if (now - M.htfAt >= 60000 || M.htfP !== P.s + '|' + hm + '|' + useMid) {
-      M.htfAt = now; M.htfP = P.s + '|' + hm + '|' + useMid;
+    M.tfd = M.tfd || new Map();
+    // 07.12.2026 (user): the highest switched-on TF = the trend (all thresholds), every other switched-on TF must go the same way
+    // (direction only). Levels of every switched-on TF (swing highs / lows + the 30-candle extreme) go to step(): no signal into a
+    // level that is closer than roomH × ATR of that TF («упёрся в поддержку / сопротивление – хода нет»).
+    const key = P.s + '|' + tfs.join(',') + '|' + P.htfAdx;
+    if (now - M.htfAt >= 60000 || M.htfP !== key) {
+      M.htfAt = now; M.htfP = key;
       for (const a of list) {
-        let c = this._scrCandles(a.symbol, hm); const m1 = live.get(a.symbol);
-        if ((!c || c.length < 60) && m1) c = I.resample(m1, hm, true);
-        const closed = (c || []).filter(k => k.time + hm * 60 <= now / 1000); // closed candles only
-        let H = MTF.htf(closed, P);
-        // 06.12.2026: M5 must trend the same way (switchable); otherwise the pair waits like a flat higher TF
-        if (useMid) { let c5 = this._scrCandles(a.symbol, 5); if ((!c5 || c5.length < 55) && m1) c5 = I.resample(m1, 5, true);
-          const md = MTF.mid((c5 || []).filter(k => k.time + 300 <= now / 1000)); M.mid.set(a.symbol, md.dir);
-          if (H.dir && md.dir !== H.dir) H = { ...H, dir: 0, htfDir: H.dir, why: `${H.dir > 0 ? 'рост' : 'падение'} на ${hm === 60 ? 'H1' : 'M15'}, но ${md.why}` }; }
-        else M.mid.delete(a.symbol);
-        M.htf.set(a.symbol, H);
+        const m1 = live.get(a.symbol), C = {};
+        for (const m of tfs) { let c = this._scrCandles(a.symbol, m); if ((!c || c.length < 60) && m1) c = I.resample(m1, m, true); C[m] = (c || []).filter(k => k.time + m * 60 <= now / 1000); }
+        let H = MTF.htf(C[hm], P); const dirs = [{ tf: TN(hm), d: H.dir || 0 }];
+        for (const m of tfs.slice(1)) { const md = MTF.mid(C[m]); dirs.push({ tf: TN(m), d: md.dir });
+          if (H.dir && md.dir !== H.dir) H = { ...H, dir: 0, htfDir: H.dir, why: `${H.dir > 0 ? 'рост' : 'падение'} на ${TN(hm)}, но ${TN(m)} ${md.dir ? 'против' : 'без направления'}` }; }
+        H.levels = tfs.flatMap(m => MTF.levels(C[m], TN(m)));
+        M.tfd.set(a.symbol, dirs); M.htf.set(a.symbol, H);
       }
     }
     const keep = new Set(list.map(a => a.symbol)); for (const k of [...M.pairs.keys()]) if (!keep.has(k)) M.pairs.delete(k);
     for (const a of list) {
       const H = M.htf.get(a.symbol) || { dir: 0, why: 'нет данных' }, prev = M.pairs.get(a.symbol);
       const r = MTF.step(prev, live.get(a.symbol), H, P, now);
-      M.pairs.set(a.symbol, { ...r, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir || H.htfDir || 0, ok: !!H.dir, midDir: M.mid.has(a.symbol) ? M.mid.get(a.symbol) : null, adx: H.adx, signal: undefined });
+      M.pairs.set(a.symbol, { ...r, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir || H.htfDir || 0, ok: !!H.dir, tfd: M.tfd.get(a.symbol) || [], adx: H.adx, signal: undefined });
       if (r.signal) {
         M.log.push({ id: a.symbol + '|' + now, t: now, symbol: a.symbol, name: a.name, payout: a.payout, dir: r.signal.dir > 0 ? 'CALL' : 'PUT', price: r.signal.price,
-          score: r.signal.score, strict: P.s, htf: hm === 60 ? 'H1' : 'M15', parts: r.signal.parts, r1: null, r2: null, r3: null });
+          score: r.signal.score, strict: P.s, htf: tfs.map(TN).join('+'), parts: r.signal.parts, r1: null, r2: null, r3: null });
         if (M.log.length > 1000) M.log = M.log.slice(-1000); M.dirty = true;
         try { this.po._log(`⤴ Тренд→откат: ${a.name} ${r.signal.dir > 0 ? 'CALL' : 'PUT'} · балл ${r.signal.score}/10 · строгость ${P.s}`); } catch {}
       }

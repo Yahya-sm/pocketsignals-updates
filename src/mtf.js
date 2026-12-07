@@ -19,7 +19,7 @@ const { swings } = require('./stairs');
 function params(strict) {
   const s = Math.min(10, Math.max(1, Math.round(Number(strict) || 5))), f = (a, b) => a + (b - a) * (s - 1) / 9;
   return { s, minScore: +f(5.5, 9).toFixed(1), htfAdx: Math.round(f(14, 30)), htfSep: +f(0, 0.6).toFixed(2), impulse: +f(1.2, 3).toFixed(1),
-    retMin: +f(0.2, 0.38).toFixed(2), retMax: +f(0.85, 0.55).toFixed(2), spike: +f(3, 1.5).toFixed(1), room: +f(0.3, 1.5).toFixed(1), cool: Math.round(f(2, 15)) };
+    retMin: +f(0.2, 0.38).toFixed(2), retMax: +f(0.85, 0.55).toFixed(2), spike: +f(3, 1.5).toFixed(1), room: +f(0.3, 1.5).toFixed(1), cool: Math.round(f(2, 15)), roomH: +f(0.25, 0.8).toFixed(2) };
 }
 
 const last = a => a[a.length - 1];
@@ -48,6 +48,15 @@ function mid(c) {
   if (e50[L] == null) return { dir: 0, why: 'мало свечей M5' };
   const dir = e20[L] > e50[L] && cl[L] > e20[L] && e20[L] > e20[L - 2] ? 1 : e20[L] < e50[L] && cl[L] < e20[L] && e20[L] < e20[L - 2] ? -1 : 0;
   return { dir, why: dir ? (dir > 0 ? 'M5 вверх' : 'M5 вниз') : 'M5 без направления' };
+}
+
+// 07.12.2026 (user: «сигнал вниз, а он уже упёрся в поддержку – хода нет»): levels of a higher TF – swing highs / lows (k = 1)
+// of the last 80 closed candles and the highest high / lowest low of the last 30, each with that TF's ATR(14).
+function levels(c, tf) {
+  if (!c || c.length < 20) return [];
+  const atr = last(I.atr(c, 14)); if (!atr) return [];
+  const from = c.length - 80, sw = swings(c, 1).filter(s => s.i >= from), w = c.slice(-30);
+  return sw.map(s => ({ t: s.t, p: s.p, atr, tf })).concat([{ t: 'H', p: Math.max(...w.map(k => k.high)), atr, tf }, { t: 'L', p: Math.min(...w.map(k => k.low)), atr, tf }]);
 }
 
 // st = previous state of the pair; m1 = M1 candles with the live candle last; H = htf(); now = ms
@@ -90,6 +99,9 @@ function step(st, m1, H, P, now) {
   const lv = swings(closed, 1).filter(s => s.t === (d > 0 ? 'H' : 'L')).map(s => s.p).concat([imp.ext]).filter(p => (p - live.close) * d > 0);
   const near = lv.length ? Math.min(...lv.map(p => Math.abs(p - live.close))) / atr : 99;
   if (near < P.room) return { ...base, note: `нет запаса хода: уровень в ${near.toFixed(1)} ATR < ${P.room}` };
+  // 07.12.2026: the higher TFs' levels in the trade's direction (resistance for CALL, support for PUT) – too close = no room
+  for (const L of H.levels || []) { if (L.t !== (d > 0 ? 'H' : 'L')) continue; const dist = (L.p - live.close) * d;
+    if (dist > -0.1 * L.atr && dist < P.roomH * L.atr) return { ...base, note: `упор в ${d > 0 ? 'сопротивление' : 'поддержку'} ${L.tf}: ${(dist / L.atr).toFixed(2)} ATR ${L.tf} < ${P.roomH}` }; }
   // score
   const cl = m1.map(k => k.close), L = m1.length - 1, e20 = I.ema(cl, 20), mh = I.macd(cl).hist, so = I.stoch(m1), bb = I.bollinger(cl);
   const parts = [['тренд старшего ТФ', 2], ['откат в норме', 2], ['разворот и пробой', 2]];
@@ -103,4 +115,4 @@ function step(st, m1, H, P, now) {
   return { state: 'COOLDOWN', dir: d, coolUntil: now + P.cool * 60000, note: 'сигнал', signal: { dir: d, price: live.close, score, parts: parts.map(p => p[0]) } };
 }
 
-module.exports = { params, htf, mid, step };
+module.exports = { params, htf, mid, levels, step };
