@@ -210,7 +210,6 @@
     const todays = state.signals.filter(s => !s.manual && s.lab && (s.created || 0) >= day.getTime()).slice(0, 60);
     const amb = state.signals.filter(s => s.trade && s.trade.ambiguous && (s.created || 0) >= day.getTime());
     const outside = state.signals.filter(s => s.manual && s.mine).slice(0, 20);
-    const paper = state.signals.filter(s => s.paper).slice(0, 30);
     const plog = (lab().paramLog || []).slice(0, 40).map(p => `<div class="plog"><span>${fmtDT(p.at)} · ${esc(p.who)}</span><b>${esc(p.scope)} · ${esc(p.key)}</b><span class="mono">${esc(JSON.stringify(p.old))} → ${esc(JSON.stringify(p.new))}</span></div>`).join('') || `<small>${t('plog_empty')}</small>`;
     const row = s => `<div class="revrow"><span>${fmtDT(s.created)} · <b>${esc(s.name)}</b> ${s.dir === 'CALL' ? '▲' : '▼'} ${s.dir} · ${esc(tr(s.strategyName))} · ${fmtExp(s.expiry)}${s.trade && s.trade.ambiguous ? ' · ' + t('ambiguous') : ''}</span>
       <button class="mini mine${s.mine ? ' on' : ''}" data-mine="${esc(s.id)}">${s.mine ? '✓' : '＋'}</button></div>`;
@@ -220,7 +219,6 @@
       <details class="setfold"><summary><h3>${t('review_title')} <span class="cnt">${todays.length}</span></h3></summary><p class="hint">${t('review_hint')}</p>
         ${amb.length ? `<h4>${t('ambiguous')}</h4>${amb.map(row).join('')}` : ''}${todays.map(row).join('') || `<small>${t('none_yet')}</small>`}
         ${outside.length ? `<h4>${t('outside_title')}</h4>${outside.map(s => `<div class="revrow"><span>${fmtDT(s.created)} · <b>${esc(s.name)}</b> ${s.dir} · ${s.result || '…'}</span></div>`).join('')}` : ''}</details>
-      <details class="setfold"><summary><h3>${t('paper_title')} <span class="cnt">${paper.length}</span></h3></summary>${paper.map(s => `<div class="revrow"><span>${fmtDT(s.created)} · <b>${esc(s.name)}</b> ${s.dir} · ${esc(tr(s.strategyName))}</span><span class="res ${s.paper.result || ''}">${s.paper.result || '…'}</span></div>`).join('') || `<small>${t('none_yet')}</small>`}</details>
       <details class="setfold"><summary><h3>${t('plog_title')}</h3></summary>${plog}</details>`);
   }
 
