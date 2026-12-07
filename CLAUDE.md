@@ -392,3 +392,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 07.12.2026: setting «resub» (default on) switches off the periodic changeSymbol re-subscription (test for the self-jumping PO chart, REAL session). PO probe removed from main.js.
 
 - 07.12.2026: lists no longer jump: timers filled by MutationObserver before paint; stairs row grid 5 columns; stairs sorted newest first (stable). User confirmed: PO chart does not jump with «resub» off.
+
+- 07.12.2026: Spring Bot softened (zone 1.8 ATR50, spike 1.1, min 4 candles, break 1.0 ATR, wick 35%): backtest 14 d OTC ~52 signals/day on 8 pairs, 51 % win (1739). Backup ../lab.js.bak-12070500a.
