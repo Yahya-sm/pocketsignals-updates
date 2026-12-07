@@ -71,10 +71,12 @@
       return `<div class="zstr" data-zpo="${esc(r.symbol)}" data-zdir="${up ? 'CALL' : 'PUT'}"><b>${esc(r.name)}</b><span class="zsdir ${up ? 'up' : 'dn'}">${up ? '↗' : '↘'} ${r.steps + 1} ${T('ступ.', 'Stufen', 'steps')}</span><span class="zsph ${cl}">${txt}${r.phase === 'IMPULSE' ? '' : ' ' + r.pct + '%'}</span>${r.q != null ? `<em class="zsq" title="${T('прямота лесенки', 'Geradheit', 'straightness')}">${r.q}%</em>` : ''}<small title="${T('лесенка замечена', 'Treppe erkannt', 'staircase found')}">${r.seen ? psAge(r.seen) : ''}</small></div>`; }).join('');
     const tfs = ['M1', 'M2', 'M3', 'M5', 'M15'].map(x => `<button class="ztfb ${St.tf === x ? 'on' : ''}" data-zstf="${x.slice(1)}">${x}</button>`).join('');
     const st = (k, txt) => `<span class="zstp"><button data-zstep="${k}|-1">−</button><b>${txt}</b><button data-zstep="${k}|1">+</button></span>`;
-    return `<details class="zsmd zpset" ${stOpen ? 'open' : ''} data-zstopen="1"><summary>⚙ ${St.tf} · ${T('от', 'ab', 'from')} ${St.n + 1} ${T('ступеней', 'Stufen', 'steps')}</summary>`
+    return `<details class="zsmd zpset" ${stOpen ? 'open' : ''} data-zstopen="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')}: ${St.tf} · ${T('от', 'ab', 'from')} ${St.n + 1} ${T('ступеней', 'Stufen', 'steps')}</summary>`
       + `<div class="zbar">${tfs}</div>`
       + `<div class="zbar">${T('Ступеней от', 'Stufen ab', 'Steps from')} ${st('stair_n', St.n + 1)}</div>`
       + `<div class="zbar">${T('Размер ступени ×', 'Stufengröße ×', 'Step size ×')} ${st('stair_k', St.k)} <small>${T('средней свечи', 'mittlere Kerze', 'mean candle')}</small></div>`
+      + `<div class="zbar">${T('Свечи не меньше', 'Kerzen mindestens', 'Candles at least')} ${st('stair_cmin', St.cmin ? '×' + St.cmin : T('выкл', 'aus', 'off'))} <small>${T('обычных для пары', 'des Üblichen', 'of usual')}</small></div>`
+      + `<div class="zbar">${T('Свечи не больше', 'Kerzen höchstens', 'Candles at most')} ${st('stair_cmax', St.cmax ? '×' + St.cmax : T('выкл', 'aus', 'off'))} <small>${T('обычных для пары', 'des Üblichen', 'of usual')}</small></div>`
       + `<div class="zbar">${T('Откат внутри лесенки не глубже', 'Rücksetzer höchstens', 'Pullback inside at most')} ${st('stair_ret', (St.ret ?? 80) >= 100 ? T('выкл', 'aus', 'off') : (St.ret ?? 80) + '%')} <small>${T('прошлой ступени', 'der Stufe davor', 'of the step before')}</small></div>`
       + `<div class="zbar">${T('Ровность: меньшая ступень от средней', 'Gleichmäßigkeit', 'Evenness: smallest step of average')} ${st('stair_even', (St.even ?? 30) ? (St.even ?? 30) + '%' : T('выкл', 'aus', 'off'))}</div>`
       + `<div class="zbar">${T('Прямота (насколько цена идёт по линии)', 'Geradheit', 'Straightness')} ${st('stair_r2', (St.r2 ?? 50) ? (St.r2 ?? 50) + '%' : T('выкл', 'aus', 'off'))}</div>`
@@ -189,6 +191,8 @@
       if (k === 'scr_adx') { v = S.adxMin || 0; v = !v ? (d > 0 ? 15 : 0) : v + d; if (v < 15) v = 0; if (v > 60) v = 60; if (S.adxMax && v > S.adxMax) v = S.adxMax; S.adxMin = v; }
       else if (k === 'scr_adx_max') { v = S.adxMax || 0; v = !v ? (d < 0 ? 50 : 0) : v + d; if (v > 60) v = 0; if (v && v < Math.max(10, S.adxMin || 0)) v = Math.max(10, S.adxMin || 0); S.adxMax = v; }
       else if (k === 'stair_n') { const St = S.stairs || {}; v = Math.min(5, Math.max(1, (St.n || 2) + d)); St.n = v; }
+      else if (k === 'stair_cmin') { const St = S.stairs || {}; v = St.cmin ? +(St.cmin + d * 0.1).toFixed(1) : (d > 0 ? 0.8 : 0); v = v < 0.5 ? 0 : Math.min(2, v); St.cmin = v; }
+      else if (k === 'stair_cmax') { const St = S.stairs || {}; v = St.cmax ? +(St.cmax + d * 0.25).toFixed(2) : (d > 0 ? 1.5 : 0); v = v < 1 ? 0 : Math.min(4, v); St.cmax = v; }
       else if (k === 'stair_ret') { const St = S.stairs || {}; v = Math.min(100, Math.max(30, (St.ret ?? 80) + d * 10)); St.ret = v; }
       else if (k === 'stair_even') { const St = S.stairs || {}; v = Math.min(90, Math.max(0, (St.even ?? 30) + d * 10)); St.even = v; }
       else if (k === 'stair_r2') { const St = S.stairs || {}; v = Math.min(95, Math.max(0, (St.r2 ?? 50) + d * 10)); St.r2 = v; }

@@ -454,18 +454,22 @@ class Engine extends EventEmitter {
     const s = this.settings, tf = [1, 2, 3, 5, 15].includes(+s.stair_tf) ? +s.stair_tf : 1, n = Math.min(5, Math.max(1, +s.stair_n || 2)), k = Math.min(4, Math.max(1, +s.stair_k || 2));
     // 06.12.2026: shape checks (stairs.js shapeOk) – max pullback %, evenness %, straightness %
     const ret = s.stair_ret != null ? Math.min(100, Math.max(30, +s.stair_ret)) : 80, even = s.stair_even != null ? Math.min(90, Math.max(0, +s.stair_even)) : 30, r2 = s.stair_r2 != null ? Math.min(95, Math.max(0, +s.stair_r2)) : 50;
+    // 07.12.2026 (user): candle size – mean high-low of the last 10 candles against the pair's usual (last 100); 0 = off
+    const cmin = Math.max(0, +s.stair_cmin || 0), cmax = Math.max(0, +s.stair_cmax || 0), mean = a => a.reduce((t, k) => t + k.high - k.low, 0) / a.length;
     const rows = [];
     for (const a of list) {
       let c; if (tf === 15) c = this._scrCandles(a.symbol, 15); else { const m1 = this.candles.get(a.symbol); c = m1 ? I.resample(this._withLive(a.symbol, m1, 60), tf, true) : null; }
       if (!c || c.length < 40) continue;
-      const r = STAIRS.stairs(c, { n, k, ret, even, r2 }); if (r) rows.push({ symbol: a.symbol, name: a.name, payout: a.payout, ...r });
+      const usual = mean(c.slice(-100)), size = usual > 0 ? +(mean(c.slice(-10)) / usual).toFixed(2) : 0;
+      if ((cmin && size < cmin) || (cmax && size > cmax)) continue;
+      const r = STAIRS.stairs(c, { n, k, ret, even, r2 }); if (r) rows.push({ symbol: a.symbol, name: a.name, payout: a.payout, size, ...r });
     }
     // 07.12.2026: since when this staircase is in the list (for the running m:ss)
     const seen = this._stairSeen || new Map(), keep = new Map();
     for (const r of rows) { const key = r.symbol + '|' + r.dir + '|' + tf; r.seen = seen.get(key) || Date.now(); keep.set(key, r.seen); }
     this._stairSeen = keep;
     rows.sort((x, y) => y.seen - x.seen || x.name.localeCompare(y.name)); // 07.12.2026: newest on top, rows no longer swap with the phase
-    return { tf: 'M' + tf, n, k, ret, even, r2, rows };
+    return { tf: 'M' + tf, n, k, ret, even, r2, cmin, cmax, rows };
   }
   _scrCandles(sym, m) {
     const c1 = this.candles.get(sym), m1 = c1 ? this._withLive(sym, c1, 60) : null;
