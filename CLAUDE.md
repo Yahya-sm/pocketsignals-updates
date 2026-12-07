@@ -390,3 +390,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 07.12.2026: notifications only from the open module (psModOn = mod === k); ← / Главная clears it; stored module reopens on start; mtf and screener now use ringAlert (system notification). Stairs has no notifications.
 
 - 07.12.2026: setting «resub» (default on) switches off the periodic changeSymbol re-subscription (test for the self-jumping PO chart, REAL session). PO probe removed from main.js.
+
+- 07.12.2026: lists no longer jump: timers filled by MutationObserver before paint; stairs row grid 5 columns; stairs sorted newest first (stable). User confirmed: PO chart does not jump with «resub» off.

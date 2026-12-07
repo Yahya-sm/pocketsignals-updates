@@ -464,8 +464,7 @@ class Engine extends EventEmitter {
     const seen = this._stairSeen || new Map(), keep = new Map();
     for (const r of rows) { const key = r.symbol + '|' + r.dir + '|' + tf; r.seen = seen.get(key) || Date.now(); keep.set(key, r.seen); }
     this._stairSeen = keep;
-    const ord = { PULL: 0, DEEP: 1, TOP: 2, IMPULSE: 3 };
-    rows.sort((x, y) => ord[x.phase] - ord[y.phase] || y.steps - x.steps);
+    rows.sort((x, y) => y.seen - x.seen || x.name.localeCompare(y.name)); // 07.12.2026: newest on top, rows no longer swap with the phase
     return { tf: 'M' + tf, n, k, ret, even, r2, rows };
   }
   _scrCandles(sym, m) {
