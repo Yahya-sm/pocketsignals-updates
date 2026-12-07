@@ -99,14 +99,14 @@ Object.assign(PARAMS, {
   smart_money: { swing_n: 3, fvg_atr: 0.3, ob_atr: 1.5, m5: false },
   smart_money_5m: { swing_n: 3, fvg_atr: 0.3, ob_atr: 1.5, m5: true },
   // 07.12.2026 (user: «вообще нет сигналов»): softened – 14 d OTC: 0.5 → ~54 signals/day on 8 pairs, win 1 min 51 % (coin flip).
-  spring: { zone_atr: 1.8, spike_atr: 1.1, min_candles_zone: 4, break_body_atr: 1.0, max_opposite_wick_pct: 35 },
+  spring: { zone_atr: 2.2, spike_atr: 1.3, min_candles_zone: 4, break_body_atr: 0.8, max_opposite_wick_pct: 40 },
   pressure: { window: 10, third_share: 0.7, min_sequence: 3, max_opposite_wick_pct: 30, dominance: 0.65 },
   correction: { imp_atr: 3, min_reactions: 2, depth_min: 0.38, depth_max: 0.62, corr_body_min: 0, corr_body_max: 0 },
   double_strike: { imp_atr: 2, max_retrace: 0.38 },
   neuro: { threshold: 0.56 },
 });
 // EMA 20/50 confirmation on by default for the logics that follow the move; off for reversal / structure / micro ones.
-const MA_ON = ['impulse', 'fractal', 'pro_bot', 'candle_bot', 'spring', 'pressure', 'correction', 'double_strike'];
+const MA_ON = ['impulse', 'fractal', 'pro_bot', 'candle_bot', 'pressure', 'correction', 'double_strike'];
 const PERIODS = { impulse: { rsi_period: 7 }, range: { range_ema: 20 }, overheat: { adx_period: 14, atr_pct_window: 200 }, mini_vip: { vip_ema_fast: 9, vip_ema_slow: 21, rsi_period: 14 },
   pro_bot: { trend_ema: 50, entry_ema: 20, adx_period: 14 }, meanrev: { bb_period: 20, adx_period: 14 }, volatility: { atr_fast: 5, atr_slow: 50 }, spring: { atr_slow: 50 }, smart_money: {}, smart_money_5m: {} };
 for (const [k, p] of Object.entries(PARAMS)) Object.assign(p, PERIODS[k] || {}, k === 'neuro' ? {} : { atr_period: 14 }, { ma_filter: MA_ON.includes(k), ma_fast: 20, ma_slow: 50, ma_slope: 0 });
@@ -902,7 +902,7 @@ const DESC = {
   smart_money: [L('Smart Money: структура по свингам, зона FVG или Order Block по направлению, возврат цены в зону и пробой структуры (BOS). Нужны минимум 2 элемента.', 'Smart Money: Swing-Struktur, FVG- oder Order-Block-Zone, Rückkehr in die Zone und Strukturbruch (BOS). Mindestens 2 Elemente.', 'Smart Money: swing structure, FVG or order block zone, return into the zone and break of structure (BOS). At least 2 elements.'),
     L('Свинги 3+3, разрывы FVG, Order Block, BOS, ATR (размеры). На 5M-версии всё на 5-минутных свечах.', 'Swings 3+3, FVG, Order Block, BOS, ATR. 5M-Version auf 5-Minuten-Kerzen.', 'Swings 3+3, FVG, order block, BOS, ATR. The 5M version on 5-minute candles.')],
   spring: [L('Узкое сжатие минимум из 4 свечей, затем сильная пробойная свеча и подтверждение следующей свечой.', 'Enge Kompression aus mindestens 4 Kerzen, dann starke Ausbruchskerze und Bestätigung durch die nächste.', 'A tight squeeze of at least 4 candles, then a strong breakout candle confirmed by the next.'),
-    L('Длинный ATR (ширина зоны), ATR (тело пробоя), тени, EMA 20/50 (подтверждение, включено).', 'Langer ATR, ATR, Dochte, EMA 20/50 (an).', 'Long ATR, ATR, wicks, EMA 20/50 (on).')],
+    L('Длинный ATR (ширина зоны), ATR (тело пробоя), тени, EMA 20/50 (подтверждение, выключено).', 'Langer ATR, ATR, Dochte, EMA 20/50 (aus).', 'Long ATR, ATR, wicks, EMA 20/50 (off).')],
   pressure: [L('Давление покупателей или продавцов: закрытия в крайней трети, повышающиеся вершины и впадины, перевес свечей.', 'Druck der Käufer oder Verkäufer: Schlüsse im äußeren Drittel, steigende Hochs/Tiefs, Kerzenübergewicht.', 'Buyer or seller pressure: closes in the outer third, rising highs/lows, candle dominance.'),
     L('Положение закрытий, HH/HL, тени, ATR, EMA 20/50 (подтверждение, включено).', 'Schlusslage, HH/HL, Dochte, ATR, EMA 20/50 (an).', 'Close position, HH/HL, wicks, ATR, EMA 20/50 (on).')],
   correction: [L('После сильного импульса ждёт коррекцию 38–62 % с уменьшающимися свечами у уровня и входит по направлению импульса.', 'Nach starkem Impuls wartet sie auf eine Korrektur 38–62 % mit kleiner werdenden Kerzen am Level und steigt mit dem Impuls ein.', 'After a strong impulse it waits for a 38–62 % correction with shrinking candles at a level and enters with the impulse.'),

@@ -396,3 +396,7 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 07.12.2026: Spring Bot softened (zone 1.8 ATR50, spike 1.1, min 4 candles, break 1.0 ATR, wick 35%): backtest 14 d OTC ~52 signals/day on 8 pairs, 51 % win (1739). Backup ../lab.js.bak-12070500a.
 
 - 07.12.2026: stairs: candle-size filter stair_cmin / stair_cmax (mean range of last 10 vs last 100, 0 = off); spoiler summary says «Настройки».
+
+- 07.12.2026: «Тренд → откат»: статистика, история и подсказка по S свёрнуты в одну строку «Статистика и история»; свежий сигнал виден сверху.
+
+- 07.12.2026: Spring Bot чаще (по просьбе): zone 2.2, spike 1.3, тело 0.8, тень 40, фильтр EMA 20/50 выключен. Тест 14 дней OTC: ~в 5 раз больше сигналов, ~50% побед.

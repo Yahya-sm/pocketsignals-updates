@@ -11,7 +11,7 @@
   const hm = ms => new Date(ms).toLocaleTimeString(LANG === 'en' ? 'en-GB' : LANG, { hour: '2-digit', minute: '2-digit' });
   const pc = x => x.n ? Math.round(100 * x.w / x.n) + '%' : '–';
   const res = r => r === 'WIN' ? '<i class="mw">W</i>' : r === 'LOSS' ? '<i class="ml">L</i>' : r === 'DRAW' ? '<i class="md">=</i>' : r ? '<i class="md">·</i>' : '<i class="mp">…</i>';
-  let seen = null, helpOpen = false, histOpen = false;
+  let seen = null, helpOpen = false, histOpen = false, infoOpen = false;
 
   function alerts(M) {
     const ids = (M.log || []).map(e => e.id); if (!seen) { seen = new Set(ids); return; }
@@ -45,7 +45,7 @@
       // folded into «История».
       const line = e => `<div class="mlog" data-zpo="${esc(e.symbol)}" data-zdir="${e.dir}"><b>${esc(e.name)}</b><span class="${e.dir === 'CALL' ? 'zu' : 'zd'}">${e.dir === 'CALL' ? '▲' : '▼'} ${e.dir}</span><em>${e.score}/10 · S${e.strict}</em><span class="mres">${res(e.r1)}${res(e.r2)}${res(e.r3)}</span><small>${hm(e.t)} ${psAge(e.t)}</small></div>`;
       const fresh = (M.log || []).filter(e => Date.now() - e.t < 60000), old = (M.log || []).filter(e => Date.now() - e.t >= 60000).slice(0, 15);
-      const log = fresh.map(line).join('') + (old.length ? `<details class="zsmd" ${histOpen ? 'open' : ''} data-mhist="1"><summary>${T('История', 'Verlauf', 'History')} (${old.length})</summary>${old.map(line).join('')}</details>` : '');
+      const hist = (old.length ? `<details class="zsmd" ${histOpen ? 'open' : ''} data-mhist="1"><summary>${T('История', 'Verlauf', 'History')} (${old.length})</summary>${old.map(line).join('')}</details>` : '');
       const rows = (M.rows || []).filter(r => r.htfDir).map(r => { const [cl, txt] = ST[r.state] || ['ms0', r.state];
         const ar = (d, tf) => `<i class="mtf ${d > 0 ? 'zu' : d < 0 ? 'zd' : 'z0'}">${d > 0 ? '▲' : d < 0 ? '▼' : '–'} ${tf}</i>`;
         const m1 = r.state === 'READY_TO_TRIGGER' ? r.htfDir : 0, put = r.htfDir < 0, td = (r.tfd || []).slice().reverse();
@@ -55,8 +55,9 @@
         ${T('Сейчас', 'Jetzt', 'Now')}: ${T('балл от', 'Punkte ab', 'score from')} <b>${P.minScore}</b>/10 · ADX ${T('старшего ТФ от', 'höherer TF ab', 'higher TF from')} <b>${P.htfAdx}</b> · ${T('зазор EMA20–50 от', 'EMA-Abstand ab', 'EMA gap from')} <b>${P.htfSep}</b> ATR · ${T('импульс M1 от', 'Impuls ab', 'impulse from')} <b>${P.impulse}</b> ATR ·
         ${T('откат', 'Rücksetzer', 'pullback')} <b>${Math.round((P.retMin || 0) * 100)}–${Math.round((P.retMax || 0) * 100)}%</b> · ${T('свеча не больше', 'Kerze höchstens', 'candle at most')} <b>${P.spike}×</b> ${T('средней', 'Mittel', 'mean')} · ${T('до уровня не меньше', 'Abstand zum Level', 'room to level')} <b>${P.room}</b> ATR · ${T('пауза', 'Pause', 'cooldown')} <b>${P.cool}</b> ${T('мин', 'min', 'min')}.<br>
         ${T(`Таймфреймы тренда: ${(M.tfs || []).join(', ')}. Самый старший задаёт тренд (EMA, ADX), остальные должны идти туда же, вход ищется на M1. Нет сигнала, если цена упёрлась в уровень этих ТФ по ходу сделки (ближе ${P.roomH} ATR того ТФ): вверх — в сопротивление, вниз — в поддержку. `, `TFs: ${(M.tfs || []).join(', ')}. No signal into a level of these TFs (closer than ${P.roomH} ATR). `, `TFs: ${(M.tfs || []).join(', ')}. No signal into a level of these TFs (closer than ${P.roomH} ATR). `)}${T('S1 — мягко, много сигналов; S5–6 — рабочий баланс; S9–10 — снайпер, бывает 0–1 сигнал в день. Балл: тренд старшего ТФ 2 + откат в норме 2 + разворот и пробой 2 + EMA20 M1 1 + MACD 1 + стохастик 1 + Боллинджер 0,5 + Ишимоку 0,5. Результат W/L — цена через 1, 2, 3 минуты после сигнала против цены сигнала. Это подсказка для глаз, решение о входе — ваше.', 'S1 soft … S10 sniper. Result W/L = price after 1, 2, 3 min vs the signal price. A hint, the decision is yours.', 'S1 soft … S10 sniper. Result W/L = price after 1, 2, 3 min vs the signal price. A hint, the decision is yours.')}</div></details>`;
-      setHtml(el, top + help + `<h4 class="mh">${T('Сигналы', 'Signale', 'Signals')}</h4>` + stats
-        + (fresh.length ? '' : `<p class="hint">${T('Свежих сигналов нет', 'Keine frischen Signale', 'No fresh signals')}</p>`) + log
+      // 07.12.2026 (user: «этот блок скрой»): stats, history and help are folded into one line; only a fresh signal stays open
+      const info = `<details class="zsmd" ${infoOpen ? 'open' : ''} data-minfo="1"><summary>${T('Статистика и история', 'Statistik und Verlauf', 'Stats and history')}</summary>${stats}${hist}${help}</details>`;
+      setHtml(el, top + fresh.map(line).join('') + info
         + `<h4 class="mh">${T('Пары с трендом на', 'Paare mit Trend auf', 'Pairs trending on')} ${M.htf} <small>${skip ? `${skip} ${T('без тренда скрыто', 'ohne Trend ausgeblendet', 'without trend hidden')}` : ''}</small></h4>`
         + (rows || `<p class="hint">${T('Сейчас ни одна пара не в тренде на старшем ТФ по этой строгости', 'Gerade kein Paar im Trend', 'No pair trending right now')}</p>`)
         + (M.err ? `<p class="hint">⚠ ${esc(M.err)}</p>` : ''));
@@ -76,5 +77,5 @@
     const h = e.target.closest('[data-mtfh]'); if (h) { M.htf = +h.dataset.mtfh === 60 ? 'H1' : 'M15'; set({ mtf_htf: +h.dataset.mtfh }); window.mtfRender(); return; }
     const r = e.target.closest('[data-zpo]'); if (r && window.scrOpenPair) { window.scrOpenPair(r.dataset.zpo, { dir: r.dataset.zdir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') }); }
   });
-  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.mhelp) helpOpen = e.target.open; if (e.target.dataset && e.target.dataset.mhist) histOpen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.mhelp) helpOpen = e.target.open; if (e.target.dataset && e.target.dataset.mhist) histOpen = e.target.open; if (e.target.dataset && e.target.dataset.minfo) infoOpen = e.target.open; }, true);
 })();
