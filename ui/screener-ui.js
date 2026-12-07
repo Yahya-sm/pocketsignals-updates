@@ -34,8 +34,7 @@
   const tfSel = S => `<div class="zbar"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span>${(S.tfs || []).map(tf => `<button class="ztfb ${tf === S.tf ? 'on' : ''}" data-ztf="${tf}">${tf}</button>`).join('')}</div>`;
   // 01.12.2026 (user): strongest first; a row tap opens the pair in Pocket Option on M1; "skew holds N min".
   const byStrength = (a, k) => [...a].sort((x, y) => (y[k] == null ? -1 : Math.abs(y[k] - (k === 'pct' ? 50 : 0))) - (x[k] == null ? -1 : Math.abs(x[k] - (k === 'pct' ? 50 : 0))));
-  const sinceTxt = r => { if (!r.since) return ''; const m = Math.floor((Date.now() - r.since) / 60000);
-    return `<small class="zsince ${r.skew > 0 ? 'zu' : 'zd'}">${m < 1 ? T('только что', 'gerade eben', 'just now') : T(`уже ${m} мин`, `seit ${m} min`, `for ${m} min`)}</small>`; };
+  const sinceTxt = r => r.since ? `<small class="zsince ${r.skew > 0 ? 'zu' : 'zd'}">${psAge(r.since)}</small>` : ''; // 07.12.2026: running m:ss
   // 02.12.2026 (user): «in one direction» in the pair list – under the badge a small line: how many of the chosen timeframes
   // (from M1 on) have MA10/20/50 pointing the same way; pairs where all of them agree come first. Settings in a thin spoiler.
   const alLine = r => { const a = r.al; if (!a || !a.n) return '';
@@ -68,9 +67,8 @@
   function stairsHtml(S) {
     const St = S.stairs || { rows: [], tf: 'M1', n: 2, k: 2 };
     const PH = { PULL: ['zsp', T('откат', 'Rücksetzer', 'pullback')], DEEP: ['zsd', T('глубокий откат', 'tiefer Rücksetzer', 'deep pullback')], TOP: ['zst', T('у вершины', 'am Hoch', 'at the top')], IMPULSE: ['zsi', T('новая ступень', 'neue Stufe', 'new step')] };
-    const ago = t => { if (!t) return ''; const m = Math.max(0, Math.round(Date.now() / 60000 - t / 60)); return m < 60 ? m + ' ' + T('мин', 'min', 'min') : Math.round(m / 60) + ' ' + T('ч', 'h', 'h'); };
     const rows = St.rows.map(r => { const [cl, txt] = PH[r.phase] || ['', r.phase], up = r.dir > 0;
-      return `<div class="zstr" data-zpo="${esc(r.symbol)}" data-zdir="${up ? 'CALL' : 'PUT'}"><b>${esc(r.name)}</b><span class="zsdir ${up ? 'up' : 'dn'}">${up ? '↗' : '↘'} ${r.steps + 1} ${T('ступ.', 'Stufen', 'steps')}</span><span class="zsph ${cl}">${txt}${r.phase === 'IMPULSE' ? '' : ' ' + r.pct + '%'}</span>${r.q != null ? `<em class="zsq" title="${T('прямота лесенки', 'Geradheit', 'straightness')}">${r.q}%</em>` : ''}<small>${ago(r.since)}</small></div>`; }).join('');
+      return `<div class="zstr" data-zpo="${esc(r.symbol)}" data-zdir="${up ? 'CALL' : 'PUT'}"><b>${esc(r.name)}</b><span class="zsdir ${up ? 'up' : 'dn'}">${up ? '↗' : '↘'} ${r.steps + 1} ${T('ступ.', 'Stufen', 'steps')}</span><span class="zsph ${cl}">${txt}${r.phase === 'IMPULSE' ? '' : ' ' + r.pct + '%'}</span>${r.q != null ? `<em class="zsq" title="${T('прямота лесенки', 'Geradheit', 'straightness')}">${r.q}%</em>` : ''}<small title="${T('лесенка замечена', 'Treppe erkannt', 'staircase found')}">${r.seen ? psAge(r.seen) : ''}</small></div>`; }).join('');
     const tfs = ['M1', 'M2', 'M3', 'M5', 'M15'].map(x => `<button class="ztfb ${St.tf === x ? 'on' : ''}" data-zstf="${x.slice(1)}">${x}</button>`).join('');
     const st = (k, txt) => `<span class="zstp"><button data-zstep="${k}|-1">−</button><b>${txt}</b><button data-zstep="${k}|1">+</button></span>`;
     return `<details class="zsmd zpset" ${stOpen ? 'open' : ''} data-zstopen="1"><summary>⚙ ${St.tf} · ${T('от', 'ab', 'from')} ${St.n + 1} ${T('ступеней', 'Stufen', 'steps')}</summary>`
@@ -147,7 +145,7 @@
     if (on && S.auto && nw.length && typeof autoOpenPair === 'function') { const x = nw[nw.length - 1], p = x.dir > 0 ? x.pct : 100 - x.pct;
       autoOpenPair(x.symbol, '', x.dir > 0, { dir: x.dir > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + ' ' + x.tf + ' ' + p + '%' }); }
     for (const x of f) { if (seen.has(x.id)) continue; seen.add(x.id); if (!S.alert || !on) continue;
-      try { beep(x.dir > 0 ? 'rise' : 'fall'); } catch {}
+      try { ringAlert(`${x.name} ${x.dir > 0 ? '▲' : '▼'}`, T('Скринер', 'Screener', 'Screener') + ` ${x.tf} ${x.dir > 0 ? x.pct : 100 - x.pct}%`, x, x.dir > 0 ? 'rise' : 'fall'); } catch {}
       try { toast(`${x.name} · ${x.tf}: ${x.dir > 0 ? x.pct : 100 - x.pct}% ${x.dir > 0 ? T('индикаторов вверх', 'Indikatoren hoch', 'indicators up') : T('индикаторов вниз', 'Indikatoren runter', 'indicators down')}`); } catch {} }
   }
   // 06.12.2026: the home cards open «Скринер» (any sub-tab but the stairs) or «Лесенка» (stairs only)

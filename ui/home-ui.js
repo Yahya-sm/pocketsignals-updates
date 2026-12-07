@@ -7,8 +7,9 @@
   const T = (ru, de, en) => (LANG === 'de' ? de : LANG === 'en' ? en : ru);
   let mod = null, view = 'home';
   try { mod = localStorage.getItem('psMod') || null; } catch {}
-  // no module opened yet (first start) = everything rings as before
-  window.psModOn = k => !mod || mod === k;
+  // 07.12.2026 (user): notifications / sounds / chart switching ONLY from the opened strategy. «←» / «Главная» closes it = silence.
+  // Leaving the app (screen off, closed) keeps it open: it goes on notifying and the next start opens it again.
+  window.psModOn = k => mod === k;
   window.psStrat = null;
   // 06.12.2026 (user): live minutes:seconds since the signal (0:07, 2:35 …), over an hour h:mm:ss
   const ago = ms => { if (!ms) return ''; const t = Math.max(0, Math.floor((Date.now() - ms) / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return '⏱ ' + (h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`); };
@@ -82,7 +83,7 @@
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
   function open(k) { mod = k; view = 'mod'; try { localStorage.setItem('psMod', k); } catch {} apply(); }
-  function home() { view = 'home'; showSection('signals'); apply(); }
+  function home() { view = 'home'; mod = null; try { localStorage.removeItem('psMod'); } catch {} showSection('signals'); apply(); }
 
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-hmod]'); if (c) { e.preventDefault(); open(c.dataset.hmod); return; }
@@ -112,5 +113,5 @@
 
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
   setInterval(() => { try { if (view === 'home' && typeof state !== 'undefined' && state) renderCards(); } catch {} }, 1000); // the timers tick
-  const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); apply(); window.homeRender(); } }, 200);
+  const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && mods().some(m => m.k === mod)) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();

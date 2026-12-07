@@ -1008,3 +1008,8 @@ body:not(.m-strat) #stratSet { display: none !important; }
 #mtfBox .mtfg { display: inline-flex; gap: 2px; align-items: center; }
 #mtfBox .madx i { font-style: normal; font-size: 10px; color: var(--muted); margin-right: 1px; }
 #mtfBox .chip.mini { padding: 2px 5px; font-size: 12px; min-height: 0; }
+/* 07.12.2026: running m:ss since the signal; one-line win rate in Тренд→откат */
+.psage { font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#mtfBox .mage { color: var(--text); font-weight: 600; }
+.mstat1 { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.mstat1 b { color: var(--text); }

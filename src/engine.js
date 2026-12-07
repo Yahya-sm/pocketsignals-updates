@@ -460,6 +460,10 @@ class Engine extends EventEmitter {
       if (!c || c.length < 40) continue;
       const r = STAIRS.stairs(c, { n, k, ret, even, r2 }); if (r) rows.push({ symbol: a.symbol, name: a.name, payout: a.payout, ...r });
     }
+    // 07.12.2026: since when this staircase is in the list (for the running m:ss)
+    const seen = this._stairSeen || new Map(), keep = new Map();
+    for (const r of rows) { const key = r.symbol + '|' + r.dir + '|' + tf; r.seen = seen.get(key) || Date.now(); keep.set(key, r.seen); }
+    this._stairSeen = keep;
     const ord = { PULL: 0, DEEP: 1, TOP: 2, IMPULSE: 3 };
     rows.sort((x, y) => ord[x.phase] - ord[y.phase] || y.steps - x.steps);
     return { tf: 'M' + tf, n, k, ret, even, r2, rows };
@@ -534,7 +538,10 @@ class Engine extends EventEmitter {
     for (const a of list) {
       const H = M.htf.get(a.symbol) || { dir: 0, why: 'нет данных' }, prev = M.pairs.get(a.symbol);
       const r = MTF.step(prev, live.get(a.symbol), H, P, now);
-      M.pairs.set(a.symbol, { ...r, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir || H.htfDir || 0, ok: !!H.dir, tfd: M.tfd.get(a.symbol) || [], adx: H.adx, signal: undefined });
+      // 07.12.2026 (user): since when the pair is ready to enter / since the signal
+      const readyAt = r.state === 'READY_TO_TRIGGER' ? (prev && prev.readyAt) || now : null;
+      const sigAt = r.signal ? now : r.state === 'COOLDOWN' && prev ? prev.sigAt || null : null;
+      M.pairs.set(a.symbol, { ...r, readyAt, sigAt, symbol: a.symbol, name: a.name, payout: a.payout, htfDir: H.dir || H.htfDir || 0, ok: !!H.dir, tfd: M.tfd.get(a.symbol) || [], adx: H.adx, signal: undefined });
       if (r.signal) {
         M.log.push({ id: a.symbol + '|' + now, t: now, symbol: a.symbol, name: a.name, payout: a.payout, dir: r.signal.dir > 0 ? 'CALL' : 'PUT', price: r.signal.price,
           score: r.signal.score, strict: P.s, htf: tfs.map(TN).join('+'), parts: r.signal.parts, r1: null, r2: null, r3: null });

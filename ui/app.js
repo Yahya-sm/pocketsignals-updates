@@ -349,7 +349,7 @@ function card(s) {
       ${done && s.result ? resultBadge(s) : `<div class="dir ${s.dir}"><span class="arrow">${s.dir === 'CALL' ? '▲' : '▼'}</span>${s.dir}</div>`}
     </div>
     <div class="sig-now"><div class="timer" data-id="${esc(s.id)}" data-entry="${s.entryTime}" data-exp="${s.expiry}">${timerText(s.entryTime, s.expiry)}</div>
-      <span>${fmtExp(s.expiry)} · ${s.payout}%</span></div>
+      <span>${fmtExp(s.expiry)} · ${s.payout}%${s.entryTime ? ' · ' + psAge(s.entryTime * 1000) : ''}</span></div>
     ${window.labCard ? labCard(s) : ''}
     ${m5Chart(s)}
     ${done ? '' : `<div class="pricehint" data-zone-id="${esc(s.id)}">${priceHint(s)}</div>`}
@@ -1485,3 +1485,9 @@ if (isAndroid) { $('#sessionHint').dataset.i18n = 'session_hint_android'; $('#tv
 applyI18n();
 if (isAndroid && window.AndroidApp.setLabels) window.AndroidApp.setLabels(t('back'));
 connect();
+
+// 07.12.2026 (user): everywhere a small running m:ss since the signal appeared. The markup stays the same on every render
+// (only data-t), the text is filled here, so lists are not rebuilt each second. Before the signal time (entry ahead) = empty.
+window.psAge = ms => `<i class="psage" data-t="${Math.round(ms)}"></i>`;
+setInterval(() => { for (const el of document.querySelectorAll('.psage')) { const t = Math.floor((Date.now() - +el.dataset.t) / 1000); if (t < 0) { el.textContent = ''; continue; }
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'), v = '⏱ ' + (h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`); if (el.textContent !== v) el.textContent = v; } }, 500);
