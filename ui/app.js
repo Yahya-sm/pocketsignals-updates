@@ -147,7 +147,7 @@ function render() {
 
   const s = state.settings;
   if (!$('#settings').contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') {
-    $('#sOn').checked = s.signals_on; $('#sSound').checked = s.sound; $('#sAuto').checked = s.auto_po; $('#sQuick').checked = !!s.quick_trade; $('#sQuickReal').checked = !!s.quick_real; $('#sPoClick').checked = s.po_click_toggle; $('#sMini').checked = s.mini_on_blur;
+    $('#sOn').checked = s.signals_on; $('#sResub').checked = s.resub !== false; if (LANG !== 'ru') { $('#resubName').textContent = LANG === 'de' ? 'Kurse aller Paare nachladen' : 'Refresh prices of all pairs'; $('#resubHint').textContent = LANG === 'de' ? 'Zum Testen aus, wenn der PocketOption-Chart springt' : 'Switch off to test if the PocketOption chart jumps'; } $('#sSound').checked = s.sound; $('#sAuto').checked = s.auto_po; $('#sQuick').checked = !!s.quick_trade; $('#sQuickReal').checked = !!s.quick_real; $('#sPoClick').checked = s.po_click_toggle; $('#sMini').checked = s.mini_on_blur;
     $('#sTvOpen').value = s.tv_open || 'external'; $('#sMiniTf').value = s.mini_tf || 'M5'; $('#sQuotesDemo').checked = !!s.quotes_demo; $('#sOtcRec').checked = s.otc_record !== false;
     { const r = state.otcRec || {}; let extra = ''; if (isAndroid && window.AndroidApp.recInfo) { try { const a = JSON.parse(window.AndroidApp.recInfo()); extra = ' · ' + t('otc_rec_store', { d: a.days, mb: (a.bytes / 1048576).toFixed(1) }); } catch {} } else if (isDesktop && r.dir) extra = ' · ' + r.dir;
       $('#otcRecInfo').textContent = (r.error ? r.error + ' · ' : '') + t('otc_rec_info', { n: r.rows || 0, p: r.pairs || 0 }) + extra; $('#otcExportBtn').hidden = !(isAndroid && window.AndroidApp.recExport); }
@@ -1156,6 +1156,7 @@ document.addEventListener('change', e => {
   const el = e.target, patch = {};
   if (el.id === 'sLang') changeLang(el.value);
   if (el.id === 'sOn') patch.signals_on = el.checked;
+  if (el.id === 'sResub') patch.resub = el.checked;
   if (el.id === 'sSound') patch.sound = el.checked;
   if (el.id === 'sAuto') patch.auto_po = el.checked;
   if (el.id === 'sQuick') patch.quick_trade = el.checked;

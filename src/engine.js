@@ -853,11 +853,13 @@ class Engine extends EventEmitter {
     // than 20 s (at most every 15 s per pair) – each answer brings its last ~10 minutes of prices again.
     // 22.11.2026 (1.0.231: the user's PO chart stopped loading): on the demo session the PO tab uses too, frequent
     // changeSymbol empties the user's chart (seen 09.11 too) – there only the one-off subscription, as before.
+    // 07.12.2026 (user: the PO chart jumps by itself, PC and phone): the engine uses the REAL session, where the repeats go on.
+    // Switch «resub» (default on) to test whether they are the cause.
     this._subAt = this._subAt || new Map();
     const nowS = Date.now() / 1000, shared = /"isDemo"\s*:\s*1/.test(this.po.ssid || '');
     list.filter(a => {
       const t = this.ticks.get(a.symbol), last = t && t.length ? t[t.length - 1][0] : 0;
-      return !this.subscribed.has(a.symbol) || (!shared && nowS - last > 20 && Date.now() - (this._subAt.get(a.symbol) || 0) > 120000);
+      return !this.subscribed.has(a.symbol) || (!shared && this.settings.resub !== false && nowS - last > 20 && Date.now() - (this._subAt.get(a.symbol) || 0) > 120000);
     }).filter((a, i, arr) => !this.subscribed.has(a.symbol) || arr.slice(0, i + 1).filter(b => this.subscribed.has(b.symbol)).length <= 3).forEach((a, i) => { // 22.11.2026: re-subscribe a stale pair at most every 2 min, max 3 per scan
       this.subscribed.add(a.symbol); this._subAt.set(a.symbol, Date.now());
       setTimeout(() => this.po.subscribe(a.symbol), i * 150);
@@ -1665,7 +1667,7 @@ class Engine extends EventEmitter {
         assets_off: this.settings.assets_off || [],
         markets: this.marketsForUi(), pairs: this.settings.pairs || [],
         min_strength: this.settings.min_strength || 0, max_per_scan: this.settings.max_per_scan || 0, sig_score_min: Number(this.settings.sig_score_min ?? 75), sig_score_by: this.settings.sig_score_by || {}, sig_per_hour: Number(this.settings.sig_per_hour) || 0, sig_clean_min: Number(this.settings.sig_clean_min) || 0, sig_clean_n: Number(this.settings.sig_clean_n) || 10,
-        market: this.settings.market || 'both', signals_on: this.settings.signals_on !== false, sound: this.settings.sound !== false, auto_po: !!this.settings.auto_po, regime_mode: this.settings.regime_mode || (this.settings.regime_filter ? 'auto' : 'off'),
+        market: this.settings.market || 'both', signals_on: this.settings.signals_on !== false, resub: this.settings.resub !== false, sound: this.settings.sound !== false, auto_po: !!this.settings.auto_po, regime_mode: this.settings.regime_mode || (this.settings.regime_filter ? 'auto' : 'off'),
         ...Object.fromEntries(Object.entries(RG_DEFAULTS).map(([k, d]) => [k, this.settings[k] ?? d])), chaos_skip: this.settings.chaos_skip !== false, po_click_toggle: this.settings.po_click_toggle !== false, scan_interval: this.scanInterval, mini_on_blur: this.settings.mini_on_blur === true, quick_trade: this.settings.quick_trade === true, quick_real: this.settings.quick_real === true, mini_tf: this.settings.mini_tf || 'M5', mkt_level: Number(this.settings.mkt_level) || 0, smart_exp: this.settings.smart_exp === true, quotes_demo: this.settings.quotes_demo === true, show_m5: this.settings.show_m5 !== false, trend_tfs: this.trendMinutes.map(m => 'M' + m), otc_record: this.settings.otc_record !== false, trend_filter: !!this.settings.trend_filter,
         deposit: Number(this.settings.deposit) || 1000,
         po_start_mode: this.settings.po_start_mode || 'last', tv_open: this.settings.tv_open === 'app' ? 'app' : 'external', po_last_mode: this.settings.po_last_mode || null,

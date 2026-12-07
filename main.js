@@ -56,29 +56,6 @@ h.style.cssText='position:fixed;'+(p?'left:'+p[0]+';top:'+p[1]+';':'left:50%;top
 h.replaceChildren();const t=document.createElement('span');t.textContent=${JSON.stringify(txt)};const x=document.createElement('b');x.id='__psX';x.textContent=' ✕';x.style.cssText='cursor:pointer;margin-left:6px;opacity:.8';x.onclick=()=>h.remove();h.append(t,x);
 clearTimeout(window.__psMarkT);window.__psMarkT=setTimeout(()=>h.remove(),${ms});})()`;
 }
-// 06.12.2026 (user: support / resistance lines on the PO chart for «Тренд → откат»): PROBE, temporary. Before drawing a line at a
-// price we must know where the PO chart puts a price on the screen. After the chart has loaded / switched, up to 6 times per run,
-// it records the chart's structure: canvases (size, place), elements whose text is a price (≥ 3 decimals: the price scale,
-// the current price label) with their place and classes, twice 3 s apart, plus the engine's last price of the pair. Nothing
-// is clicked; no balances / names (2-decimal amounts do not match). File: <userData>/data/po-probe.json.
-let probeN = 0;
-const PROBE_JS = `(()=>{const R=e=>{const r=e.getBoundingClientRect();return[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)];};
-const cls=e=>{const a=[];for(let i=0;i<3&&e&&e!==document.body;i++,e=e.parentElement)a.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):''));return a.join(' < ');};
-const cv=[...document.querySelectorAll('canvas')].map(c=>({r:R(c),w:c.width,h:c.height,c:cls(c)})).filter(x=>x.r[2]>50&&x.r[3]>50);
-const px=[];for(const e of document.querySelectorAll('body *')){if(e.children.length)continue;const t=(e.textContent||'').trim();if(/^\d{1,6}[.,]\d{3,6}$/.test(t)){const r=R(e);if(r[2]&&r[3])px.push({t,r,c:cls(e)});}if(px.length>=120)break;}
-const svg=[...document.querySelectorAll('svg')].map(e=>({r:R(e),c:cls(e)})).filter(x=>x.r[2]>200&&x.r[3]>150).slice(0,5);
-return{vw:innerWidth,vh:innerHeight,dpr:devicePixelRatio,path:location.pathname,sym:(document.querySelector('.current-symbol')||{}).textContent||'',cv,svg,px};})()`;
-function probePo(symbol) {
-  if (probeN >= 6 || !poWin || poWin.isDestroyed()) return; probeN++;
-  const tk = engine.ticks && engine.ticks.get(symbol), last = tk && tk.length ? +tk[tk.length - 1][1] : null;
-  const take = () => poWin.webContents.executeJavaScript(PROBE_JS).catch(e => ({ err: String(e) }));
-  take().then(a => new Promise(r => setTimeout(r, 3000)).then(take).then(b => {
-    const f = path.join(app.getPath('userData'), 'data', 'po-probe.json');
-    let all = []; try { all = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
-    all.push({ at: new Date().toISOString(), symbol, enginePrice: last, a, b }); fs.writeFileSync(f, JSON.stringify(all.slice(-10), null, 1));
-    engine.po._log && engine.po._log(`PO-Probe ${probeN}: ${(a && a.cv || []).length} canvas, ${(a && a.px || []).length} Preis-Labels → po-probe.json`);
-  })).catch(() => {});
-}
 function showMark() { if (poWin && !poWin.isDestroyed()) poWin.webContents.executeJavaScript(markScript(poMark)).catch(() => {}); }
 // 04.12.2026 (user: the whole PO chart jumps now and then): an automatic switch (radar / patterns / auto_po) to a pair the
 // PO list does not find reloaded the whole page each time (~once a minute with radar ⇄). Automatic = no reload.
@@ -100,7 +77,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
     }).catch(() => {});
   };
   if (poWin && !poWin.isDestroyed()) {
-    poWin.show(); poWin.focus(); if (mark) setTimeout(showMark, 600); if (symbol) setTimeout(() => probePo(symbol), 5000);
+    poWin.show(); poWin.focus(); if (mark) setTimeout(showMark, 600);
     if (withTimeframe) { setTimeout(() => poWin.webContents.reload(), 700); return; } // give the server time to store it
     if (/pocketoption\.com\/.+\/cabinet/.test(poWin.webContents.getURL()) && !poWin.webContents.isLoading()) run(!auto);
     else poTradeDir = null; // page not ready: no trade seconds later
@@ -120,7 +97,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
   poWin.webContents.on('did-navigate', (_e, url) => rememberPoMode(url));
   poWin.webContents.on('did-navigate-in-page', (_e, url) => rememberPoMode(url));
   // Wait for the trading UI (the user may need to log in once; the session is kept).
-  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); if (symbol) setTimeout(() => probePo(symbol), 6000); } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
+  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
   poWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 

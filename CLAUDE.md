@@ -388,3 +388,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 07.12.2026: running m:ss since the signal (window.psAge in app.js, .psage[data-t]): strategy cards, screener skew rows, stairs (engine r.seen), Тренд→откат rows (readyAt / sigAt) and history. mtf win-rate = one line (n shown as won/checked, «все уровни» removed).
 
 - 07.12.2026: notifications only from the open module (psModOn = mod === k); ← / Главная clears it; stored module reopens on start; mtf and screener now use ringAlert (system notification). Stairs has no notifications.
+
+- 07.12.2026: setting «resub» (default on) switches off the periodic changeSymbol re-subscription (test for the self-jumping PO chart, REAL session). PO probe removed from main.js.
