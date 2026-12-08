@@ -1515,7 +1515,6 @@ if (!isDesktop && !isAndroid) $('#autoRow').hidden = true;
 if (isAndroid) { $('#sessionHint').dataset.i18n = 'session_hint_android'; $('#tvRow').hidden = false; }
 applyI18n();
 if (isAndroid && window.AndroidApp.setLabels) window.AndroidApp.setLabels(t('back'));
-connect();
 
 // 07.12.2026 (user): everywhere a small running m:ss since the signal appeared. The markup stays the same on every render
 // (only data-t), the text is filled here, so lists are not rebuilt each second. Before the signal time (entry ahead) = empty.
@@ -1526,3 +1525,7 @@ const psTick = () => { for (const el of document.querySelectorAll('.psage')) { c
   const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'), v = '⏱ ' + (h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`); if (el.textContent !== v) el.textContent = v; } };
 setInterval(psTick, 500);
 new MutationObserver(list => { if (list.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('.psage') || n.querySelector('.psage'))))) psTick(); }).observe(document.body, { childList: true, subtree: true });
+
+// 08.12.2026: must stay the very last line. On the phone connect() renders at once; whatever is defined below it did not exist
+// yet (psAge) – app.js stopped and trend, screener lists, stairs and patterns went dead as soon as a signal was running.
+connect();
