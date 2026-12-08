@@ -770,24 +770,27 @@ function dirBadge(sig, exp) {
 // 08.12.2026 (user: «везде»): not a signal = grey «⏳» plaque (levels, direction in words); CALL / PUT colours only for signals.
 const psWait = (note, dir) => '⏳ ' + ([note, dir ? (dir === 'CALL' ? (LANG === 'de' ? 'auf' : LANG === 'en' ? 'up' : 'вверх') : (LANG === 'de' ? 'ab' : LANG === 'en' ? 'down' : 'вниз')) : ''].filter(Boolean).join(' · ') || (LANG === 'de' ? 'Level' : LANG === 'en' ? 'levels' : 'уровни'));
 const psNote = b => String(b || '').replace(/ ?(CALL|PUT)/, '');
-// 08.12.2026 (user): phone plaque – text, running age of a signal, below it M1 M5 M15 (up white, down red). Updated each
-// second while it is up; a plaque the user tapped away stays away (updateDirBadge does nothing then).
-let psPlaque = null;
-function psPlaqueHtml(p) {
-  let tfd = [];
-  try { const x = p.sym && window.LocalEngine ? window.LocalEngine.act({ action: 'tfdirs', symbol: p.sym }) : null; tfd = (x && x.tfd) || []; } catch {}
+// 08.12.2026 (user): phone plaque – text, running age of a signal, below it M1 M5 M15 (up white, down red). It belongs to its
+// pair: the Android side reports the pair on the PocketOption chart every second (__psPair); hidden on another pair, back on
+// return; a tap closes it (__psClosed). A signal turns grey when its time is over.
+const psPlaques = {};
+let psShown = null, psLast = null;
+const psAct = sym => { try { return (sym && window.LocalEngine && window.LocalEngine.act({ action: 'tfdirs', symbol: sym })) || {}; } catch { return {}; } };
+function psDraw(name) {
+  const p = psPlaques[name], A = window.AndroidApp; if (!A) return;
+  if (!p) { if (psShown && A.hideDirBadge) { A.hideDirBadge(); psShown = null; } return; }
+  const wait = p.text.startsWith('⏳'), old = !wait && Date.now() > p.liveUntil, grey = wait || old;
   const s = p.since ? Math.max(0, Math.floor((Date.now() - p.since) / 1000)) : null;
-  const head = esc(p.text) + (s == null ? '' : ` ⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-  const row = tfd.map(x => `<font color="${x.d > 0 ? '#ffffff' : x.d < 0 ? '#ff4d4d' : '#999999'}">&#160;${x.tf}${x.d > 0 ? '▲' : x.d < 0 ? '▼' : '–'}&#160;</font>`).join('');
-  return head + (row ? `<br><small><span style="background-color:#111111">${row}</span></small>` : '');
+  const head = esc((old ? '⏳ был ' : '') + p.text) + (s == null || wait ? '' : ` ⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+  const row = (psAct(p.sym).tfd || []).map(x => `<font color="${x.d > 0 ? '#ffffff' : x.d < 0 ? '#ff4d4d' : '#999999'}">&#160;${x.tf}${x.d > 0 ? '▲' : x.d < 0 ? '▼' : '–'}&#160;</font>`).join('');
+  const html = head + (row ? `<br><small><span style="background-color:#111111">${row}</span></small>` : ''), key = name + '|' + grey;
+  if (psShown !== key) { A.setDirBadge(html, !!p.up, 0); psShown = key; } else if (A.updateDirBadge) A.updateDirBadge(html);
 }
 function psBadge(sym, text, up, sec, since) {
-  try { psPlaque = { sym, text, since: since || 0, until: Date.now() + sec * 1000 }; window.AndroidApp.setDirBadge(psPlaqueHtml(psPlaque), !!up, sec); } catch {}
+  try { const name = psAct(sym).name || sym; psPlaques[name] = { sym, text, up, since: since || 0, liveUntil: Date.now() + sec * 1000 }; psLast = name; psShown = null; psDraw(name); } catch {}
 }
-setInterval(() => {
-  if (!psPlaque || Date.now() > psPlaque.until || !window.AndroidApp || !window.AndroidApp.updateDirBadge) return;
-  try { window.AndroidApp.updateDirBadge(psPlaqueHtml(psPlaque)); } catch {}
-}, 1000);
+window.__psPair = cur => { try { psDraw(cur ? String(cur).trim() : psLast); } catch {} };
+window.__psClosed = () => { if (psShown) delete psPlaques[psShown.split('|')[0]]; psShown = null; };
 // Opened from the notification's PocketOption button (user 14.11.2026: the badge was missing on some pairs):
 // the newest signal of that pair from the last 10 minutes.
 window.__dirBadgeFor = sym => {

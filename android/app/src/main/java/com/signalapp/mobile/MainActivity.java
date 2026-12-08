@@ -84,6 +84,16 @@ public class MainActivity extends Activity {
         } }, 10000);
     }
 
+    // 08.12.2026: the pair on the PocketOption chart, so the direction plaque shows only on its own pair.
+    void watchPoPair() {
+        po.postDelayed(new Runnable() { public void run() {
+            if (po.getVisibility() == View.VISIBLE)
+                po.evaluateJavascript("(function(){var e=document.querySelector('.current-symbol');return e?e.textContent:null})()",
+                    v -> signals.evaluateJavascript("window.__psPair&&window.__psPair(" + (v == null ? "null" : v) + ")", null));
+            po.postDelayed(this, 1000);
+        } }, 3000);
+    }
+
     String startUrl() {
         String m = poForcedMode != null ? poForcedMode : getSharedPreferences("app", MODE_PRIVATE).getString("po_mode", null);
         // No stored account → demo (the old engine setting po_last_mode could still say "real" from earlier versions).
@@ -288,7 +298,7 @@ public class MainActivity extends Activity {
                     case android.view.MotionEvent.ACTION_UP:
                         if (moved) getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putFloat("dir_x", v.getX() / Math.max(1, root.getWidth())).putFloat("dir_y", v.getY() / Math.max(1, root.getHeight())).apply();
-                        else { dirText = null; v.setVisibility(View.GONE); }
+                        else { dirText = null; v.setVisibility(View.GONE); signals.evaluateJavascript("window.__psClosed&&window.__psClosed()", null); }
                         return true;
                 }
                 return false;
@@ -300,6 +310,7 @@ public class MainActivity extends Activity {
         // PocketOption loads once the app has said demo or real (setPoStart); fallback after 5 s.
         root.postDelayed(() -> { if (po.getUrl() == null) po.loadUrl(startUrl()); }, 5000);
         watchPoAccount();
+        watchPoPair();
 
         handleAction(getIntent()); // app was started from a notification button
 
@@ -412,6 +423,11 @@ public class MainActivity extends Activity {
         public boolean getBackground() { return bgOn(); }
 
         // Direction badge shown over PocketOption (see onCreate). up = CALL; hideSec: hide after this many seconds.
+        @JavascriptInterface
+        public void hideDirBadge() {
+            runOnUiThread(() -> { dirText = null; dirBadge.setVisibility(View.GONE); });
+        }
+
         @JavascriptInterface
         public void updateDirBadge(String html) { // 08.12.2026: running time and M1/M5/M15 arrows of the shown plaque
             runOnUiThread(() -> { if (dirText != null) dirBadge.setText(android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)); });

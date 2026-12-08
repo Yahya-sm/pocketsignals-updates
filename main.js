@@ -38,42 +38,54 @@ function rememberPoMode(url) {
 // withTimeframe: the chart timeframe was saved into the account too; the page picks it up by reloading.
 // exp: expiry in seconds to set in the trading panel after the switch (0 = leave it); used once.
 // trade: 'CALL' / 'PUT' from the card button ⚡ – used once, never after a reload (the moment would be gone).
-let poExp = 0, poLang = 'ru', poTradeDir = null, poMark = null;
-// 27.11.2026 (user): plaque over the PocketOption chart (like on the phone) – ▲ CALL / ▼ PUT, pair, price, expiry; stays until
-// the expiry + 1 min, also after a page reload; a click on it hides it.
-// the M1 / M5 / M15 row: up white, down red, flat grey; only fills an existing plaque (a closed one stays closed)
-function tfScript(tfd) {
-  return `(()=>{const r=document.getElementById('__psTf');if(!r)return;r.replaceChildren(...${JSON.stringify(tfd || [])}.map(x=>{const s=document.createElement('span');s.textContent=x.tf+(x.d>0?'▲':x.d<0?'▼':'–');s.style.cssText='margin:0 3px;color:'+(x.d>0?'#fff':x.d<0?'#ff4d4d':'#999');return s;}));})()`;
+let poExp = 0, poLang = 'ru', poTradeDir = null;
+// 08.12.2026 (user): the plaque belongs to its pair – it stays until ✕, is hidden while the chart shows another pair and
+// comes back on return. A signal turns grey («был CALL») when its time is over. One plaque element, a map pair → data.
+const poMarks = {};
+function tfScript(name, tfd) {
+  return `(()=>{const d=(window.__psM||{})[${JSON.stringify(name)}];if(d)d.tfd=${JSON.stringify(tfd || [])};})()`;
 }
 function markScript(m) {
-  if (!m || Date.now() / 1000 > m.until) return "(()=>{const h=document.getElementById('__psMark');if(h)h.remove();})()";
-  const up = m.dir === 'CALL', fmt = s => s >= 60 ? (s % 60 ? (s / 60).toFixed(1) : s / 60) + 'м' : s + 'с';
-  // 08.12.2026 (user): no levels / price / expiry – CALL or PUT with the running age of the signal, below M1 M5 M15.
-  const txt = m.wait ? '⏳ ' + ([m.note, m.dir ? (up ? 'вверх' : 'вниз') : ''].filter(Boolean).join(' · ') || 'пара') : up ? '▲ CALL' : '▼ PUT';
-  const ms = Math.max(1000, Math.round((m.until - Date.now() / 1000) * 1000));
-  // 03.12.2026 (user): small, can be dragged anywhere (position remembered in this window), ✕ hides it.
-  return `(()=>{let h=document.getElementById('__psMark');if(!h){h=document.createElement('div');h.id='__psMark';h.title='перетащите мышью; ✕ — скрыть';document.body.appendChild(h);
+  if (!m) return '';
+  const up = m.dir === 'CALL', word = m.dir ? (up ? 'вверх' : 'вниз') : '';
+  const d = { id: m.id || 0, wait: !!m.wait, up, text: m.wait ? '⏳ ' + ([m.note, word].filter(Boolean).join(' · ') || 'пара') : up ? '▲ CALL' : '▼ PUT',
+    since: m.wait ? 0 : Number(m.since) || 0, liveUntil: Math.round((m.until || 0) * 1000), tfd: m.tfd || [] };
+  return `(()=>{const name=${JSON.stringify(m.name || '')},d=${JSON.stringify(d)};
+if(localStorage.getItem('__psClosed:'+name)===String(d.id))return;
+window.__psM=window.__psM||{};window.__psM[name]=d;window.__psLast=name;
+if(!window.__psDraw){window.__psDraw=()=>{
+const c=document.querySelector('.current-symbol'),key=c?c.textContent.trim():window.__psLast,d=window.__psM[key];
+let h=document.getElementById('__psMark');
+if(!d){if(h)h.style.display='none';return;}
+if(!h){h=document.createElement('div');h.id='__psMark';h.title='перетащите мышью; ✕ — скрыть';
+const t=document.createElement('span'),a=document.createElement('span'),x=document.createElement('b'),row=document.createElement('div');
+a.style.cssText='margin-left:6px';x.id='__psX';x.textContent=' ✕';x.style.cssText='cursor:pointer;margin-left:6px;opacity:.8';
+row.id='__psTf';row.style.cssText='margin-top:2px;background:#111c;border-radius:5px;padding:0 5px;font-size:11px';h.append(t,a,x,row);document.body.appendChild(h);
+x.onclick=()=>{const k=h.dataset.k;localStorage.setItem('__psClosed:'+k,String((window.__psM[k]||{}).id));delete window.__psM[k];h.style.display='none';};
+let p=null;try{p=JSON.parse(localStorage.getItem('__psMarkPos')||'null');}catch(e){}
+h.style.cssText='position:fixed;'+(p?'left:'+p[0]+';top:'+p[1]+';':'left:50%;top:8px;transform:translateX(-50%);')+'z-index:2147483647;padding:3px 6px 3px 9px;border-radius:8px;font:700 12px sans-serif;text-align:center;line-height:1.35;opacity:.92;color:#fff;cursor:move;user-select:none;box-shadow:0 2px 8px #0006';
 let dx=0,dy=0,mv=false;h.addEventListener('mousedown',e=>{if(e.target.id==='__psX')return;mv=true;const r=h.getBoundingClientRect();dx=e.clientX-r.left;dy=e.clientY-r.top;e.preventDefault();});
 addEventListener('mousemove',e=>{if(!mv)return;const x=Math.max(0,Math.min(innerWidth-40,e.clientX-dx)),y=Math.max(0,Math.min(innerHeight-20,e.clientY-dy));h.style.left=x+'px';h.style.top=y+'px';h.style.transform='none';});
 addEventListener('mouseup',()=>{if(!mv)return;mv=false;try{localStorage.setItem('__psMarkPos',JSON.stringify([h.style.left,h.style.top]));}catch(e){}});}
-let p=null;try{p=JSON.parse(localStorage.getItem('__psMarkPos')||'null');}catch(e){}
-h.style.cssText='position:fixed;'+(p?'left:'+p[0]+';top:'+p[1]+';':'left:50%;top:8px;transform:translateX(-50%);')+'z-index:2147483647;padding:3px 6px 3px 9px;border-radius:8px;font:700 12px sans-serif;white-space:pre;text-align:center;line-height:1.35;opacity:.92;color:#fff;cursor:move;user-select:none;box-shadow:0 2px 8px #0006;background:${m.wait ? '#4b5563' : up ? '#16a34a' : '#dc2626'}';
-h.replaceChildren();const t=document.createElement('span');t.textContent=${JSON.stringify(txt)};const x=document.createElement('b');x.id='__psX';x.textContent=' ✕';x.style.cssText='cursor:pointer;margin-left:6px;opacity:.8';x.onclick=()=>h.remove();
-const a=document.createElement('span');a.style.cssText='margin-left:6px';const row=document.createElement('div');row.id='__psTf';row.style.cssText='margin-top:2px;background:#111c;border-radius:5px;padding:0 5px;font-size:11px';h.append(t,a,x,row);
-clearInterval(window.__psMarkI);const since=${m.wait ? 0 : Number(m.since) || 0};if(since){const tick=()=>{const s=Math.max(0,Math.floor((Date.now()-since)/1000));a.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};tick();window.__psMarkI=setInterval(tick,500);}
-${tfScript(m.tfd)};
-clearTimeout(window.__psMarkT);window.__psMarkT=setTimeout(()=>h.remove(),${ms});})()`;
+h.dataset.k=key;h.style.display='';
+const old=!d.wait&&Date.now()>d.liveUntil,s=Math.max(0,Math.floor((Date.now()-d.since)/1000));
+h.style.background=d.wait||old?'#4b5563':d.up?'#16a34a':'#dc2626';
+h.children[0].textContent=(old?'⏳ был ':'')+d.text;
+h.children[1].textContent=d.since?'⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
+h.children[3].replaceChildren(...d.tfd.map(x=>{const e=document.createElement('span');e.textContent=x.tf+(x.d>0?'▲':x.d<0?'▼':'–');e.style.cssText='margin:0 3px;color:'+(x.d>0?'#fff':x.d<0?'#ff4d4d':'#999');return e;}));
+};setInterval(window.__psDraw,500);}
+window.__psDraw();})()`;
 }
-function showMark() { if (poWin && !poWin.isDestroyed()) poWin.webContents.executeJavaScript(markScript(poMark)).catch(() => {}); }
-setInterval(() => { // the arrows follow the market while the plaque is up
-  if (!poMark || !poMark.symbol || Date.now() / 1000 > poMark.until || !engine || !poWin || poWin.isDestroyed()) return;
-  poMark.tfd = engine.tfDirs(poMark.symbol); poWin.webContents.executeJavaScript(tfScript(poMark.tfd)).catch(() => {});
+function showMark() { if (poWin && !poWin.isDestroyed()) for (const m of Object.values(poMarks)) poWin.webContents.executeJavaScript(markScript(m)).catch(() => {}); }
+setInterval(() => { // the arrows follow the market
+  if (!engine || !poWin || poWin.isDestroyed()) return;
+  for (const m of Object.values(poMarks)) if (m.symbol) { m.tfd = engine.tfDirs(m.symbol); poWin.webContents.executeJavaScript(tfScript(m.name, m.tfd)).catch(() => {}); }
 }, 3000);
 // 04.12.2026 (user: the whole PO chart jumps now and then): an automatic switch (radar / patterns / auto_po) to a pair the
 // PO list does not find reloaded the whole page each time (~once a minute with radar ⇄). Automatic = no reload.
 function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null, mark = null, auto = false) {
   if (auto && autoPaused) return; // 04.12.2026: Ctrl pause
-  if (mark) poMark = mark;
+  if (mark && mark.name) { mark.id = Date.now(); delete poMarks[mark.name]; poMarks[mark.name] = mark; for (const k of Object.keys(poMarks).slice(0, -10)) delete poMarks[k]; }
   // If the list has no exact match, reload: the asset was already saved into the account chart.
   // Only a direct switch may reload, so a fresh page load never ends up in a reload loop.
   poTarget = name; // null: just open PocketOption (e.g. to log in)

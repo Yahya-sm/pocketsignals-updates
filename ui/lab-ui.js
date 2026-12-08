@@ -153,6 +153,8 @@
   const openCat = new Set();
   // Star = favourite: the strategy then shows in Settings → Strategies (user 13.11.2026).
   const favBtn = id => { const on = (state.settings.favorites || []).includes(id); return `<button class="favstar${on ? ' on' : ''}" data-favstrat="${id}" title="${t(on ? 'fav_remove' : 'fav_add')}">${on ? '★' : '☆'}</button>`; };
+  // 08.12.2026 (user): «Активные стратегии» – only the switched-on ones in the lab catalogue.
+  let catActive = false; try { catActive = localStorage.getItem('catActive') === '1'; } catch {}
   function renderCatalog() {
     const el = document.getElementById('catalogBox'); if (!el || !lab() || !isActive('catalog') || editing('catalog')) return;
     const L = lab(), on = new Set(state.settings.strategies || []);
@@ -177,12 +179,16 @@
     };
     // Old strategies (pin bars, market, trend M5): same status badge, win rate and n= as the lab ones (user 15.11.2026),
     // from the lasting per-strategy tally (engine._labStats) – kept while the strategy is switched off.
-    const legacyHtml = legacy.map(s => {
+    const legacyHtml = legacy.filter(s => !catActive || on.has(s.key)).map(s => {
       const sg = ((L.stats || {})[s.key] || {}).signals || { w: 0, n: 0 }, vd = verdict(sg, 80);
       return `<div class="catitem"><div class="cathead">${favBtn(s.key)}<div class="catname"><b>${esc(tr(s.names))}</b><small>${esc(s.key)}</small></div>
       <div class="catright"><span class="tag">${t(on.has(s.key) ? 'cat_impl' : 'cat_off')}</span><span class="num v-${vd.v}">${vd.ci ? pct(vd.ci.rate) + ' %' : '–'} <small>n=${sg.n}</small></span><input type="checkbox" class="sw" data-caton="${s.key}" ${on.has(s.key) ? 'checked' : ''}></div></div></div>`;
     }).join('');
-    setHtml(el, `<p class="hint">${t('cat_note_wr')}</p>${legacyHtml}${L.catalog.map(item).join('')}`);
+    const n = legacy.filter(s => on.has(s.key)).length + L.catalog.filter(c => on.has(c.id)).length;
+    const chip = (v, label) => `<button type="button" class="chip${catActive === v ? ' active' : ''}" data-catf="${v ? 1 : 0}">${label}</button>`;
+    const chips = `<div class="chips">${chip(false, LANG === 'de' ? 'Alle' : LANG === 'en' ? 'All' : 'Все')}${chip(true, (LANG === 'de' ? 'Aktive Strategien' : LANG === 'en' ? 'Active strategies' : 'Активные стратегии') + ` (${n})`)}</div>`;
+    const list = legacyHtml + L.catalog.filter(c => !catActive || on.has(c.id)).map(item).join('');
+    setHtml(el, chips + `<p class="hint">${t('cat_note_wr')}</p>` + (list || `<p class="empty">${LANG === 'de' ? 'Keine Strategie eingeschaltet' : LANG === 'en' ? 'No strategy switched on' : 'Нет включённых стратегий'}</p>`));
   }
 
   // ---------- backtest tab ----------
@@ -268,7 +274,8 @@
     const cb = document.getElementById('catalogBox'); if (cb) cb.dataset.h = ''; renderCatalog(); renderStrategies(state.settings);
   }, true);
   document.addEventListener('click', async e => {
-    const el = e.target.closest('[data-acct],[data-tmode],[data-paper],[data-labwhy],[data-cat],[data-lf],#btRun,[data-btexp],#histPick'); if (!el || !state || !state.lab) return;
+    const el = e.target.closest('[data-acct],[data-tmode],[data-paper],[data-labwhy],[data-cat],[data-catf],[data-lf],#btRun,[data-btexp],#histPick'); if (!el || !state || !state.lab) return;
+    if (el.dataset.catf) { catActive = el.dataset.catf === '1'; try { localStorage.setItem('catActive', el.dataset.catf); } catch {} renderCatalog(); return; }
     if (el.dataset.acct) {
       if (el.dataset.acct === state.lab.account) return;
       if (el.dataset.acct === 'REAL' && !confirm(t('real_confirm'))) return;
