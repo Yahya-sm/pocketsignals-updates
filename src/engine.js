@@ -517,10 +517,14 @@ class Engine extends EventEmitter {
     if (!this._mtf) this._mtf = { pairs: new Map(), htf: new Map(), htfAt: 0, tickAt: 0, log: readJson(path.join(DATA, 'mtf_log.json'), []), savedAt: 0, dirty: false };
     const M = this._mtf, P = MTF.params(strict); // 06.12.2026 (user: «ADX должен быть»): own ADX thresholds over S
     if (+s.mtf_adx > 0) P.htfAdx = +s.mtf_adx; P.m1Adx = +s.mtf_adx1 || 0;
+    // 08.12.2026 (user): «strong trend» off (default) = no ADX / EMA-gap demand on the higher TF (14-day test: better and earlier).
+    // On: ADX as above, gap mtf_sep (unset = auto by S, 0 = off).
+    const strong = !!s.mtf_strong, sep = s.mtf_sep == null ? -1 : +s.mtf_sep;
+    if (!strong) { P.htfAdx = 0; P.htfSep = 0; } else if (sep >= 0) P.htfSep = sep;
     if (s.mtf_on && Date.now() - M.tickAt >= 4500) { try { this._mtfTick(P, tfs); } catch (e) { M.err = String(e && e.message || e); } }
     const st = (list, n) => { const v = list.map(e => e['r' + n]).filter(r => r === 'WIN' || r === 'LOSS'); return { w: v.filter(r => r === 'WIN').length, n: v.length }; };
     const mine = M.log.filter(e => e.strict === strict);
-    return { on: !!s.mtf_on, strict, htf: TN(hm), tfs: tfs.map(TN), mid: tfs.includes(5), adx: +s.mtf_adx || 0, adx1: +s.mtf_adx1 || 0, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
+    return { on: !!s.mtf_on, strict, htf: TN(hm), tfs: tfs.map(TN), mid: tfs.includes(5), adx: +s.mtf_adx || 0, adx1: +s.mtf_adx1 || 0, strong, sep, P, auto: !!s.mtf_auto, alert: s.mtf_alert !== false, pay: +s.mtf_pay || 0, err: M.err || null,
       rows: [...M.pairs.values()].sort((a, b) => ({ READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[a.state] - { READY_TO_TRIGGER: 0, WAIT_PULLBACK: 1, COOLDOWN: 2, SEARCH_TREND: 3 }[b.state]) || (b.dir ? 1 : 0) - (a.dir ? 1 : 0)),
       log: M.log.slice(-40).reverse(), stats: { cur: [1, 2, 3].map(n => st(mine, n)), all: [1, 2, 3].map(n => st(M.log, n)) } };
   }
@@ -532,7 +536,7 @@ class Engine extends EventEmitter {
     // 07.12.2026 (user): the highest switched-on TF = the trend (all thresholds), every other switched-on TF must go the same way
     // (direction only). Levels of every switched-on TF (swing highs / lows + the 30-candle extreme) go to step(): no signal into a
     // level that is closer than roomH × ATR of that TF («упёрся в поддержку / сопротивление – хода нет»).
-    const key = P.s + '|' + tfs.join(',') + '|' + P.htfAdx;
+    const key = P.s + '|' + tfs.join(',') + '|' + P.htfAdx + '|' + P.htfSep;
     if (now - M.htfAt >= 60000 || M.htfP !== key) {
       M.htfAt = now; M.htfP = key;
       for (const a of list) {
