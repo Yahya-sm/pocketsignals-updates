@@ -135,18 +135,22 @@ function render() {
   // No (working) PocketOption session yet: ask to log in; the app takes the session over automatically.
   $('#loginBox').hidden = !['no_ssid', 'expired'].includes(state.status) || (!isDesktop && !isAndroid);
 
-  $('#allStats').hidden = histView !== 'all';
-  const sigs = state.signals.filter(s => !s.manual); // own trades without a signal are not signal statistics
-  if (histView === 'all') $('#allStats').innerHTML = `<div class="stats">${statTiles(sigs)}</div>${strategyStats(sigs)}`;
-  $('#hist').hidden = histView !== 'list'; $('#stratStats').hidden = histView !== 'stats'; $('#myStats').hidden = histView !== 'mine'; $('#archStats').hidden = histView !== 'archive';
-  $('#hist').innerHTML = state.signals.map(row).join('') || `<p class="empty">${t('no_history')}</p>`;
-  $('#stratStats').innerHTML = zoneStats(sigs) + strategyStats(sigs);
-  if (histView === 'mine') $('#myStats').innerHTML = myStats();
-  $('#clearBtn').textContent = t(histView === 'mine' ? 'clear_mine' : 'clear_history'); $('#clearBtn').hidden = histView === 'archive';
-  if (histView === 'archive' && $('#archStats').dataset.done !== LANG) { $('#archStats').innerHTML = archiveStats(); $('#archStats').dataset.done = LANG; }
+  // 08.12.2026 (user: the phone is slow): the journal and the settings (~5600 elements) were rebuilt at every update even
+  // while hidden. Now only the open tab is built; switching to a tab renders it at once.
+  if ($('#history').classList.contains('active')) {
+    $('#allStats').hidden = histView !== 'all';
+    const sigs = state.signals.filter(s => !s.manual); // own trades without a signal are not signal statistics
+    if (histView === 'all') $('#allStats').innerHTML = `<div class="stats">${statTiles(sigs)}</div>${strategyStats(sigs)}`;
+    $('#hist').hidden = histView !== 'list'; $('#stratStats').hidden = histView !== 'stats'; $('#myStats').hidden = histView !== 'mine'; $('#archStats').hidden = histView !== 'archive';
+    $('#hist').innerHTML = state.signals.map(row).join('') || `<p class="empty">${t('no_history')}</p>`;
+    $('#stratStats').innerHTML = zoneStats(sigs) + strategyStats(sigs);
+    if (histView === 'mine') $('#myStats').innerHTML = myStats();
+    $('#clearBtn').textContent = t(histView === 'mine' ? 'clear_mine' : 'clear_history'); $('#clearBtn').hidden = histView === 'archive';
+    if (histView === 'archive' && $('#archStats').dataset.done !== LANG) { $('#archStats').innerHTML = archiveStats(); $('#archStats').dataset.done = LANG; }
+  }
 
   const s = state.settings;
-  if (!$('#settings').contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') {
+  if ($('#settings').classList.contains('active') && (!$('#settings').contains(document.activeElement) || document.activeElement.tagName === 'BUTTON')) {
     $('#sOn').checked = s.signals_on; $('#sResub').checked = s.resub !== false; if (LANG !== 'ru') { $('#resubName').textContent = LANG === 'de' ? 'Kurse aller Paare nachladen' : 'Refresh prices of all pairs'; $('#resubHint').textContent = LANG === 'de' ? 'Zum Testen aus, wenn der PocketOption-Chart springt' : 'Switch off to test if the PocketOption chart jumps'; } $('#sSound').checked = s.sound; $('#sAuto').checked = s.auto_po; $('#sQuick').checked = !!s.quick_trade; $('#sQuickReal').checked = !!s.quick_real; $('#sPoClick').checked = s.po_click_toggle; $('#sMini').checked = s.mini_on_blur;
     $('#sTvOpen').value = s.tv_open || 'external'; $('#sMiniTf').value = s.mini_tf || 'M5'; $('#sQuotesDemo').checked = !!s.quotes_demo; $('#sOtcRec').checked = s.otc_record !== false;
     { const r = state.otcRec || {}; let extra = ''; if (isAndroid && window.AndroidApp.recInfo) { try { const a = JSON.parse(window.AndroidApp.recInfo()); extra = ' · ' + t('otc_rec_store', { d: a.days, mb: (a.bytes / 1048576).toFixed(1) }); } catch {} } else if (isDesktop && r.dir) extra = ' · ' + r.dir;
@@ -649,13 +653,31 @@ document.addEventListener('click', e => {
 }, true);
 // 06.12.2026 (user): the same settings block is shown inside the strategy's own module (⚙ in the module bar), so a strategy
 // is set where it is watched – no detour through the settings.
+// 08.12.2026 (user): Spring Bot – under a spoiler, which setting makes it looser or stricter.
+let springOpen = false;
+document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.sphelp) springOpen = e.target.open; }, true);
+function springHelp(x) {
+  if (x.key !== 'spring_bot_otc') return '';
+  const T = (ru, de, en) => (LANG === 'de' ? de : LANG === 'en' ? en : ru), p = x.params;
+  const rows = [
+    [T('Зона сжатия не шире', 'Zone höchstens', 'Zone at most'), p.zone_atr, '↑ 2.5', '↓ 1.8'],
+    [T('Без выбросов больше', 'Ausreißer höchstens', 'Spikes at most'), p.spike_atr, '↑ 1.5', '↓ 1.0'],
+    [T('Мин. свечей в зоне', 'Min. Kerzen', 'Min candles'), p.min_candles_zone, '↓ 3', '↑ 5–6'],
+    [T('Тело пробойной свечи', 'Körper Ausbruch', 'Breakout body'), p.break_body_atr, '↓ 0.7', '↑ 1.0–1.2'],
+    [T('Встречная тень, макс. %', 'Gegendocht max. %', 'Opposite wick max %'), p.max_opposite_wick_pct, '↑ 50', '↓ 25–30'],
+    [T('Фильтр EMA 20/50', 'EMA-Filter 20/50', 'EMA filter 20/50'), p.ma_filter ? T('вкл', 'an', 'on') : T('выкл', 'aus', 'off'), T('выкл', 'aus', 'off'), T('вкл', 'an', 'on')],
+  ];
+  return `<details class="setfold sphelp" data-sphelp="1"${springOpen ? ' open' : ''}><summary>${T('Как сделать чаще или строже', 'Häufiger oder strenger', 'More often or stricter')}</summary>
+    <table><tr><th>${T('Настройка', 'Einstellung', 'Setting')}</th><th>${T('Сейчас', 'Jetzt', 'Now')}</th><th>${T('Чаще', 'Häufiger', 'More')}</th><th>${T('Строже', 'Strenger', 'Stricter')}</th></tr>${rows.map(r => `<tr>${r.map(v => `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</table>
+    <p class="hint">${T('Где менять: зона, выбросы и число свечей — «Диапазон / сжатие»; тело и тень — «Свечи и паттерны»; фильтр — «EMA — скользящие средние». Меняйте по одной настройке и смотрите час-два. Сильнее всего на количество влияют фильтр EMA (включить — примерно вдвое меньше сигналов), тело пробоя и ширина зоны. Строже — значит реже: на проверке за 14 дней побед было около 50 % и при строгих, и при мягких настройках. Вернуть как было — кнопка «По умолчанию» внизу.', 'Immer nur eine Einstellung ändern. Strenger heißt seltener, nicht genauer: im 14-Tage-Test rund 50 % Treffer bei allen Varianten.', 'Change one setting at a time. Stricter means rarer, not more accurate: about 50 % wins in a 14-day test for every variant.')}</p></details>`;
+}
 function stratBody(x, s) {
   return `      <div class="tfs">${TFS.map(t => `<label><input type="checkbox" data-tf="${x.key}" value="${t}" ${x.tfs.includes(t) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       <label class="prow"><span>🔔 ${t('sound_pick')}</span><select data-sound="${x.key}">${(window.SOUND_KEYS || []).map(k => `<option value="${k}"${soundOf(x.key) === k ? ' selected' : ''}>${t('snd_' + k)}</option>`).join('')}</select></label>
       ${(x.presets || []).length && !(x.key === 'n_sharp' && x.params.sharp_on_rev === false) ? `<div class="presets"><small>${t('presets')} · ${t('presets_multi')}</small>${x.presets.map((pr, n) =>
         `<button class="chip${(x.activePresets || []).includes(n) ? ' active' : ''}" data-preset="${x.key}" data-pn="${n}">${(x.activePresets || []).includes(n) ? '✓ ' : ''}${n + 1} · ${esc(tr(pr.name))}</button>`).join('')}</div>` : ''}
       ${x.key === 'n_sharp' && x.params.sharp_on_rev === false ? '' : testTable(x)}
-      ${scoreRow(x.key)}${modeSpoilers(x)}${paramRows(x)}
+      ${springHelp(x)}${scoreRow(x.key)}${modeSpoilers(x)}${paramRows(x)}
       <button class="btn ghost wide" data-reset="${x.key}">${t('defaults')}</button>`;
 }
 let stratSetOpen = false;
@@ -1118,6 +1140,7 @@ document.addEventListener('click', e => {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === el.dataset.tab));
     $('main').scrollTop = 0;
     if (el.dataset.tab === 'signals') showFresh();
+    if (el.dataset.tab === 'history' || el.dataset.tab === 'settings') render();
   }
   if (el.id === 'newPill') showFresh();
   if (el.id === 'rgReset') call({ action: 'settings', patch: { rg_adx: 25, rg_slope: 0.08, rg_dist: 2, rg_range_adx: 25, rg_chaos_atr: 2, rg_spike: 3.5, rg_vol: 0.7 } });

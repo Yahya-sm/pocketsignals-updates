@@ -28,6 +28,13 @@ const CATEGORY = { currency: 'forex', cryptocurrency: 'po_crypto', commodity: 'p
 
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
 function writeJson(file, data) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(file, JSON.stringify(data, null, 1)); }
+// 08.12.2026 (user: the phone starts and switches slowly): the journal was 4 MB, read at every start and rewritten at every
+// signal. Closed signals older than the 30 newest lose the mini chart and long explanations (the screen never showed them),
+// and the file is written without indentation.
+function writeSignals(file, list) {
+  list.forEach((s, i) => { if (i >= 30 && s.result) { delete s.m1; delete s.m5; delete s.adTf; delete s.recWhy; delete s.recShort; delete s.adxLive; delete s.tv; } });
+  fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(file, JSON.stringify(list));
+}
 
 function loadSsid(config) {
   if (config.ssid) return config.ssid;
@@ -279,6 +286,7 @@ class Engine extends EventEmitter {
     this.paramLogFile = path.join(DATA, 'param-log.json');
     this.paramLog = readJson(this.paramLogFile, []); // who, when, what: old → new (parameters and mode/account switches)
     this.signals = readJson(this.signalsFile, []);
+    if (this.signals.some((s, i) => i >= 30 && s.result && s.m1)) writeSignals(this.signalsFile, this.signals); // slim the old file once
     this.assets = new Map();     // symbol -> { symbol, name, type, payout, active, key, otc, category }
     this.candles = new Map();     // symbol -> closed candles
     this.trendCandles = new Map(); // "symbol|minutes" -> { at, candles } in a trend timeframe
@@ -670,7 +678,7 @@ class Engine extends EventEmitter {
       if (now >= s.entryTime) { s.entryZone = zone; s.entryOff = off; s.entryLive = last[1]; delete s.live; changed = save = true; }
       else if (!s.live || s.live.off !== off) { s.live = { off, zone }; changed = true; }
     }
-    if (save) writeJson(this.signalsFile, this.signals);
+    if (save) writeSignals(this.signalsFile, this.signals);
     return changed;
   }
 
@@ -1114,7 +1122,7 @@ class Engine extends EventEmitter {
     this.signals.unshift(sig); this.signalsLogged = (this.signalsLogged || 0) + 1;
     // The newest 300, plus the user's own trades (marked "taken") that are older – their statistics stay.
     this.signals = this.signals.slice(0, 300).concat(this.signals.slice(300).filter(x => x.mine).slice(0, 1000));
-    writeJson(this.signalsFile, this.signals);
+    writeSignals(this.signalsFile, this.signals);
     this.emit('signal', sig);
   }
 
@@ -1136,7 +1144,7 @@ class Engine extends EventEmitter {
       if (s.im) this._logImpulse(s);
       if (s.entryLive != null) { const dz = k.close - s.entryLive; s.zoneResult = dz === 0 ? 'DRAW' : (dz > 0) === (s.dir === 'CALL') ? 'WIN' : 'LOSS'; }
     }
-    if (changed) { writeJson(this.signalsFile, this.signals); this.emit('state'); }
+    if (changed) { writeSignals(this.signalsFile, this.signals); this.emit('state'); }
   }
 
   // Trend timeframes in minutes, ascending (setting trend_tfs; older settings have one trend_tf; default M5).
@@ -1219,7 +1227,7 @@ class Engine extends EventEmitter {
       }
     }
     this.signals.sort((a, b) => (b.created || 0) - (a.created || 0));
-    writeJson(this.signalsFile, this.signals); this.emit('state');
+    writeSignals(this.signalsFile, this.signals); this.emit('state');
     return { ok: true, matched, outside, ambiguous, skipped };
   }
 
@@ -1248,7 +1256,7 @@ class Engine extends EventEmitter {
     const s = this.signals.find(x => x.id === id); if (!s || s.paper) return;
     const t = this.ticks.get(s.symbol), price = t && t.length ? t[t.length - 1][1] : s.entryPrice;
     s.paper = { at: Math.floor(Date.now() / 1000), price, delay: Math.round(Date.now() / 1000 - s.created / 1000) };
-    writeJson(this.signalsFile, this.signals); this.emit('state');
+    writeSignals(this.signalsFile, this.signals); this.emit('state');
   }
 
   // Lasting per-strategy signal results (user 15.11.2026: the Catalog shows win rate / n for every strategy, kept when the
@@ -1369,13 +1377,13 @@ class Engine extends EventEmitter {
     this._watchAutoSession();
   }
 
-  clearSignals() { this.signals = this.signals.filter(s => s.mine); writeJson(this.signalsFile, this.signals); this.emit('state'); } // own trades stay
+  clearSignals() { this.signals = this.signals.filter(s => s.mine); writeSignals(this.signalsFile, this.signals); this.emit('state'); } // own trades stay
 
   // "My trades" reset: the marks are removed (the signals stay in the history and in the bot's statistics); counting starts anew.
   clearMine() {
     this.signals = this.signals.filter(s => !s.manual);
     for (const s of this.signals) { delete s.mine; delete s.trade; }
-    writeJson(this.signalsFile, this.signals); this.emit('state');
+    writeSignals(this.signalsFile, this.signals); this.emit('state');
   }
 
   // Real trades from the PocketOption page (user, 04.11.2026: "trades I entered with Buy/Sell go to My trades
@@ -1425,14 +1433,14 @@ class Engine extends EventEmitter {
         if (s.manual) { s.result = s.trade.result; s.entryPrice = o; s.exitPrice = c; }
       }
     }
-    writeJson(this.signalsFile, this.signals); this.emit('state');
+    writeSignals(this.signalsFile, this.signals); this.emit('state');
   }
 
   // The user marks a signal as traded by themself ("taken"): their own statistics are counted from these.
   markMine(id, on) {
     const s = this.signals.find(x => x.id === id); if (!s) return;
     s.mine = !!on;
-    writeJson(this.signalsFile, this.signals);
+    writeSignals(this.signalsFile, this.signals);
     this.emit('state');
   }
 
