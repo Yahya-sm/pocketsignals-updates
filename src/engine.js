@@ -606,6 +606,18 @@ class Engine extends EventEmitter {
     return v;
   }
 
+  // 08.12.2026 (user): nearest resistance above / support below the price for the direction plaque (M5 + M15 swings).
+  nearLevels(sym) {
+    try {
+      const c1 = this.candles.get(sym); if (!c1 || c1.length < 100) return null;
+      const m1 = this._withLive(sym, c1, 60), price = m1[m1.length - 1].close;
+      const all = MTF.levels(I.resample(m1, 5, true), 'M5').concat(MTF.levels(this._scrCandles(sym, 15), 'M15'));
+      const up = all.filter(l => l.p > price).map(l => l.p), dn = all.filter(l => l.p < price).map(l => l.p);
+      const dec = Math.min(6, Math.max(...m1.slice(-30).map(k => (String(k.close).split('.')[1] || '').length)));
+      return { r: up.length ? Math.min(...up).toFixed(dec) : null, s: dn.length ? Math.max(...dn).toFixed(dec) : null };
+    } catch { return null; }
+  }
+
   _withLive(asset, candles, sec) {
     const t = this.ticks.get(asset);
     if (!t || t.length < 2) return candles;

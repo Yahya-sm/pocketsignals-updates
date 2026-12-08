@@ -127,7 +127,7 @@
     if (!d) return null; const p = r.pct == null ? '' : `${d > 0 ? r.pct : 100 - r.pct}%`; return { dir: d > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + (p ? ' ' + p : '') }; }
   function openPair(sym, mk) {
     mk = mk || dirOf(sym);
-    if (mk && typeof dirBadge === 'function') try { dirBadge({ dir: mk.dir, expiry: 0 }, 0); } catch {}
+    if (mk && typeof dirBadge === 'function') try { dirBadge({ dir: mk.dir, symbol: sym, expiry: 0 }, 0); } catch {}
     const A = window.AndroidApp;
     if (typeof isAndroid !== 'undefined' && isAndroid && A && A.showPocketOption && typeof radarPoSym !== 'undefined' && radarPoSym === sym) { A.showPocketOption(); return; }
     try { radarPoSym = sym; } catch {}

@@ -20,6 +20,7 @@ window.LocalEngine = {
         pendingTrade = msg.trade === 'CALL' || msg.trade === 'PUT' ? msg.trade : null; pendingAt = Date.now();
         return { ok: engine.openOnPocketOption(symbol, msg.tf), symbol, name: asset ? asset.name : symbol };
       }
+      case 'levels': return { ok: true, lv: engine.nearLevels(msg.symbol) };
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };

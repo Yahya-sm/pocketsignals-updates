@@ -765,7 +765,14 @@ function quickTrade(el) {
 function dirBadge(sig, exp) {
   if (!sig || !window.AndroidApp || !window.AndroidApp.setDirBadge) return;
   const up = sig.dir === 'CALL' || sig.dir > 0, e = Number(exp || sig.expiry) || 0;
-  try { window.AndroidApp.setDirBadge(`${up ? '▲ CALL' : '▼ PUT'}${e ? ' ' + fmtExp(e) : ''}`, up, (e || 300) + 60); } catch {}
+  psBadge(sig.symbol, `${up ? '▲ CALL' : '▼ PUT'}${e ? ' ' + fmtExp(e) : ''}`, up, (e || 300) + 60);
+}
+// 08.12.2026 (user): phone plaque with the nearest resistance (above) and support (below). The PC adds them in main.js.
+function psBadge(sym, text, up, sec) {
+  try {
+    const x = sym && window.LocalEngine ? window.LocalEngine.act({ action: 'levels', symbol: sym }) : null, lv = (x && x.lv) || {};
+    window.AndroidApp.setDirBadge([lv.r ? 'сопр. ' + lv.r : '', text, lv.s ? 'подд. ' + lv.s : ''].filter(Boolean).join('\n'), !!up, sec);
+  } catch {}
 }
 // Opened from the notification's PocketOption button (user 14.11.2026: the badge was missing on some pairs):
 // the newest signal of that pair from the last 10 minutes.
@@ -817,7 +824,7 @@ function autoOpenPair(sym, badge, up, mk) { // mk {dir, note}: direction plaque 
   if (Date.now() - lastPairAuto < 10000 || Date.now() - (typeof lastAuto === 'number' ? lastAuto : 0) < 10000) return; // not more often than every 10 s, and not right after a signal switched it
   if (!(isDesktop || isAndroid)) return; lastPairAuto = Date.now(); radarPoSym = sym;
   call({ action: 'openPO', symbol: sym, lang: LANG, auto: true, ...(mk ? { dir: mk.dir, note: mk.note } : {}) }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
-    if (isAndroid && window.AndroidApp) { if (badge && window.AndroidApp.setDirBadge) { try { window.AndroidApp.setDirBadge(badge, !!up, 240); } catch {} } poOpen((x && x.name) || sym, (x && x.symbol) || sym, 'M1'); return; }
+    if (isAndroid && window.AndroidApp) { if ((badge || mk) && window.AndroidApp.setDirBadge) psBadge(sym, badge || (mk.dir === 'CALL' ? '▲ CALL' : '▼ PUT'), badge ? up : mk.dir === 'CALL', 240); poOpen((x && x.name) || sym, (x && x.symbol) || sym, 'M1'); return; }
     if (x && x.name && typeof toast === 'function') toast('⇄ ' + t('toast_po', { name: x.name }) + ' · M1');
   });
 }
@@ -1056,12 +1063,12 @@ document.addEventListener('click', e => {
   const r = e.target.closest('[data-rsym]');
   // Phone: switch to the Pocket Option tab like the signal cards do (user 21.11.2026); PC: toast as before.
   // Phone, same pair as the last radar tap (user 21.11.2026): the chart already shows it – just switch to the PO tab, no reload.
-  if (r && isAndroid && window.AndroidApp && window.AndroidApp.showPocketOption && radarPoSym === r.dataset.rsym) { if (r.dataset.pbadge && window.AndroidApp.setDirBadge) { try { window.AndroidApp.setDirBadge(r.dataset.pbadge, r.dataset.pup === '1', 240); } catch {} } window.AndroidApp.showPocketOption(); return; }
+  if (r && isAndroid && window.AndroidApp && window.AndroidApp.showPocketOption && radarPoSym === r.dataset.rsym) { if (r.dataset.pbadge && window.AndroidApp.setDirBadge) { psBadge(r.dataset.rsym, r.dataset.pbadge, r.dataset.pup === '1', 240); } window.AndroidApp.showPocketOption(); return; }
   if (r) radarPoSym = r.dataset.rsym;
   if (r) call({ action: 'openPO', symbol: r.dataset.rsym, tf: 'M1', lang: LANG }).then(x => {
     if (isAndroid && window.AndroidApp) { const nm = (x && x.name) || r.dataset.rsym;
       // Pattern row (22.11.2026): plaque over the PO chart with direction, pattern and candle time; a touch hides it.
-      if (r.dataset.pbadge && window.AndroidApp.setDirBadge) { try { window.AndroidApp.setDirBadge(r.dataset.pbadge, r.dataset.pup === '1', 240); } catch {} }
+      if (r.dataset.pbadge && window.AndroidApp.setDirBadge) { psBadge(r.dataset.rsym, r.dataset.pbadge, r.dataset.pup === '1', 240); }
       poOpen(nm, (x && x.symbol) || r.dataset.rsym, 'M1'); return; }
     if (x && x.name && typeof toast === 'function') toast(t('toast_po', { name: x.name }) + ' · M1'); });
 });
