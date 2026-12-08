@@ -44,7 +44,7 @@ let poExp = 0, poLang = 'ru', poTradeDir = null, poMark = null;
 function markScript(m) {
   if (!m || Date.now() / 1000 > m.until) return "(()=>{const h=document.getElementById('__psMark');if(h)h.remove();})()";
   const up = m.dir === 'CALL', fmt = s => s >= 60 ? (s % 60 ? (s / 60).toFixed(1) : s / 60) + 'м' : s + 'с';
-  const txt = `${up ? '▲ CALL' : '▼ PUT'}${m.price ? ' ' + m.price : ''}${m.exp ? ' · ' + fmt(m.exp) : ''}${m.note ? ' · ' + m.note : ''}`; // 27.11.2026 (user): short and small
+  const txt = m.wait ? '⏳ ' + ([m.note, m.dir ? (up ? 'вверх' : 'вниз') : ''].filter(Boolean).join(' · ') || 'уровни') : `${up ? '▲ CALL' : '▼ PUT'}${m.price ? ' ' + m.price : ''}${m.exp ? ' · ' + fmt(m.exp) : ''}${m.note ? ' · ' + m.note : ''}`; // 27.11.2026 (user): short and small
   const lv = m.lv || {}, full = [lv.r ? 'сопр. ' + lv.r : '', txt, lv.s ? 'подд. ' + lv.s : ''].filter(Boolean).join('\n'); // 08.12.2026: nearest levels
   const ms = Math.max(1000, Math.round((m.until - Date.now() / 1000) * 1000));
   // 03.12.2026 (user): small, can be dragged anywhere (position remembered in this window), ✕ hides it.
@@ -53,7 +53,7 @@ let dx=0,dy=0,mv=false;h.addEventListener('mousedown',e=>{if(e.target.id==='__ps
 addEventListener('mousemove',e=>{if(!mv)return;const x=Math.max(0,Math.min(innerWidth-40,e.clientX-dx)),y=Math.max(0,Math.min(innerHeight-20,e.clientY-dy));h.style.left=x+'px';h.style.top=y+'px';h.style.transform='none';});
 addEventListener('mouseup',()=>{if(!mv)return;mv=false;try{localStorage.setItem('__psMarkPos',JSON.stringify([h.style.left,h.style.top]));}catch(e){}});}
 let p=null;try{p=JSON.parse(localStorage.getItem('__psMarkPos')||'null');}catch(e){}
-h.style.cssText='position:fixed;'+(p?'left:'+p[0]+';top:'+p[1]+';':'left:50%;top:8px;transform:translateX(-50%);')+'z-index:2147483647;padding:3px 6px 3px 9px;border-radius:8px;font:700 12px sans-serif;white-space:pre;text-align:center;line-height:1.35;opacity:.92;color:#fff;cursor:move;user-select:none;box-shadow:0 2px 8px #0006;background:${up ? '#16a34a' : '#dc2626'}';
+h.style.cssText='position:fixed;'+(p?'left:'+p[0]+';top:'+p[1]+';':'left:50%;top:8px;transform:translateX(-50%);')+'z-index:2147483647;padding:3px 6px 3px 9px;border-radius:8px;font:700 12px sans-serif;white-space:pre;text-align:center;line-height:1.35;opacity:.92;color:#fff;cursor:move;user-select:none;box-shadow:0 2px 8px #0006;background:${m.wait ? '#4b5563' : up ? '#16a34a' : '#dc2626'}';
 h.replaceChildren();const t=document.createElement('span');t.textContent=${JSON.stringify(full)};const x=document.createElement('b');x.id='__psX';x.textContent=' ✕';x.style.cssText='cursor:pointer;margin-left:6px;opacity:.8';x.onclick=()=>h.remove();h.append(t,x);
 clearTimeout(window.__psMarkT);window.__psMarkT=setTimeout(()=>h.remove(),${ms});})()`;
 }

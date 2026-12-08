@@ -49,7 +49,7 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
           sig ? (() => { const tk = engine.ticks && engine.ticks.get(symbol), px = sig.entryPrice || (tk && tk.length ? +tk[tk.length - 1][1] : null), ex = +msg.exp || sig.expiry || 120;
             return { dir: sig.dir, name: asset ? asset.name : symbol, price: px, exp: ex, lv: engine.nearLevels(symbol), until: Math.max(Date.now() / 1000, sig.entryTime || 0) + ex + 60 }; })()
           // 03.12.2026 (user): from the screener / overview / «День» too – their direction, no expiry, shown for 3 minutes.
-          : (msg.dir === 'CALL' || msg.dir === 'PUT') ? { dir: msg.dir, name: asset ? asset.name : symbol, price: null, exp: 0, lv: engine.nearLevels(symbol), note: String(msg.note || '').slice(0, 24), until: Date.now() / 1000 + 180 } : null,
+          : { dir: msg.dir === 'CALL' || msg.dir === 'PUT' ? msg.dir : null, name: asset ? asset.name : symbol, price: null, exp: 0, lv: engine.nearLevels(symbol), note: String(msg.note || '').slice(0, 40), wait: !(+msg.sec > 0), until: Date.now() / 1000 + (+msg.sec || 180) },
           !!msg.auto); // 04.12.2026: automatic switch – never reload the PO page
         return { ok: saved, symbol, name: asset ? asset.name : symbol };
       }

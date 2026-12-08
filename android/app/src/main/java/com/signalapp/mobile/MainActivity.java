@@ -417,7 +417,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 dirText = text;
                 GradientDrawable b = new GradientDrawable();
-                b.setColor(Color.parseColor(up ? "#F022A55B" : "#F0E5484D"));
+                b.setColor(Color.parseColor(text.contains("\u23F3") ? "#F04B5563" : up ? "#F022A55B" : "#F0E5484D"));
                 b.setCornerRadius(14);
                 dirBadge.setBackground(b);
                 dirBadge.setText(text);
