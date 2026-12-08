@@ -18,7 +18,7 @@
     const nw = (M.log || []).filter(e => !seen.has(e.id)); ids.forEach(i => seen.add(i)); if (!nw.length) return;
     if (window.psModOn && !window.psModOn('mtf')) return;
     const e = nw[0];
-    if (M.auto && typeof autoOpenPair === 'function') autoOpenPair(e.symbol, '', e.dir === 'CALL', { dir: e.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') + ` ${e.score}/10`, sec: 60 });
+    if (M.auto && typeof autoOpenPair === 'function') autoOpenPair(e.symbol, '', e.dir === 'CALL', { dir: e.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') + ` ${e.score}/10`, sec: 60, since: e.t });
     if (M.alert) { try { ringAlert(`${e.name} ${e.dir === 'CALL' ? '▲' : '▼'} ${e.dir}`, T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback') + ` · ${e.score}/10`, e, e.dir === 'CALL' ? 'rise' : 'fall'); } catch {} } // 07.12.2026: phone / PC notification too
     try { toast(`⤴ ${e.name} ${e.dir === 'CALL' ? '▲ CALL' : '▼ PUT'} · ${T('балл', 'Punkte', 'score')} ${e.score}/10 · S${e.strict}`); } catch {}
   }
@@ -81,7 +81,7 @@
     const h = e.target.closest('[data-mtfh]'); if (h) { M.htf = +h.dataset.mtfh === 60 ? 'H1' : 'M15'; set({ mtf_htf: +h.dataset.mtfh }); window.mtfRender(); return; }
     const r = e.target.closest('[data-zpo]'); if (r && window.scrOpenPair) { // 08.12.2026 (user: a red PUT plaque with no signal): coloured CALL / PUT only for a signal younger than 60 s, else grey «wait»
       const sg = (M.log || []).find(x => x.symbol === r.dataset.zpo && Date.now() - x.t < 60000);
-      window.scrOpenPair(r.dataset.zpo, sg ? { dir: sg.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback'), sec: Math.max(5, Math.round((sg.t + 60000 - Date.now()) / 1000)) }
+      window.scrOpenPair(r.dataset.zpo, sg ? { dir: sg.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback'), sec: Math.max(5, Math.round((sg.t + 60000 - Date.now()) / 1000)), since: sg.t }
         : { dir: r.dataset.zdir, note: T('ждём · тренд', 'warten · Trend', 'wait · trend') + ' ' + (M.htf || '') }); }
   });
   document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.mhelp) helpOpen = e.target.open; if (e.target.dataset && e.target.dataset.mhist) histOpen = e.target.open; if (e.target.dataset && e.target.dataset.minfo) infoOpen = e.target.open; }, true);

@@ -765,18 +765,29 @@ function quickTrade(el) {
 function dirBadge(sig, exp) {
   if (!sig || !window.AndroidApp || !window.AndroidApp.setDirBadge) return;
   const up = sig.dir === 'CALL' || sig.dir > 0, e = Number(exp || sig.expiry) || 0;
-  psBadge(sig.symbol, `${up ? '▲ CALL' : '▼ PUT'}${e ? ' ' + fmtExp(e) : ''}`, up, (e || 300) + 60);
+  psBadge(sig.symbol, up ? '▲ CALL' : '▼ PUT', up, (e || 300) + 60, sig.created);
 }
 // 08.12.2026 (user: «везде»): not a signal = grey «⏳» plaque (levels, direction in words); CALL / PUT colours only for signals.
 const psWait = (note, dir) => '⏳ ' + ([note, dir ? (dir === 'CALL' ? (LANG === 'de' ? 'auf' : LANG === 'en' ? 'up' : 'вверх') : (LANG === 'de' ? 'ab' : LANG === 'en' ? 'down' : 'вниз')) : ''].filter(Boolean).join(' · ') || (LANG === 'de' ? 'Level' : LANG === 'en' ? 'levels' : 'уровни'));
 const psNote = b => String(b || '').replace(/ ?(CALL|PUT)/, '');
-// 08.12.2026 (user): phone plaque with the nearest resistance (above) and support (below). The PC adds them in main.js.
-function psBadge(sym, text, up, sec) {
-  try {
-    const x = sym && window.LocalEngine ? window.LocalEngine.act({ action: 'levels', symbol: sym }) : null, lv = (x && x.lv) || {};
-    window.AndroidApp.setDirBadge([lv.r ? 'сопр. ' + lv.r : '', text, lv.s ? 'подд. ' + lv.s : ''].filter(Boolean).join('\n'), !!up, sec);
-  } catch {}
+// 08.12.2026 (user): phone plaque – text, running age of a signal, below it M1 M5 M15 (up white, down red). Updated each
+// second while it is up; a plaque the user tapped away stays away (updateDirBadge does nothing then).
+let psPlaque = null;
+function psPlaqueHtml(p) {
+  let tfd = [];
+  try { const x = p.sym && window.LocalEngine ? window.LocalEngine.act({ action: 'tfdirs', symbol: p.sym }) : null; tfd = (x && x.tfd) || []; } catch {}
+  const s = p.since ? Math.max(0, Math.floor((Date.now() - p.since) / 1000)) : null;
+  const head = esc(p.text) + (s == null ? '' : ` ⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+  const row = tfd.map(x => `<font color="${x.d > 0 ? '#ffffff' : x.d < 0 ? '#ff4d4d' : '#999999'}">&#160;${x.tf}${x.d > 0 ? '▲' : x.d < 0 ? '▼' : '–'}&#160;</font>`).join('');
+  return head + (row ? `<br><small><span style="background-color:#111111">${row}</span></small>` : '');
 }
+function psBadge(sym, text, up, sec, since) {
+  try { psPlaque = { sym, text, since: since || 0, until: Date.now() + sec * 1000 }; window.AndroidApp.setDirBadge(psPlaqueHtml(psPlaque), !!up, sec); } catch {}
+}
+setInterval(() => {
+  if (!psPlaque || Date.now() > psPlaque.until || !window.AndroidApp || !window.AndroidApp.updateDirBadge) return;
+  try { window.AndroidApp.updateDirBadge(psPlaqueHtml(psPlaque)); } catch {}
+}, 1000);
 // Opened from the notification's PocketOption button (user 14.11.2026: the badge was missing on some pairs):
 // the newest signal of that pair from the last 10 minutes.
 window.__dirBadgeFor = sym => {
@@ -826,8 +837,8 @@ function autoOpenPair(sym, badge, up, mk) { // mk {dir, note}: direction plaque 
   if (autoPaused) return;
   if (Date.now() - lastPairAuto < 10000 || Date.now() - (typeof lastAuto === 'number' ? lastAuto : 0) < 10000) return; // not more often than every 10 s, and not right after a signal switched it
   if (!(isDesktop || isAndroid)) return; lastPairAuto = Date.now(); radarPoSym = sym;
-  call({ action: 'openPO', symbol: sym, lang: LANG, auto: true, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0 } : { note: psNote(badge) }) }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
-    if (isAndroid && window.AndroidApp) { if (window.AndroidApp.setDirBadge) { if (mk && mk.sec) psBadge(sym, mk.dir === 'CALL' ? '▲ CALL' : '▼ PUT', mk.dir === 'CALL', mk.sec); else psBadge(sym, psWait(mk ? mk.note : psNote(badge), mk && mk.dir), false, 180); } poOpen((x && x.name) || sym, (x && x.symbol) || sym, 'M1'); return; }
+  call({ action: 'openPO', symbol: sym, lang: LANG, auto: true, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0, since: mk.since || 0 } : { note: psNote(badge) }) }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
+    if (isAndroid && window.AndroidApp) { if (window.AndroidApp.setDirBadge) { if (mk && mk.sec) psBadge(sym, mk.dir === 'CALL' ? '▲ CALL' : '▼ PUT', mk.dir === 'CALL', mk.sec, mk.since); else psBadge(sym, psWait(mk ? mk.note : psNote(badge), mk && mk.dir), false, 180); } poOpen((x && x.name) || sym, (x && x.symbol) || sym, 'M1'); return; }
     if (x && x.name && typeof toast === 'function') toast('⇄ ' + t('toast_po', { name: x.name }) + ' · M1');
   });
 }

@@ -127,11 +127,11 @@
     if (!d) return null; const p = r.pct == null ? '' : `${d > 0 ? r.pct : 100 - r.pct}%`; return { dir: d > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + (p ? ' ' + p : '') }; }
   function openPair(sym, mk) {
     mk = mk || dirOf(sym);
-    if (window.AndroidApp && window.AndroidApp.setDirBadge) try { if (mk && mk.sec) psBadge(sym, mk.dir === 'CALL' ? '▲ CALL' : '▼ PUT', mk.dir === 'CALL', mk.sec); else psBadge(sym, psWait(mk && mk.note, mk && mk.dir), false, 180); } catch {}
+    if (window.AndroidApp && window.AndroidApp.setDirBadge) try { if (mk && mk.sec) psBadge(sym, mk.dir === 'CALL' ? '▲ CALL' : '▼ PUT', mk.dir === 'CALL', mk.sec, mk.since); else psBadge(sym, psWait(mk && mk.note, mk && mk.dir), false, 180); } catch {}
     const A = window.AndroidApp;
     if (typeof isAndroid !== 'undefined' && isAndroid && A && A.showPocketOption && typeof radarPoSym !== 'undefined' && radarPoSym === sym) { A.showPocketOption(); return; }
     try { radarPoSym = sym; } catch {}
-    call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0 } : {}) }).then(x => {
+    call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0, since: mk.since || 0 } : {}) }).then(x => {
       const nm = (x && x.name) || sym;
       if (typeof isAndroid !== 'undefined' && isAndroid && A) { poOpen(nm, (x && x.symbol) || sym, 'M1'); return; }
       if (typeof toast === 'function') toast(t('toast_po', { name: nm }) + ' · M1');

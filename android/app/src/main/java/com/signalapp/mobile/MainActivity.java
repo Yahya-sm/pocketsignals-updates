@@ -413,6 +413,11 @@ public class MainActivity extends Activity {
 
         // Direction badge shown over PocketOption (see onCreate). up = CALL; hideSec: hide after this many seconds.
         @JavascriptInterface
+        public void updateDirBadge(String html) { // 08.12.2026: running time and M1/M5/M15 arrows of the shown plaque
+            runOnUiThread(() -> { if (dirText != null) dirBadge.setText(android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY)); });
+        }
+
+        @JavascriptInterface
         public void setDirBadge(String text, boolean up, int hideSec) {
             runOnUiThread(() -> {
                 dirText = text;
@@ -420,7 +425,7 @@ public class MainActivity extends Activity {
                 b.setColor(Color.parseColor(text.contains("\u23F3") ? "#F04B5563" : up ? "#F022A55B" : "#F0E5484D"));
                 b.setCornerRadius(14);
                 dirBadge.setBackground(b);
-                dirBadge.setText(text);
+                dirBadge.setText(android.text.Html.fromHtml(text, android.text.Html.FROM_HTML_MODE_LEGACY));
                 dirBadge.setVisibility(po.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
                 dirBadge.bringToFront();
                 if (dirHide != null) dirBadge.removeCallbacks(dirHide);

@@ -47,9 +47,9 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
         if (onOpenPO && fromDesktop) onOpenPO(symbol, asset ? asset.name : symbol, !!msg.tf, +msg.exp || 0, String(msg.lang || 'ru'), msg.trade === 'CALL' || msg.trade === 'PUT' ? msg.trade : null,
           // 27.11.2026 (user): direction plaque over the PC PocketOption chart – direction, pair, price at the click, until expiry.
           sig ? (() => { const tk = engine.ticks && engine.ticks.get(symbol), px = sig.entryPrice || (tk && tk.length ? +tk[tk.length - 1][1] : null), ex = +msg.exp || sig.expiry || 120;
-            return { dir: sig.dir, name: asset ? asset.name : symbol, price: px, exp: ex, lv: engine.nearLevels(symbol), until: Math.max(Date.now() / 1000, sig.entryTime || 0) + ex + 60 }; })()
+            return { dir: sig.dir, name: asset ? asset.name : symbol, price: px, exp: ex, symbol, tfd: engine.tfDirs(symbol), since: sig.created, until: Math.max(Date.now() / 1000, sig.entryTime || 0) + ex + 60 }; })()
           // 03.12.2026 (user): from the screener / overview / «День» too – their direction, no expiry, shown for 3 minutes.
-          : { dir: msg.dir === 'CALL' || msg.dir === 'PUT' ? msg.dir : null, name: asset ? asset.name : symbol, price: null, exp: 0, lv: engine.nearLevels(symbol), note: String(msg.note || '').slice(0, 40), wait: !(+msg.sec > 0), until: Date.now() / 1000 + (+msg.sec || 180) },
+          : { dir: msg.dir === 'CALL' || msg.dir === 'PUT' ? msg.dir : null, name: asset ? asset.name : symbol, price: null, exp: 0, symbol, tfd: engine.tfDirs(symbol), since: +msg.since || 0, note: String(msg.note || '').slice(0, 40), wait: !(+msg.sec > 0), until: Date.now() / 1000 + (+msg.sec || 180) },
           !!msg.auto); // 04.12.2026: automatic switch – never reload the PO page
         return { ok: saved, symbol, name: asset ? asset.name : symbol };
       }

@@ -41,11 +41,15 @@ function rememberPoMode(url) {
 let poExp = 0, poLang = 'ru', poTradeDir = null, poMark = null;
 // 27.11.2026 (user): plaque over the PocketOption chart (like on the phone) – ▲ CALL / ▼ PUT, pair, price, expiry; stays until
 // the expiry + 1 min, also after a page reload; a click on it hides it.
+// the M1 / M5 / M15 row: up white, down red, flat grey; only fills an existing plaque (a closed one stays closed)
+function tfScript(tfd) {
+  return `(()=>{const r=document.getElementById('__psTf');if(!r)return;r.replaceChildren(...${JSON.stringify(tfd || [])}.map(x=>{const s=document.createElement('span');s.textContent=x.tf+(x.d>0?'▲':x.d<0?'▼':'–');s.style.cssText='margin:0 3px;color:'+(x.d>0?'#fff':x.d<0?'#ff4d4d':'#999');return s;}));})()`;
+}
 function markScript(m) {
   if (!m || Date.now() / 1000 > m.until) return "(()=>{const h=document.getElementById('__psMark');if(h)h.remove();})()";
   const up = m.dir === 'CALL', fmt = s => s >= 60 ? (s % 60 ? (s / 60).toFixed(1) : s / 60) + 'м' : s + 'с';
-  const txt = m.wait ? '⏳ ' + ([m.note, m.dir ? (up ? 'вверх' : 'вниз') : ''].filter(Boolean).join(' · ') || 'уровни') : `${up ? '▲ CALL' : '▼ PUT'}${m.price ? ' ' + m.price : ''}${m.exp ? ' · ' + fmt(m.exp) : ''}${m.note ? ' · ' + m.note : ''}`; // 27.11.2026 (user): short and small
-  const lv = m.lv || {}, full = [lv.r ? 'сопр. ' + lv.r : '', txt, lv.s ? 'подд. ' + lv.s : ''].filter(Boolean).join('\n'); // 08.12.2026: nearest levels
+  // 08.12.2026 (user): no levels / price / expiry – CALL or PUT with the running age of the signal, below M1 M5 M15.
+  const txt = m.wait ? '⏳ ' + ([m.note, m.dir ? (up ? 'вверх' : 'вниз') : ''].filter(Boolean).join(' · ') || 'пара') : up ? '▲ CALL' : '▼ PUT';
   const ms = Math.max(1000, Math.round((m.until - Date.now() / 1000) * 1000));
   // 03.12.2026 (user): small, can be dragged anywhere (position remembered in this window), ✕ hides it.
   return `(()=>{let h=document.getElementById('__psMark');if(!h){h=document.createElement('div');h.id='__psMark';h.title='перетащите мышью; ✕ — скрыть';document.body.appendChild(h);
@@ -54,10 +58,17 @@ addEventListener('mousemove',e=>{if(!mv)return;const x=Math.max(0,Math.min(inner
 addEventListener('mouseup',()=>{if(!mv)return;mv=false;try{localStorage.setItem('__psMarkPos',JSON.stringify([h.style.left,h.style.top]));}catch(e){}});}
 let p=null;try{p=JSON.parse(localStorage.getItem('__psMarkPos')||'null');}catch(e){}
 h.style.cssText='position:fixed;'+(p?'left:'+p[0]+';top:'+p[1]+';':'left:50%;top:8px;transform:translateX(-50%);')+'z-index:2147483647;padding:3px 6px 3px 9px;border-radius:8px;font:700 12px sans-serif;white-space:pre;text-align:center;line-height:1.35;opacity:.92;color:#fff;cursor:move;user-select:none;box-shadow:0 2px 8px #0006;background:${m.wait ? '#4b5563' : up ? '#16a34a' : '#dc2626'}';
-h.replaceChildren();const t=document.createElement('span');t.textContent=${JSON.stringify(full)};const x=document.createElement('b');x.id='__psX';x.textContent=' ✕';x.style.cssText='cursor:pointer;margin-left:6px;opacity:.8';x.onclick=()=>h.remove();h.append(t,x);
+h.replaceChildren();const t=document.createElement('span');t.textContent=${JSON.stringify(txt)};const x=document.createElement('b');x.id='__psX';x.textContent=' ✕';x.style.cssText='cursor:pointer;margin-left:6px;opacity:.8';x.onclick=()=>h.remove();
+const a=document.createElement('span');a.style.cssText='margin-left:6px';const row=document.createElement('div');row.id='__psTf';row.style.cssText='margin-top:2px;background:#111c;border-radius:5px;padding:0 5px;font-size:11px';h.append(t,a,x,row);
+clearInterval(window.__psMarkI);const since=${m.wait ? 0 : Number(m.since) || 0};if(since){const tick=()=>{const s=Math.max(0,Math.floor((Date.now()-since)/1000));a.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};tick();window.__psMarkI=setInterval(tick,500);}
+${tfScript(m.tfd)};
 clearTimeout(window.__psMarkT);window.__psMarkT=setTimeout(()=>h.remove(),${ms});})()`;
 }
 function showMark() { if (poWin && !poWin.isDestroyed()) poWin.webContents.executeJavaScript(markScript(poMark)).catch(() => {}); }
+setInterval(() => { // the arrows follow the market while the plaque is up
+  if (!poMark || !poMark.symbol || Date.now() / 1000 > poMark.until || !engine || !poWin || poWin.isDestroyed()) return;
+  poMark.tfd = engine.tfDirs(poMark.symbol); poWin.webContents.executeJavaScript(tfScript(poMark.tfd)).catch(() => {});
+}, 3000);
 // 04.12.2026 (user: the whole PO chart jumps now and then): an automatic switch (radar / patterns / auto_po) to a pair the
 // PO list does not find reloaded the whole page each time (~once a minute with radar ⇄). Automatic = no reload.
 function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = 'ru', trade = null, mark = null, auto = false) {
