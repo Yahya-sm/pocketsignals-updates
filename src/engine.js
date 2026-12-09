@@ -610,6 +610,16 @@ class Engine extends EventEmitter {
     return v;
   }
 
+  // 09.12.2026 (user): hold a button on a pair in the market overview → the indicator matrix of exactly that pair (not the picked one).
+  scrPeek(sym) {
+    const a = this.selectedAssets().find(x => x.symbol === sym); if (!a) return null;
+    const opt = { w_trend: this.settings.scr_w_trend, w_mom: this.settings.scr_w_mom, w_vol: this.settings.scr_w_vol, vol: this.settings.scr_vol };
+    Object.keys(opt).forEach(k => { if (opt[k] == null || opt[k] === '') delete opt[k]; else opt[k] = Number(opt[k]); });
+    opt.off = Array.isArray(this.settings.scr_off) ? this.settings.scr_off : [];
+    const strip = r => ({ cells: r.cells, total: r.total, rec: r.rec, up: r.up, down: r.down });
+    return { symbol: a.symbol, name: a.name, matrix: SCR.TFS.map(([name, m]) => { const c = this._scrCandles(a.symbol, m); return { tf: name, last: c && c.length ? c[c.length - 1].time : null, ...strip(SCR.evalTf(c, opt)) }; }) };
+  }
+
   // 08.12.2026 (user): the plaque shows where M1 / M5 / M15 move now: price and EMA9 on the same side and EMA9 turned that way.
   tfDirs(sym) {
     return [1, 5, 15].map(m => {
@@ -1548,6 +1558,7 @@ class Engine extends EventEmitter {
     // 24.11.2026 (user: values jumped back): radar off still reports the user's own settings, not fixed defaults.
     if (s.radar_on === false) { this._freshN = 0; this._lagN = 0; return { on: false, auto: !!s.radar_auto, alert: false, sound: s.radar_sound || 'double', list: [], n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN }; }
     const out = []; let nFresh = 0, nLag = 0;
+    const RGF = { TREND: 'TREND', RANGE: 'RANGE' }[s.radar_rg] || '', rgc = {}; // 09.12.2026 (user): trend / sideways switch
     for (const a of this.selectedAssets()) {
       if (PAY && !(Number(a.payout) >= PAY)) continue;
       if (!this.candles.get(a.symbol)) continue;
@@ -1562,12 +1573,13 @@ class Engine extends EventEmitter {
       while (e - 1 >= N && e > c.length - 180) { cnt += (isBig(c[e - N]) ? 1 : 0) - (isBig(c[e]) ? 1 : 0); if (cnt < K) break; e--; }
       const since = c[e].time + 60;
       const size = w.reduce((t, k) => t + k.high - k.low, 0) / w.length / avg, mv = c[c.length - 1].close - c[c.length - DN].open; // first arrow: move over the last DN candles (user 21.11.2026)
+      const rgv = (I.regime(c, c.length - 1, s) || {}).regime || ''; rgc[rgv] = (rgc[rgv] || 0) + 1; if (RGF && rgv !== RGF) continue;
       out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, big, n: N, size: +size.toFixed(1), dir: mv > 0 ? 'up' : mv < 0 ? 'down' : '', last: w[w.length - 1].time, since,
-        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, atr, rg: (I.regime(c, c.length - 1, s) || {}).regime || '', adx: (() => { const ax = I.adx(c, 14), v = ax[ax.length - 1]; return v ? Math.round(v.adx) : null; })() }); // 03.12.2026 (user): ADX in every radar row // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
+        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, atr, rg: rgv, adx: (() => { const ax = I.adx(c, 14), v = ax[ax.length - 1]; return v ? Math.round(v.adx) : null; })() }); // 03.12.2026 (user): ADX in every radar row // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.big - p.big || q.size - p.size); // newest active pair on top (user 22.11.2026)
-    return { auto: !!s.radar_auto, alert: s.radar_alert !== false, sound: s.radar_sound || 'double', on: s.radar_on !== false, n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN, list: out.slice(0, 15) };
+    return { auto: !!s.radar_auto, alert: s.radar_alert !== false, sound: s.radar_sound || 'double', on: s.radar_on !== false, n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN, rgf: RGF, rgc, list: out.slice(0, 15) };
   }
 
   // Pattern radar (user 21.11.2026): known trading patterns on closed M1 candles, only while valid. Not a signal.

@@ -964,6 +964,9 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-raut
   if (k === 'radar_auto') state.radar = { ...state.radar, auto: v }; else state.patRadar = { ...state.patRadar, auto: v };
   if (typeof toast === 'function') toast((v ? '⇄ ' : '') + (k === 'radar_auto' ? (LANG === 'ru' ? 'Радар' : 'Radar') : (LANG === 'ru' ? 'Паттерны' : 'Patterns')) + (LANG === 'ru' ? (v ? ': автопереключение графика включено' : ': автопереключение выключено') : (v ? ': auto switch on' : ': auto switch off')));
   renderRadar(true); }, true);
+// 09.12.2026 (user): radar – all / only trend / only sideways (regime of the pair; chaos only under «Все»)
+document.addEventListener('click', e => { const b = e.target.closest('[data-rrg]'); if (!b || !state) return; e.preventDefault(); e.stopPropagation();
+  call({ action: 'settings', patch: { radar_rg: b.dataset.rrg } }); if (state.radar) state.radar.rgf = b.dataset.rrg; if (state.settings) state.settings.radar_rg = b.dataset.rrg; renderRadar(true); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-pwr]'); if (!b || !state) return; e.preventDefault(); e.stopPropagation();
   const k = b.dataset.pwr, v = !b.classList.contains('on'); call({ action: 'settings', patch: { [k]: v } });
   if (k === 'radar_on') state.radar = { ...state.radar, on: v, list: v ? state.radar.list : [] }; else state.patRadar = { ...state.patRadar, on: v, list: v ? state.patRadar.list : [] };
@@ -1065,6 +1068,7 @@ function renderRadar(force) {
       <b>от 0,1 %</b> — очень подвижные: быстрые сильные свечи, больше возможностей и больше риска.<br>
       Совет: <b>0,02</b> — убрать мёртвые; <b>0,05</b> — только живые; <b>0,1</b> — только самые резкие.`, 'ATR = average M1 candle size in % of price. 0 = off; below 0.005 % dead; 0.005–0.03 % slow; 0.03–0.1 % normal; above 0.1 % very volatile.', 'ATR = average M1 candle size in % of price. 0 = off; below 0.005 % dead; 0.005–0.03 % slow; 0.03–0.1 % normal; above 0.1 % very volatile.')}</div></details>
     <label>${T('Выплата не меньше, % (0 = все)', 'Auszahlung mindestens, % (0 = alle)', 'Payout at least, % (0 = all)')} ${step('radar_pay', R.pay || 0, 5, 0)}</label></div></details></div>` : ''}
+    <div class="rrg">${[['', T('Все', 'Alle', 'All'), (R.rgc ? Object.values(R.rgc).reduce((a, b) => a + b, 0) : 0)], ['TREND', T('Тренд', 'Trend', 'Trend'), (R.rgc || {}).TREND || 0], ['RANGE', T('Боковик', 'Seitwärts', 'Sideways'), (R.rgc || {}).RANGE || 0]].map(([k, l, n]) => `<button type="button" class="chip mini${(R.rgf || '') === k ? ' active' : ''}" data-rrg="${k}">${l} ${n}</button>`).join('')}</div>
     <div class="rlist">${rows || `<p class="empty">${R.on === false ? T('Радар выключен — включите кнопкой ⏻ рядом с «Радар»', 'Radar aus – mit ⏻ einschalten', 'Radar off – switch on with ⏻') : T('Сейчас нет пар с крупными свечами по этим настройкам', 'Zurzeit keine Paare mit großen Kerzen', 'No pairs with big candles right now')}</p>`}</div></details>`;
   radarWrite(el, html, force);
 }

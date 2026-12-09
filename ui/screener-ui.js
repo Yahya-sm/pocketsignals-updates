@@ -12,6 +12,31 @@
   const recCls = r => !r ? '' : /BUY/.test(r.code) ? 'rbuy' : /SELL/.test(r.code) ? 'rsell' : 'rwait';
   const NAMES = { Williams: "William's" };
 
+  // 09.12.2026 (user): hold ▤ on a pair → a panel with the indicator votes (M1…D1) of exactly that pair; release → gone.
+  let peekTok = 0, peekHeld = false;
+  function peekHtml(p) {
+    const S = state.screener || {}, m = p.matrix || [], offS = new Set((S.w && S.w.off) || []);
+    const hm = t => new Date(t * 1000).toLocaleTimeString(LANG === 'en' ? 'en-GB' : LANG, { hour: '2-digit', minute: '2-digit' });
+    const head = `<tr><th></th>${m.map(c => `<th>${c.tf}<small>${c.last ? hm(c.last) : '–'}</small></th>`).join('')}</tr>`;
+    const body = (S.rows || []).filter(r => r !== 'ZigZag').map(r => `<tr class="${offS.has(r) ? 'zz' : ''}"><td>${NAMES[r] || r}</td>${m.map(c => { const v = c.cells && c.cells[r]; return `<td>${arrows(v ? v.s : null)}</td>`; }).join('')}</tr>`).join('');
+    const votes = `<tr class="zvt"><td>${T('Голосов', 'Stimmen', 'Votes')}</td>${m.map(c => `<td><span class="zu">${c.up || 0}▲</span> <span class="zd">${c.down || 0}▼</span></td>`).join('')}</tr>`;
+    const rec = `<tr class="zvt"><td>${T('Итог', 'Ergebnis', 'Result')}</td>${m.map(c => `<td><b class="${recCls(c.rec)}">${c.rec ? (/BUY/.test(c.rec.code) ? '↗' : /SELL/.test(c.rec.code) ? '↘' : '–') : '·'}</b></td>`).join('')}</tr>`;
+    return `<div class="zpkh"><b>${esc(p.name)}</b><small>${T('отпустите — скроется', 'loslassen = zu', 'release to close')}</small></div><table class="zmat">${head}${body}${votes}${rec}</table>`;
+  }
+  function peekShow(html) {
+    let el = document.getElementById('zpeek'); if (!el) { el = document.createElement('div'); el.id = 'zpeek'; document.body.appendChild(el); }
+    el.innerHTML = html; el.hidden = !html;
+  }
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest('[data-zpk]'); if (!b) return;
+    e.preventDefault(); peekHeld = true; const tok = ++peekTok;
+    Promise.resolve(call({ action: 'scrpeek', symbol: b.dataset.zpk })).then(x => { if (peekHeld && tok === peekTok && x && x.peek) peekShow(peekHtml(x.peek)); });
+  });
+  const peekEnd = () => { if (!peekHeld) return; peekHeld = false; peekTok++; peekShow(''); };
+  ['pointerup', 'pointercancel', 'blur'].forEach(ev => (ev === 'blur' ? window : document).addEventListener(ev, peekEnd));
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-zpk]')) e.preventDefault(); });
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-zpk]')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); // not "open the pair"
+
   function matrixHtml(S) {
     const m = S.matrix || [];
     // 02.12.2026: under each TF the time of its newest candle (like the reference app); red = older than 2 candles + 2 min.
@@ -55,7 +80,7 @@
     const full = r => r.al && r.al.n && r.al.k >= r.al.n ? 1 : 0;
     const sorted = byStrength(S.list || [], 'total').sort((x, y) => full(y) - full(x));
     const rows = sorted.map(r => `<div class="zrow ${full(r) ? 'zfull' : ''}" data-zpo="${esc(r.symbol)}"><b>${esc(r.name)}${sinceTxt(r)}</b><span class="zbcol"><span class="zbadge ${recCls(r.rec)}">${r.rec ? (r.rec.code === 'BUY' || r.rec.code === 'STRONG_BUY' ? '↗ ' : r.rec.code === 'WAIT' ? '' : '↘ ') + esc(tx(r.rec.txt)) : T('загрузка…', 'lädt…', 'loading…')}</span>${S.alOn !== false ? alLine(r) : ''}</span>
-      <button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button>${r.key ? `<button class="zx" data-zoff="${esc(r.key)}" data-zname="${esc(r.name)}" title="${T('Не сканировать эту пару', 'Paar nicht scannen', 'Do not scan this pair')}">✕</button>` : ''}</div>`).join('');
+      <button type="button" class="zpk" data-zpk="${esc(r.symbol)}" title="${T('Держите — покажет индикаторы этой пары, отпустите — скроется', 'Halten = Indikatoren dieses Paars', 'Hold to peek at the indicators of this pair')}">▤</button><button class="zpo" data-zpo="${esc(r.symbol)}">PO ↗</button>${r.key ? `<button class="zx" data-zoff="${esc(r.key)}" data-zname="${esc(r.name)}" title="${T('Не сканировать эту пару', 'Paar nicht scannen', 'Do not scan this pair')}">✕</button>` : ''}</div>`).join('');
     // 02.12.2026 (user): only the tab bar stays visible; timeframe, «in one direction» and the hint sit in one thin spoiler.
     return `<details class="zsmd zpset" ${pOpen ? 'open' : ''}><summary>⚙ ${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')} ${esc(S.tf || 'M1')}</summary>` + alSpoiler(S) + tfSel(S) + `<p class="hint">${T('✕ — пара больше не сканируется нигде (сигналы, радар, скринер) и не запрашивает данные. Вернуть: Настройки → Рынки → ▾ → переключатель пары.', '✕ = Paar nirgends mehr scannen. Zurück: Einstellungen → Märkte.', '✕ = stop scanning this pair everywhere. Undo: Settings → Markets.')}</p></details>` + (rows || `<p class="hint">${T('Нет пар в сканировании', 'Keine Paare', 'No pairs')}</p>`);
   }
@@ -92,7 +117,7 @@
     const rows = list.map(r => { if (r.pct == null) return `<div class="zov"><span>${esc(r.name)}</span><i class="hint">${T('загрузка…', 'lädt…', 'loading…')}</i></div>`;
       const up = r.pct >= 50, d = dom(r), cls = up ? 'zu' : 'zd';
       const ax = r.adx == null ? '' : `<small class="zadx ${S.adxMin ? (r.adx >= S.adxMin ? 'ok' : 'low') : ''}">ADX ${r.adx}</small>`;
-      return `<div class="zov ${r.skew ? 'zsk' : ''}" data-zpo="${esc(r.symbol)}"><span>${esc(r.name)}${sinceTxt(r)}</span><div class="zdom ${up ? 'up' : 'dn'}"><b style="width:${d}%"></b><i class="${cls}">${up ? '▲' : '▼'} ${d}% ${up ? T('вверх', 'hoch', 'up') : T('вниз', 'runter', 'down')}</i></div>${ax}</div>`; }).join('');
+      return `<div class="zov ${r.skew ? 'zsk' : ''}" data-zpo="${esc(r.symbol)}"><span>${esc(r.name)}${sinceTxt(r)}</span><div class="zdom ${up ? 'up' : 'dn'}"><b style="width:${d}%"></b><i class="${cls}">${up ? '▲' : '▼'} ${d}% ${up ? T('вверх', 'hoch', 'up') : T('вниз', 'runter', 'down')}</i></div>${ax}<button type="button" class="zpk" data-zpk="${esc(r.symbol)}" title="${T('Держите — покажет индикаторы этой пары, отпустите — скроется', 'Halten = Indikatoren dieses Paars', 'Hold to peek at the indicators of this pair')}">▤</button></div>`; }).join('');
     const st = (k, v, txt) => `<span class="zstp"><button data-zstep="${k}|-1">−</button><b>${txt}</b><button data-zstep="${k}|1">+</button></span>`;
     const adxF = S.adxMin ? S.adxMin : T('выкл', 'aus', 'off'), adxT = S.adxMax ? S.adxMax : '∞', payT = S.payMin ? S.payMin + '%' : T('все', 'alle', 'all');
     const flt = `<div class="zflt"><div><span>ADX ${T('от', 'von', 'from')}</span>${st('scr_adx', S.adxMin, adxF)}<span>${T('до', 'bis', 'to')}</span>${st('scr_adx_max', S.adxMax, adxT)}</div>

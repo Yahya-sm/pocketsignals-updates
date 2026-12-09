@@ -34,6 +34,7 @@ window.LocalEngine = {
       case 'lab_backtest': return engine.labBacktest(msg.id, msg.opt || {});
       case 'clear_mine': engine.clearMine(); return { ok: true };
       case 'scan': engine.scan(); return { ok: true };
+      case 'scrpeek': return { ok: true, peek: engine.scrPeek(String(msg.symbol || '')) };
       case 'trade': engine.poTrade(String(msg.kind || ''), msg.data); return { ok: true }; // Buy/Sell on the PocketOption tab
       case 'polog': engine.po._log(String(msg.text || '').slice(0, 200)); return { ok: true }; // from the PocketOption tab
       default: return { ok: false };
