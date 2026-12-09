@@ -424,3 +424,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 08.12.2026: Лаборатория → Каталог: кнопки «Все» / «Активные стратегии (N)».
 
 - 09.12.2026 (user): radar chips Все/Тренд/Боковик (radar_rg, engine.radar filters by I.regime); screener: hold ▤ on a pair in market overview shows that pair indicator matrix (engine.scrPeek, action scrpeek, #zpeek), release hides. Not released.
+- 09.12.2026: hold-peek button also in stairs rows. Not released.
