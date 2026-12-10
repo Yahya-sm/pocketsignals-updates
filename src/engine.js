@@ -408,6 +408,7 @@ class Engine extends EventEmitter {
     if (tfm > 1 && this.settings.scr_on) for (const a of list) if (!pair || a.symbol !== pair.symbol) need.push([a.symbol, tfm]);
     // 02.12.2026 (user): «in one direction» in the pair list – every pair needs the chosen timeframes (M1 … D1)
     // 02.12.2026 (user): «День» screen – D1 and H1 history of every pair
+    if (this.stairsOn() && +this.settings.stair_tf === 15) for (const a of list) need.push([a.symbol, 15]);
     if (this.settings.day_on) for (const a of list) { need.push([a.symbol, 1440]); need.push([a.symbol, 60]); }
     if (this.settings.mtf_on) { const tfs = this._mtfTfs(); for (const a of list) for (const m of tfs) need.push([a.symbol, m]); } // 07.12.2026: «Тренд → откат» – every switched-on TF
     if (this.settings.scr_on && this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
@@ -573,9 +574,15 @@ class Engine extends EventEmitter {
     }
     if (M.dirty && now - M.savedAt > 10000) { M.dirty = false; M.savedAt = now; try { writeJson(path.join(DATA, 'mtf_log.json'), M.log); } catch {} }
   }
+  stairsOn() { const v = this.settings.stair_on; return v == null ? !!this.settings.scr_on : !!v; } // before 10.12.2026 one switch for both
   screenerState() {
-    if (!this.settings.scr_on) return { on: false };
-    if (this._scrCache && Date.now() - this._scrCache.at < 2000) return this._scrCache.v;
+    const stOn = this.stairsOn();
+    if (!this.settings.scr_on) { // 10.12.2026 (user): the stairs have their own switch and work without the screener
+      if (!stOn) return { on: false, stairsOn: false };
+      const l = this.selectedAssets();
+      return { on: false, stairsOn: true, rows: SCR.ROWS, auto: this.settings.scr_auto !== false, fresh: [], stairs: this._stairsList(l) };
+    }
+    if (this._scrCache && Date.now() - this._scrCache.at < 2000 && this._scrCache.v.stairsOn === stOn) return this._scrCache.v;
     const list = this.selectedAssets(), pair = this._scrPair(list), tf = this.settings.scr_tf || 'M1';
     const tfm = (SCR.TFS.find(t => t[0] === tf) || SCR.TFS[0])[1];
     const opt = { w_trend: this.settings.scr_w_trend, w_mom: this.settings.scr_w_mom, w_vol: this.settings.scr_w_vol, vol: this.settings.scr_vol };
@@ -604,8 +611,8 @@ class Engine extends EventEmitter {
       if (alCfg && alCfg.tfs.length && alCfg.mas.length) { al = this._scrAlign(a.symbol, alCfg); const full = al.k >= al.n && al.n > 0 ? al.dir : 0, o = this._scrAlSince.get(a.symbol);
         if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
       return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, adx, adxOk: !!raw && adxOk, adxIn: adx != null && (!adxMin || adx >= adxMin) && (!adxMax || adx <= adxMax), payOk, raw, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
-    const v = { on: true, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn, stairs: this._stairsList(list) };
+    const v = { on: true, stairsOn: stOn, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn, stairs: stOn ? this._stairsList(list) : { tf: 'M1', n: 2, k: 2, rows: [] } };
     this._scrCache = { at: Date.now(), v };
     return v;
   }
@@ -906,7 +913,7 @@ class Engine extends EventEmitter {
     });
     // Spread the requests a little so the server is not flooded.
     list.forEach((a, i) => setTimeout(() => this.po.loadHistory(a.symbol, 60, 60 * 300), i * 40));
-    if (this.settings.scr_on || this.settings.day_on) this._scrRequests(list);
+    if (this.settings.scr_on || this.settings.day_on || (this.stairsOn() && +this.settings.stair_tf === 15)) this._scrRequests(list);
     // Trend candles in the trend timeframe itself (PocketOption sends at most ~150 candles per request,
     // too few one-minute candles for M10+). Fetched at most once a minute per pair.
     // + the radar's trend TF (radar_ttf, user 21.11.2026) so M10/M15 trends work in the radar too.

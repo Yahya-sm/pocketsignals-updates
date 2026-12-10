@@ -1025,3 +1025,13 @@ body:not(.m-strat) #stratSet { display: none !important; }
 #zpeek .zpkh { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
 #zpeek .zmat { width: 100%; font-size: 12px; }
 #zpeek .zvt td { border-top: 1px solid var(--line); }
+/* 10.12.2026: on / off on every strategy card and in the strategy header */
+.hpwr { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; padding: 0; }
+.hpwr.on { color: var(--call); border-color: var(--call); }
+.hcard .hh .hdot + .hpwr { margin-left: 2px; }
+#modBar > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; }
+#modBar > .hpwr, #modBar > .mgear { flex: none; }
+#modBar > .hpwr { width: 30px; height: 30px; }
+#modBar > .seg.acct { flex: none; }
+.hgone { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.hgone small { color: var(--muted); width: 100%; }

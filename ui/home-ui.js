@@ -17,6 +17,43 @@
   const GROUPS = { history: ['history', 'day'], catalog: ['catalog', 'backtest', 'risk'] };
   const groupOf = tab => Object.keys(GROUPS).find(g => GROUPS[g].includes(tab)) || tab;
 
+  // 10.12.2026 (user): ⏻ on every card. A strategy switched off here keeps its (grey) card, so it can be switched on again.
+  let offStr = []; try { offStr = JSON.parse(localStorage.getItem('psOffStrats') || '[]'); } catch {}
+  const pwrTip = on => on ? T('Выключить', 'Ausschalten', 'Switch off') : T('Включить', 'Einschalten', 'Switch on');
+  function toggle(k) {
+    const m = mods().find(x => x.k === k); if (!m) return; const on = !m.on;
+    if (k.startsWith('strat:')) {
+      const key = k.slice(6), list = new Set(state.settings.strategies || []);
+      if (on) list.add(key); else list.delete(key);
+      offStr = offStr.filter(x => x !== key); if (!on) offStr.push(key);
+      try { localStorage.setItem('psOffStrats', JSON.stringify(offStr)); } catch {}
+      state.settings.strategies = [...list]; call({ action: 'settings', patch: { strategies: [...list] } });
+    } else {
+      const f = { radar: 'radar_on', pat: 'pat_on', scr: 'scr_on', stairs: 'stair_on', mtf: 'mtf_on' }[k]; if (!f) return;
+      // screener and stairs: always send both, so switching one never takes the other along
+      const S0 = state.screener || {}, both = { scr_on: !!S0.on, stair_on: !!S0.stairsOn };
+      if (f === 'scr_on' || f === 'stair_on') both[f] = on;
+      call({ action: 'settings', patch: f === 'scr_on' || f === 'stair_on' ? both : { [f]: on } });
+      if (f === 'radar_on' && state.radar) state.radar = { ...state.radar, on, list: [] };
+      if (f === 'pat_on' && state.patRadar) state.patRadar = { ...state.patRadar, on, list: [] };
+      if (f === 'mtf_on' && state.mtf) state.mtf = { ...state.mtf, on };
+      if (f === 'scr_on' || f === 'stair_on') state.screener = { ...S0, on: both.scr_on, stairsOn: both.stair_on, rows: S0.rows || [], matrix: S0.matrix || [], list: S0.list || [], tfs: S0.tfs || [], pairs: S0.pairs || [], fresh: S0.fresh || [], stairs: both.stair_on ? S0.stairs : { tf: 'M1', rows: [] } };
+    }
+    if (on) call({ action: 'scan' });
+    renderBar(); renderCards();
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-hpwr]'); if (!b || !state) return; e.preventDefault(); e.stopImmediatePropagation(); toggle(b.dataset.hpwr); }, true);
+
+  // 10.12.2026 (user): every strategy can also be removed from the main screen (✕ on a switched-off card) and brought back.
+  let gone = []; try { gone = JSON.parse(localStorage.getItem('psGone') || '[]'); } catch {}
+  const saveGone = () => { try { localStorage.setItem('psGone', JSON.stringify(gone)); } catch {} };
+  document.addEventListener('click', e => {
+    const d = e.target.closest && e.target.closest('[data-hdel],[data-hadd]'); if (!d || !state) return; e.preventDefault(); e.stopImmediatePropagation();
+    if (d.dataset.hdel) gone = [...gone.filter(x => x !== d.dataset.hdel), d.dataset.hdel];
+    else { const k = d.dataset.hadd; gone = gone.filter(x => x !== k); const m = mods().find(x => x.k === k); if (m && !m.on) toggle(k); }
+    saveGone(); renderCards();
+  }, true);
+
   function mods() {
     const s = state.settings || {}, R = state.radar || { list: [] }, P = state.patRadar || { list: [] }, S = state.screener || {}, St = S.stairs || { rows: [] };
     const off = T('выключен', 'aus', 'off'), arrow = d => d > 0 || d === 'up' ? '▲' : '▼';
@@ -27,19 +64,21 @@
         l1: P.on === false ? off : `${P.list.length} ${T('паттернов', 'Muster', 'patterns')}`, l2: P.list[0] ? `${P.list[0].name} ${arrow(P.list[0].dir)} ${LANG === 'ru' ? P.list[0].ru : P.list[0].en}` : '' },
       { k: 'scr', ic: '▦', name: T('Скринер', 'Screener', 'Screener'), on: !!S.on, n: S.on ? (S.fresh || []).length : 0,
         l1: !S.on ? off : `${(S.fresh || []).length} ${T('сигналов перекоса', 'Signale', 'skew signals')}`, l2: (() => { const f = (S.fresh || [])[(S.fresh || []).length - 1]; return f ? `${f.name} ${arrow(f.dir)} ${f.dir > 0 ? f.pct : 100 - f.pct}%` : ''; })() },
-      { k: 'stairs', ic: '⟋', name: T('Лесенка', 'Treppe', 'Stairs'), on: !!S.on, n: S.on ? St.rows.length : 0,
-        l1: !S.on ? off : `${St.rows.length} ${T('лесенок', 'Treppen', 'stairs')} · ${St.tf || 'M1'}`, l2: St.rows[0] ? `${St.rows[0].name} ${arrow(St.rows[0].dir)}` : '' },
+      { k: 'stairs', ic: '⟋', name: T('Лесенка', 'Treppe', 'Stairs'), on: !!S.stairsOn, n: S.stairsOn ? St.rows.length : 0,
+        l1: !S.stairsOn ? off : `${St.rows.length} ${T('лесенок', 'Treppen', 'stairs')} · ${St.tf || 'M1'}`, l2: S.stairsOn && St.rows[0] ? `${St.rows[0].name} ${arrow(St.rows[0].dir)}` : '' },
     ];
     { const M = state.mtf || {}, L = (M.log || [])[0], ready = (M.rows || []).filter(r => r.state === 'READY_TO_TRIGGER').length, trend = (M.rows || []).filter(r => r.htfDir).length;
       out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on, n: M.on ? ready : 0,
         l1: !M.on ? off : `S${M.strict} · ${trend} ${T('в тренде', 'im Trend', 'trending')} · ${ready} ${T('готовы', 'bereit', 'ready')}`,
         l2: L ? `${L.name} ${L.dir === 'CALL' ? '▲' : '▼'} ${L.score}/10 · ${ago(L.t)}` : '' }); }
-    for (const k of s.strategies || []) {
+    const act = s.strategies || [];
+    for (const k of [...act, ...offStr.filter(x => !act.includes(x) && (s.allStrategies || []).some(m => m.key === x))]) {
+      const on = act.includes(k);
       const m = (s.allStrategies || []).find(x => x.key === k) || {};
       const nm = (m.names && (m.names[LANG] || m.names.ru)) || m.name || k;
       const sig = (state.signals || []).filter(x => x.strategy === k), open = sig.filter(x => !x.result);
-      out.push({ k: 'strat:' + k, ic: '↗', name: nm, on: true, n: open.length,
-        l1: open.length ? `${open.length} ${T('активных сигналов', 'aktive Signale', 'active signals')}` : T('ждёт сигнал', 'wartet', 'waiting'),
+      out.push({ k: 'strat:' + k, ic: '↗', name: nm, on, n: on ? open.length : 0,
+        l1: !on ? off : open.length ? `${open.length} ${T('активных сигналов', 'aktive Signale', 'active signals')}` : T('ждёт сигнал', 'wartet', 'waiting'),
         l2: sig[0] ? `${sig[0].name} ${sig[0].dir === 'CALL' ? '▲' : '▼'} · ${ago(sig[0].created)}` : '' });
     }
     return out;
@@ -48,9 +87,10 @@
 
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
-    setHtml(el, mods().map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
-      <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em></span>
-      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join(''));
+    const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
+    setHtml(el, all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+      <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
+      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><small>${T('Удалённые — нажмите, чтобы вернуть:', 'Entfernt:', 'Removed – tap to restore:')}</small>${hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('')}</div>` : ''));
   }
   function renderBar() {
     const el = document.getElementById('modBar'); if (!el) return;
@@ -58,6 +98,7 @@
     el.hidden = false;
     const real = state && state.lab && state.lab.account === 'REAL';
     setHtml(el, `<button type="button" class="mback" data-hhome="1" aria-label="${T('Назад', 'Zurück', 'Back')}">←</button><b>${esc(nameOf(mod))}</b>
+      ${mod.startsWith('strat:') || mod === 'stairs' ? (() => { const on = mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>`);
   }

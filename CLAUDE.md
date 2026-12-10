@@ -428,3 +428,6 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 10.12.2026 (user): radar mode radar_run = 3+ same-colour closed M1 candles with >=1 impulse (body >= 1.2x avg range of 50 before). All other radar filters ignored in this mode; pattern alerts/auto muted. engine._radarRun, chip data-rrun. Not released.
 - 10.12.2026 (user): radar_run early signal radar_early 5/10/15/0 s (default 5): forming candle counts in the last N s of the minute; one ring per series; engine._earlyDue pushes state at window start. Not released.
 - 10.12.2026 (user): radar_early now a - / + stepper, 0-30 s by 1. Not released.
+- 10.12.2026 (user): on/off button on every home card and in the strategy module header (home-ui.js toggle, data-hpwr; switched-off strategies keep a grey card, localStorage psOffStrats). Not released.
+- 10.12.2026 (user): stairs have own switch stair_on (engine.stairsOn; unset = follows scr_on), work without screener; Stairs tab removed from screener tabs; ⏻ in stairs header. Not released.
+- 10.12.2026 (user): switched-off home cards can be removed (X) and restored from the list under the cards (localStorage psGone). Not released.
