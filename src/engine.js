@@ -1571,6 +1571,8 @@ class Engine extends EventEmitter {
   }
   _radarRun() {
     const out = []; let nFresh = 0, nLag = 0;
+    // 10.12.2026 (user): how many candles at least (radar_len 3–10) and how big the impulse must be (radar_imp × usual candle)
+    const LEN = Math.max(3, Math.min(10, Math.round(+this.settings.radar_len || 3))), IMP = Math.max(0.5, Math.min(4, +this.settings.radar_imp || 1.2));
     const ALT = Math.max(0, Math.min(3, Math.round(+this.settings.radar_alt || 0)));
     const E = this.radarEarly(), nowS = Date.now() / 1000, nowMin = Math.floor(nowS / 60) * 60, soon = E > 0 && nowS - nowMin >= 60 - E;
     for (const a of this.selectedAssets()) {
@@ -1592,20 +1594,20 @@ class Engine extends EventEmitter {
         if (col(j) === d) { i = j; len++; } else if (++used > ALT) break;
       }
       for (let j = i; j <= last; j++) if (col(j) !== d) odd.push(j);
-      if (len < 3) continue;
+      if (len < LEN) continue;
       const base = c.slice(Math.max(0, i - 50), i); if (base.length < 10) continue;
       const avg = base.reduce((t, k) => t + k.high - k.low, 0) / base.length; if (!(avg > 0)) continue;
       let big = 0, first = -1, top = 0;
-      for (let j = i; j <= last; j++) { if (col(j) !== d) continue; const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= 1.2) { big++; if (first < 0) first = j; } }
+      for (let j = i; j <= last; j++) { if (col(j) !== d) continue; const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= IMP) { big++; if (first < 0) first = j; } }
       if (!big) continue;
-      if (odd.some(j => Math.abs(c[j].close - c[j].open) >= 1.2 * avg)) continue; // a big candle against it is no pause
-      let third = i; for (let j = i, k = 0; j <= last; j++) if (col(j) === d && ++k === 3) { third = j; break; }
+      if (odd.some(j => Math.abs(c[j].close - c[j].open) >= IMP * avg)) continue; // a big candle against it is no pause
+      let third = i; for (let j = i, k = 0; j <= last; j++) if (col(j) === d && ++k === LEN) { third = j; break; }
       if (early && Math.abs(c[last].close - c[last].open) < 0.25 * avg) continue; // a tiny forming candle can still turn the other colour
       out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, run: len, opp: odd.length, big, n: len + odd.length, size: +top.toFixed(1), dir: d > 0 ? 'up' : 'down', last: c[last].time, since: c[Math.max(first, third)].time + 60, early });
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.run - p.run || q.size - p.size);
-    return { list: out.slice(0, 15), early: E, alt: ALT };
+    return { list: out.slice(0, 15), early: E, alt: ALT, len: LEN, imp: IMP };
   }
 
   radar() {

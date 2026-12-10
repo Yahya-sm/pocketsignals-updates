@@ -433,3 +433,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 10.12.2026 (user): switched-off home cards can be removed (X) and restored from the list under the cards (localStorage psGone). Not released.
 - 10.12.2026 (user): radar_run strict: each candle must have the colour by open->close AND vs previous close; run must end on the newest minute; forming candle (early) needs body >= 0.25x avg. Not released.
 - 10.12.2026 (user): radar_alt 0-3 = small other-colour candles allowed inside the run (still >=3 own colour + 1 impulse). Not released.
+- 10.12.2026 (user): radar_run steppers radar_len (3-10 candles) and radar_imp (impulse size 0.5-4x). Short labels. Not released.
