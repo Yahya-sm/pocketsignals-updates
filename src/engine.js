@@ -690,7 +690,7 @@ class Engine extends EventEmitter {
     setInterval(() => { this._sampleAdx(); this.emit('state'); }, 5000);
     setInterval(() => { try { this._watchdog(); } catch (e) {} }, 60000); // watchdog (22.11.2026), never breaks the engine
     // Price against the signal during the countdown (user, 07.11.2026), once a second.
-    setInterval(() => { if (this._samplePrice()) this.emit('state'); }, 1000);
+    setInterval(() => { const due = this._earlyDue(); if (this._samplePrice() || due) this.emit('state'); }, 1000);
   }
 
   // Countdown hint: how far the price already went in the signal's direction, in ATR of the signal candle.
@@ -1552,11 +1552,46 @@ class Engine extends EventEmitter {
       + (lag && /"isDemo"\s*:\s*1/.test(this.po.ssid || '') ? ' – Kurse laufen über die Demo-Sitzung des PO-Tabs; für frische Kurse einmal im PO-Tab ins Real-Konto wechseln' : ''));
   }
 
+  // 10.12.2026 (user): radar mode «3+ candles of one colour, at least 1 impulse». No other radar setting applies (no payout,
+  // ATR, regime or big-candle filter). Closed M1 candles only; impulse = body ≥ 1.2 × average candle size of the 50 before the run.
+  // + 10.12.2026 (user): early signal – in the last radar_early seconds of a minute (default 5, 0 = off) the forming candle
+  // counts as if closed, so there is time to switch the pair and enter on second 1 of the next candle.
+  radarEarly() { const v = this.settings.radar_early; return v == null || !Number.isFinite(Number(v)) ? 5 : Math.max(0, Math.min(30, Math.round(Number(v)))); } // 0–30 s, step 1
+  _earlyDue(now = Date.now()) {
+    const e = this.radarEarly(); if (!this.settings.radar_run || this.settings.radar_on === false || !e) return false;
+    const min = Math.floor(now / 60000); if ((now / 1000) % 60 < 60 - e || this._earlyMin === min) return false;
+    this._earlyMin = min; return true;
+  }
+  _radarRun() {
+    const out = []; let nFresh = 0, nLag = 0;
+    const E = this.radarEarly(), nowS = Date.now() / 1000, nowMin = Math.floor(nowS / 60) * 60, soon = E > 0 && nowS - nowMin >= 60 - E;
+    const col = k => Math.sign(k.close - k.open);
+    for (const a of this.selectedAssets()) {
+      if (!this.candles.get(a.symbol)) continue;
+      let c = this._freshM1(a.symbol); if (!c) { nLag++; continue; } nFresh++;
+      let early = false;
+      if (soon) { const live = this._withLive(a.symbol, this.candles.get(a.symbol), 60).find(k => k.time === nowMin); if (live && c[c.length - 1].time === nowMin - 60) { c = [...c, live]; early = true; } }
+      const last = c.length - 1, d = c.length > 20 ? col(c[last]) : 0; if (!d) continue;
+      let i = last; while (i > 0 && col(c[i - 1]) === d && c[i].time - c[i - 1].time === 60) i--;
+      const len = last - i + 1; if (len < 3) continue;
+      const base = c.slice(Math.max(0, i - 50), i); if (base.length < 10) continue;
+      const avg = base.reduce((t, k) => t + k.high - k.low, 0) / base.length; if (!(avg > 0)) continue;
+      let big = 0, first = -1, top = 0;
+      for (let j = i; j <= last; j++) { const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= 1.2) { big++; if (first < 0) first = j; } }
+      if (!big) continue;
+      out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, run: len, big, n: len, size: +top.toFixed(1), dir: d > 0 ? 'up' : 'down', last: c[last].time, since: c[Math.max(first, i + 2)].time + 60, early });
+    }
+    this._logFresh(nFresh, nLag);
+    out.sort((p, q) => q.since - p.since || q.run - p.run || q.size - p.size);
+    return { list: out.slice(0, 15), early: E };
+  }
+
   radar() {
     // 22.11.2026 (user): radar switchable – off = nothing computed, no trend candles loaded, no sound.
     const s = this.settings, N = Math.max(3, Math.min(60, Number(s.radar_n) || 10)), X = Number(s.radar_x) || 1, K = Math.max(1, Number(s.radar_k) || 3), PAY = Math.max(0, Number(s.radar_pay) || 0), TTF = [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, ATR = Math.max(0, Number(s.radar_atr) || 0), DN = Math.max(1, Math.min(60, Number(s.radar_dn) || N)); // radar_dn: candles for the first arrow // radar_pay: minimum payout % (user 21.11.2026)
     // 24.11.2026 (user: values jumped back): radar off still reports the user's own settings, not fixed defaults.
     if (s.radar_on === false) { this._freshN = 0; this._lagN = 0; return { on: false, auto: !!s.radar_auto, alert: false, sound: s.radar_sound || 'double', list: [], n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN }; }
+    if (s.radar_run) return { ...this._radarRun(), auto: !!s.radar_auto, alert: s.radar_alert !== false, sound: s.radar_sound || 'double', on: true, run: true, n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN };
     const out = []; let nFresh = 0, nLag = 0;
     const RGF = { TREND: 'TREND', RANGE: 'RANGE' }[s.radar_rg] || '', rgc = {}; // 09.12.2026 (user): trend / sideways switch
     for (const a of this.selectedAssets()) {

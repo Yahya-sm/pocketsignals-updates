@@ -425,3 +425,6 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 
 - 09.12.2026 (user): radar chips Все/Тренд/Боковик (radar_rg, engine.radar filters by I.regime); screener: hold ▤ on a pair in market overview shows that pair indicator matrix (engine.scrPeek, action scrpeek, #zpeek), release hides. Not released.
 - 09.12.2026: hold-peek button also in stairs rows. Not released.
+- 10.12.2026 (user): radar mode radar_run = 3+ same-colour closed M1 candles with >=1 impulse (body >= 1.2x avg range of 50 before). All other radar filters ignored in this mode; pattern alerts/auto muted. engine._radarRun, chip data-rrun. Not released.
+- 10.12.2026 (user): radar_run early signal radar_early 5/10/15/0 s (default 5): forming candle counts in the last N s of the minute; one ring per series; engine._earlyDue pushes state at window start. Not released.
+- 10.12.2026 (user): radar_early now a - / + stepper, 0-30 s by 1. Not released.

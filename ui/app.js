@@ -898,7 +898,7 @@ function radarAlerts(R) {
   if (!R.alert || !fresh.length) return;
   const p = fresh[0], ru = LANG === 'ru';
   const title = `${p.name} ${p.dir === 'up' ? '▲' : p.dir === 'down' ? '▼' : ''}`;
-  const body = `${ru ? 'Радар: пара стала активной' : LANG === 'de' ? 'Radar: Paar wurde aktiv' : 'Radar: pair became active'} (${p.big}/${p.n})${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`;
+  const body = `${p.early ? (ru ? '⚡ Вход с новой свечи. ' : '⚡ Enter on the new candle. ') : ''}${ru ? 'Радар: пара стала активной' : LANG === 'de' ? 'Radar: Paar wurde aktiv' : 'Radar: pair became active'} (${p.run ? (ru ? `${p.run} свечи с импульсом` : `${p.run} candles`) : `${p.big}/${p.n}`})${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`;
   if (isFocusMuted()) return;
   ringAlert(title, body, p, R.sound || 'double');
 }
@@ -964,6 +964,12 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-raut
   if (k === 'radar_auto') state.radar = { ...state.radar, auto: v }; else state.patRadar = { ...state.patRadar, auto: v };
   if (typeof toast === 'function') toast((v ? '⇄ ' : '') + (k === 'radar_auto' ? (LANG === 'ru' ? 'Радар' : 'Radar') : (LANG === 'ru' ? 'Паттерны' : 'Patterns')) + (LANG === 'ru' ? (v ? ': автопереключение графика включено' : ': автопереключение выключено') : (v ? ': auto switch on' : ': auto switch off')));
   renderRadar(true); }, true);
+// 10.12.2026 (user): radar mode «3+ candles with impulse» on / off
+document.addEventListener('click', e => { const b = e.target.closest('[data-rrun]'); if (!b || !state || !state.radar) return; e.preventDefault(); e.stopPropagation();
+  const v = !state.radar.run; call({ action: 'settings', patch: v ? { radar_run: true, radar_on: true } : { radar_run: false } }); state.radar = { ...state.radar, run: v, list: [] }; if (state.settings) state.settings.radar_run = v; radSeen = null; renderRadar(true); });
+// 10.12.2026 (user): early signal, seconds before the candle closes, − / + one second (0 = after close)
+document.addEventListener('click', e => { const b = e.target.closest('[data-rearly]'); if (!b || !state || !state.radar) return; e.preventDefault(); e.stopPropagation();
+  const v = Math.max(0, Math.min(30, (state.radar.early || 0) + +b.dataset.rearly)); call({ action: 'settings', patch: { radar_early: v } }); state.radar = { ...state.radar, early: v }; if (state.settings) state.settings.radar_early = v; renderRadar(true); });
 // 09.12.2026 (user): radar – all / only trend / only sideways (regime of the pair; chaos only under «Все»)
 document.addEventListener('click', e => { const b = e.target.closest('[data-rrg]'); if (!b || !state) return; e.preventDefault(); e.stopPropagation();
   call({ action: 'settings', patch: { radar_rg: b.dataset.rrg } }); if (state.radar) state.radar.rgf = b.dataset.rrg; if (state.settings) state.settings.radar_rg = b.dataset.rrg; renderRadar(true); });
@@ -1017,7 +1023,8 @@ function patAge(t) {
 }
 setInterval(() => document.querySelectorAll('#radar .page[data-pt]').forEach(x => { x.textContent = patAge(x.dataset.pt); }), 1000);
 function renderRadar(force) {
-  if (state) { patAlerts(state.patRadar); radarAlerts(state.radar); }
+  // 10.12.2026: in the «3+ candles» mode the patterns stay silent and do not switch the chart.
+  if (state) { patAlerts(state.radar && state.radar.run && state.patRadar ? { ...state.patRadar, alert: false, auto: false } : state.patRadar); radarAlerts(state.radar); }
   const el = document.getElementById('radar'), R = state && state.radar; if (!el || !R) return;
   const ru = LANG === 'ru', de = LANG === 'de';
   const T = (r, d, e) => ru ? r : de ? d : e;
@@ -1025,7 +1032,7 @@ function renderRadar(force) {
   // 03.12.2026 (user): ADX strength of every radar signal as a coloured chip: < 20 weak (grey), 20–25 starting (yellow),
   // 25–40 strong (green), ≥ 40 very strong (bright green).
   const adxChip = v => v == null || !(v > 0) ? '' : `<em class="radx ${v >= 40 ? 'a4' : v >= 25 ? 'a3' : v >= 20 ? 'a2' : 'a1'}" title="ADX(14)">ADX ${v}</em>`;
-  const rows = R.list.map(p => `<button class="rrow" data-rsym="${esc(p.symbol)}"><b>${esc(p.name)}${adxChip(p.adx)}${p.rg ? ` <span class="rg ${p.rg}" style="font-size:9px;padding:0 5px;margin:0 0 0 4px">${t('rg_' + p.rg)}</span>` : ''}</b><span class="${p.dir}">${p.dir === 'up' ? '▲' : p.dir === 'down' ? '▼' : '•'}${p.trend ? `<em class="rtr ${p.trend}" title="${T('тренд M', 'Trend M', 'trend M')}${R.ttf || 5}">${p.trend === 'up' ? '▲' : p.trend === 'down' ? '▼' : '◆'}<sub>${R.ttf || 5}</sub></em>` : ''}${p.trend15 ? `<em class="rtr ${p.trend15}">${p.trend15 === 'up' ? '▲' : p.trend15 === 'down' ? '▼' : '◆'}<sub>15</sub></em>` : ''}</span><small>${p.since ? `⏱ <i class="page" data-pt="${p.since - 60}">${patAge(p.since - 60)}</i> · ` : ''}${T(`${p.big}/${p.n} кр ·${String(p.size).replace('.', ',')}× об`, `${p.big}/${p.n} gr · ${String(p.size).replace('.', ',')}× n`, `${p.big}/${p.n} big · ${p.size}× us`)}${p.atr ? ' · ATR ' + String(p.atr).replace('.', ',') : ''}${p.payout ? ' · ' + p.payout + ' %' : ''}</small></button>`).join('');
+  const rows = R.list.map(p => `<button class="rrow" data-rsym="${esc(p.symbol)}"><b>${esc(p.name)}${adxChip(p.adx)}${p.rg ? ` <span class="rg ${p.rg}" style="font-size:9px;padding:0 5px;margin:0 0 0 4px">${t('rg_' + p.rg)}</span>` : ''}</b><span class="${p.dir}">${p.dir === 'up' ? '▲' : p.dir === 'down' ? '▼' : '•'}${p.trend ? `<em class="rtr ${p.trend}" title="${T('тренд M', 'Trend M', 'trend M')}${R.ttf || 5}">${p.trend === 'up' ? '▲' : p.trend === 'down' ? '▼' : '◆'}<sub>${R.ttf || 5}</sub></em>` : ''}${p.trend15 ? `<em class="rtr ${p.trend15}">${p.trend15 === 'up' ? '▲' : p.trend15 === 'down' ? '▼' : '◆'}<sub>15</sub></em>` : ''}</span><small>${p.since ? `⏱ <i class="page" data-pt="${p.since - 60}">${patAge(p.since - 60)}</i> · ` : ''}${p.early ? `<b>⚡ ${T('вход с новой свечи', 'Einstieg mit neuer Kerze', 'enter on the new candle')}</b> · ` : ''}${p.run ? T(`${p.run} ${p.run < 5 ? 'свечи' : 'свечей'} ${p.dir === 'up' ? 'вверх' : 'вниз'} · импульсных ${p.big} · до ${String(p.size).replace('.', ',')}×`, `${p.run} Kerzen · ${p.big} Impuls · bis ${p.size}×`, `${p.run} candles · ${p.big} impulse · up to ${p.size}×`) : T(`${p.big}/${p.n} кр ·${String(p.size).replace('.', ',')}× об`, `${p.big}/${p.n} gr · ${String(p.size).replace('.', ',')}× n`, `${p.big}/${p.n} big · ${p.size}× us`)}${p.atr ? ' · ATR ' + String(p.atr).replace('.', ',') : ''}${p.payout ? ' · ' + p.payout + ' %' : ''}</small></button>`).join('');
   const PR = state.patRadar || { list: [], all: [], ids: [] };
   // Settings row above the tabs (user 21.11.2026): name of the open tab + small arrow, like the radar header; no extra words.
   const cfgRow = `<button type="button" class="rcfgrow${radarCfg ? ' on' : ''}" data-rcfg="1">${radarTab === 'pat' ? T('Паттерны', 'Muster', 'Patterns') : T('Активные пары', 'Aktive Paare', 'Active pairs')}</button>`;
@@ -1068,8 +1075,8 @@ function renderRadar(force) {
       <b>от 0,1 %</b> — очень подвижные: быстрые сильные свечи, больше возможностей и больше риска.<br>
       Совет: <b>0,02</b> — убрать мёртвые; <b>0,05</b> — только живые; <b>0,1</b> — только самые резкие.`, 'ATR = average M1 candle size in % of price. 0 = off; below 0.005 % dead; 0.005–0.03 % slow; 0.03–0.1 % normal; above 0.1 % very volatile.', 'ATR = average M1 candle size in % of price. 0 = off; below 0.005 % dead; 0.005–0.03 % slow; 0.03–0.1 % normal; above 0.1 % very volatile.')}</div></details>
     <label>${T('Выплата не меньше, % (0 = все)', 'Auszahlung mindestens, % (0 = alle)', 'Payout at least, % (0 = all)')} ${step('radar_pay', R.pay || 0, 5, 0)}</label></div></details></div>` : ''}
-    <div class="rrg">${[['', T('Все', 'Alle', 'All'), (R.rgc ? Object.values(R.rgc).reduce((a, b) => a + b, 0) : 0)], ['TREND', T('Тренд', 'Trend', 'Trend'), (R.rgc || {}).TREND || 0], ['RANGE', T('Боковик', 'Seitwärts', 'Sideways'), (R.rgc || {}).RANGE || 0]].map(([k, l, n]) => `<button type="button" class="chip mini${(R.rgf || '') === k ? ' active' : ''}" data-rrg="${k}">${l} ${n}</button>`).join('')}</div>
-    <div class="rlist">${rows || `<p class="empty">${R.on === false ? T('Радар выключен — включите кнопкой ⏻ рядом с «Радар»', 'Radar aus – mit ⏻ einschalten', 'Radar off – switch on with ⏻') : T('Сейчас нет пар с крупными свечами по этим настройкам', 'Zurzeit keine Paare mit großen Kerzen', 'No pairs with big candles right now')}</p>`}</div></details>`;
+    <div class="rrg"><button type="button" class="chip mini${R.run ? ' active' : ''}" data-rrun="1">${R.run ? '✓ ' : ''}${T('3+ свечи с импульсом', '3+ Kerzen mit Impuls', '3+ candles with impulse')}</button>${R.run ? `<span class="numbox"><button type="button" class="nb" data-rearly="-1">−</button><b class="rv">${R.early ? T(`⏰ за ${R.early} с до закрытия`, `⏰ ${R.early} s vor Schluss`, `⏰ ${R.early} s before close`) : T('⏰ после закрытия', '⏰ nach Schluss', '⏰ after close')}</b><button type="button" class="nb" data-rearly="1">+</button></span>` : [['', T('Все', 'Alle', 'All'), (R.rgc ? Object.values(R.rgc).reduce((a, b) => a + b, 0) : 0)], ['TREND', T('Тренд', 'Trend', 'Trend'), (R.rgc || {}).TREND || 0], ['RANGE', T('Боковик', 'Seitwärts', 'Sideways'), (R.rgc || {}).RANGE || 0]].map(([k, l, n]) => `<button type="button" class="chip mini${(R.rgf || '') === k ? ' active' : ''}" data-rrg="${k}">${l} ${n}</button>`).join('')}</div>
+    <div class="rlist">${rows || `<p class="empty">${R.run ? T('Сейчас нет пары с 3 свечами одного цвета и импульсом', 'Kein Paar mit 3 gleichen Kerzen und Impuls', 'No pair with 3 same-colour candles and an impulse') : R.on === false ? T('Радар выключен — включите кнопкой ⏻ рядом с «Радар»', 'Radar aus – mit ⏻ einschalten', 'Radar off – switch on with ⏻') : T('Сейчас нет пар с крупными свечами по этим настройкам', 'Zurzeit keine Paare mit großen Kerzen', 'No pairs with big candles right now')}</p>`}</div></details>`;
   radarWrite(el, html, force);
 }
 document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('pradar')) { radarOpen = e.target.open; try { localStorage.setItem('radarOpen', radarOpen ? '1' : '0'); } catch {} } }, true);
