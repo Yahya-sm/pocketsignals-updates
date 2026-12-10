@@ -1571,26 +1571,41 @@ class Engine extends EventEmitter {
   }
   _radarRun() {
     const out = []; let nFresh = 0, nLag = 0;
+    const ALT = Math.max(0, Math.min(3, Math.round(+this.settings.radar_alt || 0)));
     const E = this.radarEarly(), nowS = Date.now() / 1000, nowMin = Math.floor(nowS / 60) * 60, soon = E > 0 && nowS - nowMin >= 60 - E;
-    const col = k => Math.sign(k.close - k.open);
     for (const a of this.selectedAssets()) {
       if (!this.candles.get(a.symbol)) continue;
       let c = this._freshM1(a.symbol); if (!c) { nLag++; continue; } nFresh++;
       let early = false;
       if (soon) { const live = this._withLive(a.symbol, this.candles.get(a.symbol), 60).find(k => k.time === nowMin); if (live && c[c.length - 1].time === nowMin - 60) { c = [...c, live]; early = true; } }
-      const last = c.length - 1, d = c.length > 20 ? col(c[last]) : 0; if (!d) continue;
-      let i = last; while (i > 0 && col(c[i - 1]) === d && c[i].time - c[i - 1].time === 60) i--;
-      const len = last - i + 1; if (len < 3) continue;
+      const last = c.length - 1;
+      // 10.12.2026 (user: «there are small candles of the other colour in the run»): strict colour – a candle counts only if it
+      // closed that way against its own open AND against the previous close (so it has that colour however the chart draws it).
+      const col = j => { const x = Math.sign(c[j].close - c[j].open); return j > 0 && x && Math.sign(c[j].close - c[j - 1].close) === x ? x : 0; };
+      // the run must reach the newest minute – never an old run with another candle after it on the chart
+      if (c.length <= 20 || c[last].time < (early ? nowMin : nowMin - 60)) continue;
+      const d = col(last); if (!d) continue;
+      // radar_alt (user 10.12.2026): how many small candles of the other colour may sit inside the run (0 = none). The run
+      // starts and ends with its own colour and always needs at least 3 candles of that colour, 1 of them an impulse.
+      let i = last, used = 0, len = 1; const odd = [];
+      for (let j = last - 1; j > 0 && c[j + 1].time - c[j].time === 60; j--) {
+        if (col(j) === d) { i = j; len++; } else if (++used > ALT) break;
+      }
+      for (let j = i; j <= last; j++) if (col(j) !== d) odd.push(j);
+      if (len < 3) continue;
       const base = c.slice(Math.max(0, i - 50), i); if (base.length < 10) continue;
       const avg = base.reduce((t, k) => t + k.high - k.low, 0) / base.length; if (!(avg > 0)) continue;
       let big = 0, first = -1, top = 0;
-      for (let j = i; j <= last; j++) { const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= 1.2) { big++; if (first < 0) first = j; } }
+      for (let j = i; j <= last; j++) { if (col(j) !== d) continue; const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= 1.2) { big++; if (first < 0) first = j; } }
       if (!big) continue;
-      out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, run: len, big, n: len, size: +top.toFixed(1), dir: d > 0 ? 'up' : 'down', last: c[last].time, since: c[Math.max(first, i + 2)].time + 60, early });
+      if (odd.some(j => Math.abs(c[j].close - c[j].open) >= 1.2 * avg)) continue; // a big candle against it is no pause
+      let third = i; for (let j = i, k = 0; j <= last; j++) if (col(j) === d && ++k === 3) { third = j; break; }
+      if (early && Math.abs(c[last].close - c[last].open) < 0.25 * avg) continue; // a tiny forming candle can still turn the other colour
+      out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, run: len, opp: odd.length, big, n: len + odd.length, size: +top.toFixed(1), dir: d > 0 ? 'up' : 'down', last: c[last].time, since: c[Math.max(first, third)].time + 60, early });
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.run - p.run || q.size - p.size);
-    return { list: out.slice(0, 15), early: E };
+    return { list: out.slice(0, 15), early: E, alt: ALT };
   }
 
   radar() {

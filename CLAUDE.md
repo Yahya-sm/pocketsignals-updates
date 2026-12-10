@@ -431,3 +431,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 10.12.2026 (user): on/off button on every home card and in the strategy module header (home-ui.js toggle, data-hpwr; switched-off strategies keep a grey card, localStorage psOffStrats). Not released.
 - 10.12.2026 (user): stairs have own switch stair_on (engine.stairsOn; unset = follows scr_on), work without screener; Stairs tab removed from screener tabs; ⏻ in stairs header. Not released.
 - 10.12.2026 (user): switched-off home cards can be removed (X) and restored from the list under the cards (localStorage psGone). Not released.
+- 10.12.2026 (user): radar_run strict: each candle must have the colour by open->close AND vs previous close; run must end on the newest minute; forming candle (early) needs body >= 0.25x avg. Not released.
+- 10.12.2026 (user): radar_alt 0-3 = small other-colour candles allowed inside the run (still >=3 own colour + 1 impulse). Not released.

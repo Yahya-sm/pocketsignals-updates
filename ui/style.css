@@ -1035,3 +1035,4 @@ body:not(.m-strat) #stratSet { display: none !important; }
 #modBar > .seg.acct { flex: none; }
 .hgone { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .hgone small { color: var(--muted); width: 100%; }
+.rrg { flex-wrap: wrap; align-items: center; row-gap: 6px; }
