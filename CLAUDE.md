@@ -435,3 +435,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 10.12.2026 (user): radar_alt 0-3 = small other-colour candles allowed inside the run (still >=3 own colour + 1 impulse). Not released.
 - 10.12.2026 (user): radar_run steppers radar_len (3-10 candles) and radar_imp (impulse size 0.5-4x). Short labels. Not released.
 - 11.12.2026 (user: tweezer buttons dead / switching each other): patRadar() with patterns OFF did not report pn/twMode/twPatTf/twTol, so the UI showed defaults and every click reset the others. Fixed (_pnOpts); same for radar OFF (run/early/len/imp/alt/rgf). Not released.
+- 11.12.2026 (user): at program start the PO account chart is set to M1 once (po-client setStartM1, setting po_start_m1 default on; PC reloads an open PO window). Not released.

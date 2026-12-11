@@ -327,6 +327,8 @@ app.whenReady().then(async () => {
   });
   // Position changed in the settings while the mini view is shown.
   engine.on('state', () => { if (win && compact && engine.settings.mini_pos !== lastPos) { lastPos = engine.settings.mini_pos; if (lastPos !== 'custom') placeMini(); } });
+  // 11.12.2026: the chart was just set to M1 – a PocketOption window that is already open picks it up by reloading (once per start)
+  engine.on('chartM1', () => setTimeout(() => { if (poWin && !poWin.isDestroyed()) poWin.webContents.reload(); }, 900));
   ipcMain.handle('install-update', () => installUpdate());
   ipcMain.handle('check-online', () => checkOnline(UPDATE_REPO, app.getVersion()));
   ipcMain.handle('install-online', async (_e, url) => {

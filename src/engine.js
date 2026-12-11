@@ -337,6 +337,8 @@ class Engine extends EventEmitter {
     this.po.on('stream', rows => { for (const [a, time, price] of rows) this._addTick(a, time, price); });
     this.po.on('ready', () => { this.subscribed.clear(); this.ticks.clear(); this._rememberGood(); this.scan(); });
     this.po.on('log', () => this.emit('state'));
+    this.po.wantM1 = this.settings.po_start_m1 !== false; // 11.12.2026 (user): chart on M1 at program start
+    this.po.on('chartM1', () => this.emit('chartM1'));
   }
 
   // Own OTC candle history for later tests (user, 07.11.2026): closed M1 candles of the scanned OTC pairs, one CSV per UTC day

@@ -140,7 +140,7 @@ class POClient extends EventEmitter {
         break;
       case 'NotAuthorized': this.denied = true; this._log('Login ABGELEHNT – Sitzung ungültig oder abgelaufen'); this.emit('status', 'expired'); break;
       case 'updateAssets': if (!this.assetsLogged) { this.assetsLogged = true; this._log(`Paare-Liste erhalten (${(data || []).length})`); } this.emit('assets', data); break;
-      case 'updateCharts': this.charts = data || []; break;
+      case 'updateCharts': this.charts = data || []; if (this.wantM1 && this.charts.length) { this.wantM1 = false; this.setStartM1(); } break;
       case 'loadHistoryPeriodFast':
       case 'loadHistoryPeriod':
         // Candle times come in PocketOption's clock: convert them to real time for the rest of the app.
@@ -197,6 +197,23 @@ class POClient extends EventEmitter {
 
   // Saves the symbol (and optionally the timeframe in seconds) into the account's main chart, so PocketOption
   // (app or web) opens on that asset. chartPeriod is an index into PocketOption's timeframe list.
+  // 11.12.2026 (user): once after the program start the account's chart goes back to M1 (PocketOption kept opening on S30).
+  // The pair stays; later changes of the timeframe by the user are left alone.
+  setStartM1() {
+    try {
+      const c = this.charts.find(x => x.chart_id === 'chart-1') || this.charts[0];
+      let st = c.settings; while (typeof st === 'string') st = JSON.parse(st);
+      const idx = CHART_PERIODS.indexOf(60);
+      if (idx < 0 || st.chartPeriod === idx) return false;
+      st.chartPeriod = idx;
+      this.send('saveCharts', { chartId: c.chart_id, settings: st });
+      c.settings = JSON.stringify(st);
+      this._log('PO-Chart beim Start auf M1 gestellt');
+      this.emit('chartM1');
+      return true;
+    } catch (e) { return false; }
+  }
+
   openOnAccount(symbol, periodSec) {
     // 09.11.2026: without a timeframe nothing is saved. Now that quotes run over the demo session (the same account as the
     // user's demo tab), saving our cached chart settings put the old chartPeriod (M1) back over the user's S15 chart.
