@@ -1574,7 +1574,8 @@ class Engine extends EventEmitter {
   _radarRun() {
     const out = []; let nFresh = 0, nLag = 0;
     // 10.12.2026 (user): how many candles at least (radar_len 3–10) and how big the impulse must be (radar_imp × usual candle)
-    const LEN = Math.max(3, Math.min(10, Math.round(+this.settings.radar_len || 3))), IMP = Math.max(0.5, Math.min(4, +this.settings.radar_imp || 1.2));
+    const LEN = Math.max(1, Math.min(10, Math.round(+this.settings.radar_len || 3))), IMP = Math.max(0.5, Math.min(4, +this.settings.radar_imp || 1.2));
+    const BIG = Math.max(1, Math.min(5, Math.round(+this.settings.radar_big || 1))); // 11.12.2026 (user): how many of them must be big
     const ALT = Math.max(0, Math.min(3, Math.round(+this.settings.radar_alt || 0)));
     const E = this.radarEarly(), nowS = Date.now() / 1000, nowMin = Math.floor(nowS / 60) * 60, soon = E > 0 && nowS - nowMin >= 60 - E;
     for (const a of this.selectedAssets()) {
@@ -1600,8 +1601,8 @@ class Engine extends EventEmitter {
       const base = c.slice(Math.max(0, i - 50), i); if (base.length < 10) continue;
       const avg = base.reduce((t, k) => t + k.high - k.low, 0) / base.length; if (!(avg > 0)) continue;
       let big = 0, first = -1, top = 0;
-      for (let j = i; j <= last; j++) { if (col(j) !== d) continue; const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= IMP) { big++; if (first < 0) first = j; } }
-      if (!big) continue;
+      for (let j = i; j <= last; j++) { if (col(j) !== d) continue; const r = Math.abs(c[j].close - c[j].open) / avg; if (r > top) top = r; if (r >= IMP) { big++; if (big === BIG) first = j; } }
+      if (big < BIG) continue;
       if (odd.some(j => Math.abs(c[j].close - c[j].open) >= IMP * avg)) continue; // a big candle against it is no pause
       let third = i; for (let j = i, k = 0; j <= last; j++) if (col(j) === d && ++k === LEN) { third = j; break; }
       if (early && Math.abs(c[last].close - c[last].open) < 0.25 * avg) continue; // a tiny forming candle can still turn the other colour
@@ -1609,14 +1610,14 @@ class Engine extends EventEmitter {
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.run - p.run || q.size - p.size);
-    return { list: out.slice(0, 15), early: E, alt: ALT, len: LEN, imp: IMP };
+    return { list: out.slice(0, 15), early: E, alt: ALT, len: LEN, big: BIG, imp: IMP };
   }
 
   radar() {
     // 22.11.2026 (user): radar switchable – off = nothing computed, no trend candles loaded, no sound.
     const s = this.settings, N = Math.max(3, Math.min(60, Number(s.radar_n) || 10)), X = Number(s.radar_x) || 1, K = Math.max(1, Number(s.radar_k) || 3), PAY = Math.max(0, Number(s.radar_pay) || 0), TTF = [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, ATR = Math.max(0, Number(s.radar_atr) || 0), DN = Math.max(1, Math.min(60, Number(s.radar_dn) || N)); // radar_dn: candles for the first arrow // radar_pay: minimum payout % (user 21.11.2026)
     // 24.11.2026 (user: values jumped back): radar off still reports the user's own settings, not fixed defaults.
-    if (s.radar_on === false) { this._freshN = 0; this._lagN = 0; return { run: !!s.radar_run, early: this.radarEarly(), len: Math.max(3, Math.min(10, Math.round(+s.radar_len || 3))), imp: Math.max(0.5, Math.min(4, +s.radar_imp || 1.2)), alt: Math.max(0, Math.min(3, Math.round(+s.radar_alt || 0))), rgf: s.radar_rg || '', on: false, auto: !!s.radar_auto, alert: false, sound: s.radar_sound || 'double', list: [], n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN }; }
+    if (s.radar_on === false) { this._freshN = 0; this._lagN = 0; return { run: !!s.radar_run, early: this.radarEarly(), len: Math.max(1, Math.min(10, Math.round(+s.radar_len || 3))), big: Math.max(1, Math.min(5, Math.round(+s.radar_big || 1))), imp: Math.max(0.5, Math.min(4, +s.radar_imp || 1.2)), alt: Math.max(0, Math.min(3, Math.round(+s.radar_alt || 0))), rgf: s.radar_rg || '', on: false, auto: !!s.radar_auto, alert: false, sound: s.radar_sound || 'double', list: [], n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN }; }
     if (s.radar_run) return { ...this._radarRun(), auto: !!s.radar_auto, alert: s.radar_alert !== false, sound: s.radar_sound || 'double', on: true, run: true, n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN };
     const out = []; let nFresh = 0, nLag = 0;
     const RGF = { TREND: 'TREND', RANGE: 'RANGE' }[s.radar_rg] || '', rgc = {}; // 09.12.2026 (user): trend / sideways switch
