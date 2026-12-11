@@ -156,10 +156,10 @@
     const A = window.AndroidApp;
     if (typeof isAndroid !== 'undefined' && isAndroid && A && A.showPocketOption && typeof radarPoSym !== 'undefined' && radarPoSym === sym) { A.showPocketOption(); return; }
     try { radarPoSym = sym; } catch {}
-    call({ action: 'openPO', symbol: sym, tf: 'M1', lang: LANG, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0, since: mk.since || 0 } : {}) }).then(x => {
+    call({ action: 'openPO', symbol: sym, lang: LANG, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0, since: mk.since || 0 } : {}) }).then(x => {
       const nm = (x && x.name) || sym;
-      if (typeof isAndroid !== 'undefined' && isAndroid && A) { poOpen(nm, (x && x.symbol) || sym, 'M1'); return; }
-      if (typeof toast === 'function') toast(t('toast_po', { name: nm }) + ' · M1');
+      if (typeof isAndroid !== 'undefined' && isAndroid && A) { poOpen(nm, (x && x.symbol) || sym); return; }
+      if (typeof toast === 'function') toast(t('toast_po', { name: nm }));
     });
   }
   // Fresh skew events → sound + toast (any tab). Events already there when the app opened are not replayed.

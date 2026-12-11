@@ -44,6 +44,15 @@
   }
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-hpwr]'); if (!b || !state) return; e.preventDefault(); e.stopImmediatePropagation(); toggle(b.dataset.hpwr); }, true);
 
+  // 11.12.2026 (user): one button in every opened module – back to the settings that give many signals.
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-hdef]'); if (!b || !state) return; e.preventDefault(); e.stopImmediatePropagation();
+    const k = b.dataset.hdef;
+    if (!confirm(T(`«${nameOf(k)}»: вернуть настройки по умолчанию (много сигналов)? Ваши настройки строгости сбросятся.`, `«${nameOf(k)}»: Standard-Einstellungen (viele Signale) wiederherstellen?`, `«${nameOf(k)}»: restore the default settings (many signals)?`))) return;
+    call(k.startsWith('strat:') ? { action: 'resetStrategy', name: k.slice(6) } : { action: 'resetModule', name: k });
+    try { toast(T('Настройки по умолчанию включены', 'Standard wiederhergestellt', 'Defaults restored')); } catch {}
+  }, true);
+
   // 10.12.2026 (user): every strategy can also be removed from the main screen (✕ on a switched-off card) and brought back.
   let gone = []; try { gone = JSON.parse(localStorage.getItem('psGone') || '[]'); } catch {}
   const saveGone = () => { try { localStorage.setItem('psGone', JSON.stringify(gone)); } catch {} };
@@ -100,7 +109,8 @@
     setHtml(el, `<button type="button" class="mback" data-hhome="1" aria-label="${T('Назад', 'Zurück', 'Back')}">←</button><b>${esc(nameOf(mod))}</b>
       ${mod.startsWith('strat:') || mod === 'stairs' ? (() => { const on = mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
-      <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>`);
+      <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
+      <button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`);
   }
   function showSection(id) {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === id));

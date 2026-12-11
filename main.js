@@ -97,7 +97,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
     return poWin.webContents.executeJavaScript(switchScript(poTarget, poExp, poLang, tr, engine.settings.quick_real === true))
     .then(r => {
       if (tr) engine.po._log && engine.po._log(`PO ⚡ ${tr}: ${r}`);
-      if (String(r).startsWith('not-found') && allowReload && !tr) { poWin.webContents.reload(); return; }
+      // 11.12.2026 (user): never reload for a pair switch (it reset the chart to S30 and the expiry to 5 min)
       if (poExp) { engine.po._log && engine.po._log(`PO Ablaufzeit ${poExp}s: ${r}`); poExp = 0; }
     }).catch(() => {});
   };

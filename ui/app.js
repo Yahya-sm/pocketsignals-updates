@@ -1104,12 +1104,12 @@ document.addEventListener('click', e => {
   // Phone, same pair as the last radar tap (user 21.11.2026): the chart already shows it – just switch to the PO tab, no reload.
   if (r && isAndroid && window.AndroidApp && window.AndroidApp.showPocketOption && radarPoSym === r.dataset.rsym) { if (window.AndroidApp.setDirBadge) psBadge(r.dataset.rsym, psWait(psNote(r.dataset.pbadge)), false, 180); window.AndroidApp.showPocketOption(); return; }
   if (r) radarPoSym = r.dataset.rsym;
-  if (r) call({ action: 'openPO', symbol: r.dataset.rsym, tf: 'M1', lang: LANG, note: psNote(r.dataset.pbadge) }).then(x => {
+  if (r) call({ action: 'openPO', symbol: r.dataset.rsym, lang: LANG, note: psNote(r.dataset.pbadge) }).then(x => {
     if (isAndroid && window.AndroidApp) { const nm = (x && x.name) || r.dataset.rsym;
       // Pattern row (22.11.2026): plaque over the PO chart with direction, pattern and candle time; a touch hides it.
       if (window.AndroidApp.setDirBadge) psBadge(r.dataset.rsym, psWait(psNote(r.dataset.pbadge)), false, 180);
-      poOpen(nm, (x && x.symbol) || r.dataset.rsym, 'M1'); return; }
-    if (x && x.name && typeof toast === 'function') toast(t('toast_po', { name: x.name }) + ' · M1'); });
+      poOpen(nm, (x && x.symbol) || r.dataset.rsym); return; }
+    if (x && x.name && typeof toast === 'function') toast(t('toast_po', { name: x.name })); });
 });
 // 22.11.2026 (user: switching the pair took a minute): the PO tab is reloaded only when the chart timeframe really changes;
 // otherwise the pair is switched inside the already open page (fast). poTf = timeframe the PO page was last loaded with.
@@ -1120,6 +1120,7 @@ function poOpen(name, symbol, tf) {
   else A.openPocketOption(name, symbol || '');
 }
 async function openPO(id, tf, auto, exp, trade) {
+  tf = undefined; // 11.12.2026 (user): never set a timeframe – that reloaded the PO page and reset chart (S30) and expiry (5 min)
   const sig = state.signals.find(s => s.id === id);
   radarPoSym = sig ? sig.symbol : null; // the chart now shows the card's pair
   const r = await call({ action: 'openPO', id, tf, auto: !!auto, exp: exp || 0, lang: LANG, ...(trade ? { trade } : {}) });

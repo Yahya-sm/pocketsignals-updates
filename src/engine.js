@@ -578,7 +578,7 @@ class Engine extends EventEmitter {
   screenerState() {
     const stOn = this.stairsOn();
     if (!this.settings.scr_on) { // 10.12.2026 (user): the stairs have their own switch and work without the screener
-      if (!stOn) return { on: false, stairsOn: false };
+      if (!stOn) return { on: false, stairsOn: false, stairs: this._stairsList([]) };
       const l = this.selectedAssets();
       return { on: false, stairsOn: true, rows: SCR.ROWS, auto: this.settings.scr_auto !== false, fresh: [], stairs: this._stairsList(l) };
     }
@@ -612,7 +612,7 @@ class Engine extends EventEmitter {
         if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
       return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, adx, adxOk: !!raw && adxOk, adxIn: adx != null && (!adxMin || adx >= adxMin) && (!adxMax || adx <= adxMax), payOk, raw, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
     const v = { on: true, stairsOn: stOn, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn, stairs: stOn ? this._stairsList(list) : { tf: 'M1', n: 2, k: 2, rows: [] } };
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn, stairs: this._stairsList(stOn ? list : []) }; // off: still the user's own settings
     this._scrCache = { at: Date.now(), v };
     return v;
   }
@@ -1376,10 +1376,36 @@ class Engine extends EventEmitter {
 
   exportSettings() { return this.settings; }
 
+  // 11.12.2026 (user: «I set something contradictory and no signals come»): «По умолчанию» = settings that give MANY signals
+  // (measured on the recorded quotes), the user makes them stricter by hand. Only strictness is reset – never on/off, sounds,
+  // notifications, chart switching, pairs, timeframes of the strategies or money settings.
+  resetModule(k) {
+    const P = {
+      radar: { radar_len: 3, radar_big: 1, radar_imp: 1, radar_alt: 0, radar_early: 5, radar_n: 10, radar_x: 1, radar_k: 3, radar_atr: 0, radar_pay: 0, radar_rg: '' },
+      pat: { pat_ids: PAT.LIST.map(p => p.id), pat_mode: 'ALL', pat_tf: 1, pat_atr_on: false, pat_adx_on: false, pat_clean_min: 0, pat_per_hour: 0, pat_pre: false, radar_pay: 0,
+        pat_sold_atr: 0.7, pat_sold_big: 1, pat_sold_rev: false, pat_pinrev_only: false, pat_pr_big: 1, pat_pr_tail: 2,
+        tw_trend_mode: 'ANY', tw_trend_on: false, tw_pat_tf: 0, pat_tw_tol: 0.2, pat_pn_imp: 2, pat_pn_big: 1, pat_pn_bigatr: 0.8, pat_pn_min: 0, pat_pn_stop: 0.5, pat_pn_tail_on: false, pat_pn_tail: 50, pat_pn_ema_on: false, pat_pn_ema: 50 },
+      scr: { scr_tf: 'M1', scr_thr: 80, scr_adx: 0, scr_adx_max: 0, scr_pay: 0, scr_off: [], scr_w_trend: null, scr_w_mom: null, scr_w_vol: null, scr_vol: null },
+      stairs: { stair_tf: 1, stair_n: 1, stair_k: 2, stair_ret: 80, stair_even: 30, stair_r2: 40, stair_cmin: 0, stair_cmax: 0 },
+      mtf: { mtf_strict: 3, mtf_tfs: [15, 5], mtf_strong: false, mtf_adx: 0, mtf_adx1: 0, mtf_sep: null, mtf_pay: 0 },
+    }[k];
+    if (!P) return;
+    this._scrCache = null; if (this._patCache) this._patCache.clear();
+    this.updateSettings(JSON.parse(JSON.stringify(P)));
+  }
+
   resetStrategy(name) {
-    if (this.settings.strategy_settings) delete this.settings.strategy_settings[name];
-    if (this.settings.strat_presets) delete this.settings.strat_presets[name];
-    writeJson(this.settingsFile, this.settings);
+    const s = this.settings;
+    if (s.strategy_settings) delete s.strategy_settings[name];
+    if (s.strat_presets) delete s.strat_presets[name];
+    // These gave (almost) no signals with the code defaults on the recorded quotes – looser values (11.12.2026).
+    const range = { min_touches: 2, max_slope_atr: 0.06, width_max_atr: 8, zone_pct: 20 };
+    const loose = { n_market: { rk_fresh: 0, rk_m15: false }, n_run: { rs_chaos_on: false, rs_min: 3 }, n_stochx: { st_engulf: false, st_strict: false, st_confirm: false },
+      range_bot_otc: range, range_bot_forex: range }[name];
+    if (loose) { s.strategy_settings = s.strategy_settings || {}; s.strategy_settings[name] = { ...loose }; }
+    // no score threshold, no hourly limit, no «clean market» filter in the way
+    s.sig_score_by = { ...(s.sig_score_by || {}), [name]: 0 }; s.sig_per_hour = 0; s.sig_clean_min = 0; s.min_strength = 0;
+    writeJson(this.settingsFile, s);
     this.emit('state');
   }
 
