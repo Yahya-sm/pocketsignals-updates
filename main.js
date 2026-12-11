@@ -27,7 +27,8 @@ const { startServer } = require('./src/server');
 const PORT = Number(process.env.PORT) || 7777;
 let win, poWin, tray, poTarget, engine, port = PORT;
 
-const { switchScript, poStartUrl, poModeOf } = require('./src/po-switch');
+const { switchScript, poStartUrl, poModeOf, M1_SCRIPT } = require('./src/po-switch');
+let poM1Done = false; // M1 is pressed once per program start, afterwards the user's own timeframe stays
 
 // Remembers whether the user was last on the demo or the real account page.
 function rememberPoMode(url) {
@@ -121,7 +122,7 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
   poWin.webContents.on('did-navigate', (_e, url) => rememberPoMode(url));
   poWin.webContents.on('did-navigate-in-page', (_e, url) => rememberPoMode(url));
   // Wait for the trading UI (the user may need to log in once; the session is kept).
-  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
+  poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); if (!poM1Done && engine.settings.po_start_m1 !== false) { poM1Done = true; poWin.webContents.executeJavaScript(M1_SCRIPT).catch(() => {}); } } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
   poWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 
@@ -327,8 +328,6 @@ app.whenReady().then(async () => {
   });
   // Position changed in the settings while the mini view is shown.
   engine.on('state', () => { if (win && compact && engine.settings.mini_pos !== lastPos) { lastPos = engine.settings.mini_pos; if (lastPos !== 'custom') placeMini(); } });
-  // 11.12.2026: the chart was just set to M1 – a PocketOption window that is already open picks it up by reloading (once per start)
-  engine.on('chartM1', () => setTimeout(() => { if (poWin && !poWin.isDestroyed()) poWin.webContents.reload(); }, 900));
   ipcMain.handle('install-update', () => installUpdate());
   ipcMain.handle('check-online', () => checkOnline(UPDATE_REPO, app.getVersion()));
   ipcMain.handle('install-online', async (_e, url) => {

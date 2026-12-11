@@ -129,4 +129,8 @@ function poModeOf(url) {
   return null;
 }
 
-module.exports = { switchScript, poStartUrl, poModeOf };
+// 11.12.2026 (user: the chart kept opening on S30): once after the program start press «M1» in the chart-type menu of the
+// page itself (seen on PocketOption's demo: .items__link--chart-type → .time-frames-block). Saving it into the account was not enough.
+const M1_SCRIPT = "(()=>{let n=0,tries=0;const t=setInterval(()=>{const ic=document.querySelector('.items__link--chart-type');if(++n>40){clearInterval(t);return;}if(!ic||n<3)return;const b=document.querySelector('.time-frames-block');if(!b||!b.offsetParent){if(++tries>6){clearInterval(t);return;}ic.click();return;}const a=[...b.querySelectorAll('a')].find(x=>x.textContent.trim()==='M1');if(!a)return;clearInterval(t);if(!a.parentElement.classList.contains('active'))a.click();setTimeout(()=>{const c=document.querySelector('.chart-item canvas')||document.querySelector('.chart');if(c)['mousedown','mouseup','click'].forEach(e=>c.dispatchEvent(new MouseEvent(e,{bubbles:true})));},800);},1500);})()";
+
+module.exports = { switchScript, poStartUrl, poModeOf, M1_SCRIPT };

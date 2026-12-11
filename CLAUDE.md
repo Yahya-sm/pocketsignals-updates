@@ -438,3 +438,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 11.12.2026 (user): at program start the PO account chart is set to M1 once (po-client setStartM1, setting po_start_m1 default on; PC reloads an open PO window). Not released.
 - 11.12.2026 (user): radar_run: candles 1-10, new radar_big (1-5 big candles). Not released.
 - 11.12.2026: user reports PO chart still opens on S30 with 1.0.304 – saveCharts at start does not work; needs the DOM of the PO timeframe button. OPEN.
+- 11.12.2026: M1 at start now presses the button in the PO page (po-switch M1_SCRIPT; PC did-finish-load once per start; same string in MainActivity). Replaced the saveCharts way. Tested on PO public demo: S30 -> M1, menu closes. Not released.

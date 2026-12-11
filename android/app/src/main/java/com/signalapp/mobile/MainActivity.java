@@ -203,10 +203,14 @@ public class MainActivity extends Activity {
                 }
             }
 
+            boolean poM1Done = false;
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript(AUTH_HOOK, null);
-                if (url.contains("/cabinet")) { poLoaded = true; if (pendingPoName != null) switchPo(pendingPoName); }
+                if (url.contains("/cabinet")) { poLoaded = true; if (pendingPoName != null) switchPo(pendingPoName);
+                    // 11.12.2026: chart on M1, once per app start (same script as src/po-switch.js M1_SCRIPT)
+                    if (!poM1Done) { poM1Done = true; view.evaluateJavascript("(()=>{let n=0,tries=0;const t=setInterval(()=>{const ic=document.querySelector('.items__link--chart-type');if(++n>40){clearInterval(t);return;}if(!ic||n<3)return;const b=document.querySelector('.time-frames-block');if(!b||!b.offsetParent){if(++tries>6){clearInterval(t);return;}ic.click();return;}const a=[...b.querySelectorAll('a')].find(x=>x.textContent.trim()==='M1');if(!a)return;clearInterval(t);if(!a.parentElement.classList.contains('active'))a.click();setTimeout(()=>{const c=document.querySelector('.chart-item canvas')||document.querySelector('.chart');if(c)['mousedown','mouseup','click'].forEach(e=>c.dispatchEvent(new MouseEvent(e,{bubbles:true})));},800);},1500);})()", null); } }
             }
         });
 
