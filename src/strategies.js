@@ -355,9 +355,9 @@ const MARKET_GROUP = { title: L('0 · Рынок (когда вообще дав
   keys: ['mk_vol', 'mk_big', 'mk_room'] };
 const GROUPS = {
   n_zone: [
-    { title: L('Правило', 'Regel', 'Rule'), desc: L('CALL: поддержка M5/M15 рядом (0,5 ATR), RSI 14 был ниже 30 и вернулся, свеча M1 вверх, на M5 и M15 нет трёх больших красных подряд, до сопротивления не меньше 2 ATR, не «лесенка», выплата от 70 %. PUT — зеркально. На записанных OTC-свечах угадано 47–50 % при окупаемости около 54 % – только для демо.',
-      'CALL: M5/M15-Unterstützung nah (0,5 ATR), RSI 14 war unter 30 und ist zurück, M1-Kerze aufwärts, keine drei großen roten Kerzen auf M5/M15, mindestens 2 ATR bis zum Widerstand, keine „Treppe“, Auszahlung ab 70 %. PUT gespiegelt. Auf gespeicherten OTC-Kerzen 47–50 % Treffer bei ca. 54 % Gewinnschwelle – nur Demo.',
-      'CALL: M5/M15 support near (0.5 ATR), RSI 14 was below 30 and is back, M1 candle up, no three big red candles on M5/M15, at least 2 ATR to resistance, no staircase, payout from 70 %. PUT mirrored. On recorded OTC candles 47–50 % wins against about 54 % break-even – demo only.'),
+    { title: L('Правило', 'Regel', 'Rule'), desc: L('CALL: поддержка M5/M15 рядом (0,5 ATR), RSI 14 был ниже 30 и вернулся, свеча рабочего ТФ (M1–M5) вверх, на M5 и M15 нет трёх больших красных подряд, до сопротивления не меньше 2 ATR, не «лесенка», выплата от 70 %. PUT — зеркально. На записанных OTC-свечах угадано 47–50 % при окупаемости около 54 % – только для демо.',
+      'CALL: M5/M15-Unterstützung nah (0,5 ATR), RSI 14 war unter 30 und ist zurück, Kerze (M1–M5) aufwärts, keine drei großen roten Kerzen auf M5/M15, mindestens 2 ATR bis zum Widerstand, keine „Treppe“, Auszahlung ab 70 %. PUT gespiegelt. Auf gespeicherten OTC-Kerzen 47–50 % Treffer bei ca. 54 % Gewinnschwelle – nur Demo.',
+      'CALL: M5/M15 support near (0.5 ATR), RSI 14 was below 30 and is back, candle (M1–M5) up, no three big red candles on M5/M15, at least 2 ATR to resistance, no staircase, payout from 70 %. PUT mirrored. On recorded OTC candles 47–50 % wins against about 54 % break-even – demo only.'),
       keys: ['expiry'] },
   ],
   n_preclose: [
@@ -1997,10 +1997,15 @@ function whyHour() {
 function evaluate(candlesByTf, enabled, settings) {
   const out = [], ctxs = {};
   for (const name of enabled) {
-    if (name === 'n_zone') { // own logic on M1 + M5/M15, no general filters
-      const c = candlesByTf.M1; if (!c) continue;
-      const z = zoneSignal(c, candlesByTf.ctx?.M5, candlesByTf.ctx?.M15);
-      if (z) out.push({ dir: z.dir, strength: 80, reason: `Зона ${z.levelTf} ${+z.level.toPrecision(6)} · RSI ${Math.round(z.rsi)}`, strategy: name, tf: 'M1', expiry: Number(paramsFor(name, settings).expiry) || 180 });
+    if (name === 'n_zone') { // own logic on M1…M5 + M5/M15 zones, no general filters
+      const base = candlesByTf.M1; if (!base) continue;
+      for (const tf of settings.strat_tfs?.n_zone?.length ? settings.strat_tfs.n_zone : ['M1']) {
+        let c = candlesByTf[tf]; if (!c || tf[0] !== 'M') continue;
+        const sec = Number(tf.slice(1)) * 60, own = candlesByTf.ctx?.M5;
+        if (sec === 300 && own) c = own.filter(k => k.time < c[0].time).concat(c); // M5: longer history
+        const z = zoneSignal(c, base, candlesByTf.ctx?.M5, candlesByTf.ctx?.M15, sec);
+        if (z) out.push({ dir: z.dir, strength: 80, reason: `Зона ${z.levelTf} ${+z.level.toPrecision(6)} · RSI ${Math.round(z.rsi)}`, strategy: name, tf, expiry: Number(paramsFor(name, settings).expiry) || 180 });
+      }
       continue;
     }
     const fn = S[name]; if (!fn) continue;

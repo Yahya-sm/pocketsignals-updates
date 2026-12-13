@@ -20,8 +20,8 @@ function rsiOf(c) {
 }
 
 // Higher-TF candles: own history (ctx) plus the buckets after it built from M1.
-function higher(m1, own, sec) {
-  const now = m1[m1.length - 1].time + 60;
+function higher(m1, own, sec, base = 60) {
+  const now = m1[m1.length - 1].time + base;
   const bars = (own || []).filter(k => k.time + sec <= now).slice();
   const after = bars.length ? bars[bars.length - 1].time + sec : 0;
   const g = [];
@@ -32,7 +32,7 @@ function higher(m1, own, sec) {
     if (b && b.time === t) { b.high = Math.max(b.high, k.high); b.low = Math.min(b.low, k.low); b.close = k.close; b.n++; }
     else g.push({ time: t, open: k.open, high: k.high, low: k.low, close: k.close, n: 1 });
   }
-  return bars.concat(g.filter(b => b.n >= sec / 60 * 0.8));
+  return bars.concat(g.filter(b => b.n >= sec / base * 0.8));
 }
 
 function levels(c, m, support, tol) {
@@ -51,17 +51,19 @@ function levels(c, m, support, tol) {
 
 const closedCount = (c, sec, now) => { let m = c.length; while (m && c[m - 1].time + sec > now) m--; return m; };
 
-// m1: closed one-minute candles, oldest first. Returns a signal on the newest one or null.
-function zoneSignal(m1, m5own, m15own) {
-  const n = m1 && m1.length;
-  if (!n || n < 100) return null;
+// c: closed candles of the working timeframe (M1…M5, `sec` seconds), oldest first; base: closed M1 candles (for the M5/M15
+// zones). Returns a signal on the newest candle of c or null. «M1» in the rule = the working timeframe.
+function zoneSignal(c, base, m5own, m15own, sec = 60) {
+  const m1 = c, n = m1 && m1.length;
+  if (!n || n < 45 || !base || !base.length) return null;
+  const end = m1[n - 1].time + sec, fine = base.filter(k => k.time + 60 <= end);
   const rsi = rsiOf(m1), atr = atrOf(m1);
-  const hi = [[higher(m1, m5own, 300), 300, 'M5'], [higher(m1, m15own, 900), 900, 'M15']].map(([c, sec, name]) => ({ c, sec, name, atr: atrOf(c) }));
+  const hi = [[higher(fine, m5own, 300), 300, 'M5'], [higher(fine, m15own, 900), 900, 'M15']].map(([c, sec, name]) => ({ c, sec, name, atr: atrOf(c) }));
 
   const check = (i, d) => {
     const a = atr[i], k = m1[i];
-    if (!(a > 0) || i < 6 || k.time - m1[i - 5].time !== 300) return null;
-    const now = k.time + 60, price = k.close, tol = NEAR * a, at = [];
+    if (!(a > 0) || i < 6 || k.time - m1[i - 5].time !== 5 * sec) return null;
+    const now = k.time + sec, price = k.close, tol = NEAR * a, at = [];
     for (const f of hi) {
       const m = closedCount(f.c, f.sec, now);
       if (m < 3 || Number.isNaN(f.atr[m - 3])) return null; // not enough history

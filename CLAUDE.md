@@ -444,3 +444,7 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 11.12.2026 (user: Claude button, own API key): «Отобрать сигналы (Claude)» on main screen (ui/claude-ui.js, engine.claudePick, model claude-opus-5-5, raw fetch so it also runs in the Android WebView). Key in config.json only; PC accepts key/pick only from the program window. Picks checked after 60 s (data/claude_log.json). Tested with a faked API reply only, no real key. Not released.
 
 - 13.12.2026 (user): new strategy n_zone «Разворот от зоны» (src/zone.js; M1 closed + M5/M15; payout >= 70 %, DEMO account only, expiry 180 s; favourite + on via flag zone_1312; no score/clean/trend filters). Backtest with this code on recorded OTC: hold-out 30 % 46.8-48.3 % vs break-even 53.8 %. Not released.
+
+- 13.12.2026 (user): common min score and common «cleanliness» filter removed (UI + engine); each strategy keeps its own min score (unset = 0). n_zone now runs on M1-M5 (buttons M1..M5, default M1; rule applies to the chosen TF). Backtest: all TFs around break-even or below, no stable edge. Not released.
+
+- 13.12.2026 (user): patterns «Three soldiers»: stepper pat_sold_early 0-30 s (default 0 = after close) – signal on the forming 3rd candle that many seconds before it closes (independent of pat_pre; works on the pattern TF). Not released.
