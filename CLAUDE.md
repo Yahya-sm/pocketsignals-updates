@@ -449,3 +449,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 
 - 13.12.2026 (user): patterns «Three soldiers»: stepper pat_sold_early 0-30 s (default 0 = after close) – signal on the forming 3rd candle that many seconds before it closes (independent of pat_pre; works on the pattern TF). Not released.
 - 13.12.2026: «Избранное» (ui/home-ui.js, #favBox): свой набор из радара, отдельных паттернов, скринера, лесенки, «Тренд → откат» и стратегий; пока открыт – звенят только выбранные (psModOn/psFavPats). Выбор в localStorage psFav. Не выпущено.
+- 14.12.2026: кнопка «Отобрать сигналы (Claude)» заморожена: скрыта в ui/style.css (#claudeBox), код цел. Не выпущено.

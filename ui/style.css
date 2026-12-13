@@ -1061,3 +1061,6 @@ body.m-fav #radar, body.m-fav #live, body.m-fav #liveEmpty, body.m-fav #labWait,
 .favrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(128,128,128,.25); background: transparent; color: inherit; cursor: pointer; }
 .favrow b { min-width: 62px; } .favrow b.CALL { color: #2ecc71; } .favrow b.PUT { color: #ff5c5c; }
 .favrow span { flex: 1; } .favrow span small { margin: 0; } .favrow em { font-style: normal; opacity: .7; font-size: 12px; }
+
+/* 14.12.2026 (user): «Отобрать сигналы (Claude)» заморожена – скрыта, код остаётся. Вернуть: удалить эту строку. */
+#claudeBox { display: none !important; }
