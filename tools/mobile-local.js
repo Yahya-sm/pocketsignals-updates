@@ -24,6 +24,8 @@ window.LocalEngine = {
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };
+      case 'claudeKey': return engine.setClaudeKey(msg.key);
+      case 'claudePick': return engine.claudePick(String(msg.lang || 'ru'));
       case 'resetModule': engine.resetModule(String(msg.name || '')); return { ok: true };
       case 'import': return engine.importSettings(msg.data);
       case 'export': return { ok: true, data: engine.exportSettings() };

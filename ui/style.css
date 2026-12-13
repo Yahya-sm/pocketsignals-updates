@@ -1040,3 +1040,11 @@ body:not(.m-strat) #stratSet { display: none !important; }
 /* 11.12.2026: «defaults» button under the module header */
 #modBar { flex-wrap: wrap; }
 #modBar .mdef { flex: 1 0 100%; background: transparent; border: 1px dashed currentColor; border-radius: 8px; color: inherit; opacity: .7; font-size: 12px; padding: 4px; cursor: pointer; }
+/* 11.12.2026: Claude selection on the main screen */
+body.v-mod #claudeBox { display: none; }
+#claudeBox { margin-bottom: 8px; }
+#claudeBox .clrow { display: flex; gap: 6px; }
+#claudeBox button, #claudeBox input { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 10px; padding: 7px 10px; font-size: 13px; }
+#claudeBox .clgo, #claudeBox input { flex: 1; min-width: 0; }
+#claudeBox .clp { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; margin-top: 6px; cursor: pointer; }
+#claudeBox small { display: block; opacity: .7; margin-top: 3px; }

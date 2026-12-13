@@ -4,6 +4,7 @@
 const I = require('./indicators');
 const { roomAhead } = require('./levels'); // room to the nearest level ahead (filter for trend strategies)
 const { five5 } = require('./five_bot');    // "5 on 5" exactly as in the Telegram bot (five_bot: true)
+const { zoneSignal } = require('./zone'); // 13.12.2026: «Разворот от зоны»
 const BP = require('./bot_ports');           // big candle, series, level touch, MA 2/5 as in the Telegram bot
 
 // Text in three languages; the UI picks one.
@@ -12,6 +13,7 @@ const L = (ru, de, en) => ({ ru, de, en: en ?? de });
 // id -> [display name, type]. type 'rev' = reversal (allowed against the trend), 'trend' = with the trend.
 // Russian names are the original app's names.
 const META = {
+  n_zone: [L('Разворот от зоны (только демо)', 'Umkehr an der Zone (nur Demo)', 'Zone reversal (demo only)'), 'reversal'],
   n_sharp: [L('Глубокое падение/рост → отскок', 'Starker Fall/Anstieg → Rücksprung', 'Deep drop/rise → rebound'), 'rev'],
   n_ma25: [L('Пересечение MA 2 / 5', 'Kreuzung MA 2 / 5', 'MA 2 / 5 cross'), 'trend'],
   n_levelrev: [L('Разворот от уровня (пин-бар / V-разворот)', 'Umkehr am Level (Pinbar / V-Umkehr)', 'Reversal at a level (pin bar / V-turn)'), 'rev'],
@@ -105,6 +107,7 @@ const DEFAULTS = {
   // User picture (08.11.2026): series one way, small pause candle, reversal candle closing beyond the pause and the fast EMA.
   // raw_pb M1 test: 48–50 % in every variant (break-even ~54 %); added on the user's explicit wish.
   // User 09.11.2026: trend from M5, entry on S15 candles, expiry 1 min. Run on S15 (strat_tfs), M1 works too.
+  n_zone: { expiry: 180 },
   n_trend15: { expiry: 60, tr_m5_ema: 50, tr_adx: 20, tr_ema: 20, tr_pull: 6, tr_ext: 1.5, tr_buy: true, tr_sell: true, tr_side: 0, tr_steps: 0, tr_nopull: false, tr_turn: false, tr_confirm: true, tr_cross: false, tr_cross_tf: 'ENTRY', tr_cross_vol: 1, tr_cross_flat: true, tr_tf: 'M5', tr_ma: 'EMA', tr_mode_adx: 0, tr_saw: 0, tr_fresh: 0, tr_mode: 'BOUNCE', tr_adx_period: 14, tr_slope_pct: 0 },
   // 11.11.2026 (user's 1.0.199 list), experiments, untested live (no tick history):
   n_preclose: { expiry: 60, pc_sec: 5, pc_atr: 0.8, pc_back: 30 },
@@ -351,6 +354,12 @@ const MARKET_GROUP = { title: L('0 · Рынок (когда вообще дав
     'Signal only on a lively market: the last 10 candles average at least X × normal, one of them big (≥ Y × normal). Never CALL right under resistance, never PUT right above support: at least Z average candles to the level in the trade direction. 0 = off.'),
   keys: ['mk_vol', 'mk_big', 'mk_room'] };
 const GROUPS = {
+  n_zone: [
+    { title: L('Правило', 'Regel', 'Rule'), desc: L('CALL: поддержка M5/M15 рядом (0,5 ATR), RSI 14 был ниже 30 и вернулся, свеча M1 вверх, на M5 и M15 нет трёх больших красных подряд, до сопротивления не меньше 2 ATR, не «лесенка», выплата от 70 %. PUT — зеркально. На записанных OTC-свечах угадано 47–50 % при окупаемости около 54 % – только для демо.',
+      'CALL: M5/M15-Unterstützung nah (0,5 ATR), RSI 14 war unter 30 und ist zurück, M1-Kerze aufwärts, keine drei großen roten Kerzen auf M5/M15, mindestens 2 ATR bis zum Widerstand, keine „Treppe“, Auszahlung ab 70 %. PUT gespiegelt. Auf gespeicherten OTC-Kerzen 47–50 % Treffer bei ca. 54 % Gewinnschwelle – nur Demo.',
+      'CALL: M5/M15 support near (0.5 ATR), RSI 14 was below 30 and is back, M1 candle up, no three big red candles on M5/M15, at least 2 ATR to resistance, no staircase, payout from 70 %. PUT mirrored. On recorded OTC candles 47–50 % wins against about 54 % break-even – demo only.'),
+      keys: ['expiry'] },
+  ],
   n_preclose: [
     { title: L('Правило', 'Regel', 'Rule'), desc: L('Живой сигнал внутри свечи: за … секунд до её закрытия тело свечи уже не меньше … ATR, а откат от края не больше … %. Вход на следующую свечу по направлению. Нужен скан чаще раза в минуту (5 с). Эксперимент: секундной истории нет, проверка только на демо.', 'Live-Signal in der Kerze: … Sekunden vor dem Schluss ist der Körper schon mindestens … ATR und der Rücksetzer vom Extrem höchstens … %. Einstieg in die nächste Kerze in Bewegungsrichtung. Braucht Scan öfter als einmal pro Minute (5 s). Experiment: keine Sekunden-Historie, nur auf Demo prüfbar.', 'Live signal inside the candle: … seconds before it closes the body is already at least … ATR and the pullback from the extreme at most … %. Entry into the next candle in the move direction. Needs scanning more often than once a minute (5 s). Experiment: no second history, demo testing only.'), keys: ['expiry', 'pc_sec', 'pc_atr', 'pc_back'] },
   ],
@@ -630,7 +639,7 @@ function liveMode(name, settings) {
   const p = paramsFor(name, settings);
   // 02.11.2026: the lines must really have crossed on the closed candle; the early tick-based signal is optional (m25_live).
   if (LAB.STRAT[name]) return /^candle_bot/.test(name) ? 'live' : 'closed';
-  if (name === 'n_scrma') return 'closed';
+  if (name === 'n_scrma' || name === 'n_zone') return 'closed';
   if (name === 'n_impulse') return 'live';
   if (name === 'n_adxonly' || name === 'n_serrev' || name === 'n_trend15' || name === 'n_market') return 'closed';
   if (name === 'n_preclose') return 'live';
@@ -1988,6 +1997,12 @@ function whyHour() {
 function evaluate(candlesByTf, enabled, settings) {
   const out = [], ctxs = {};
   for (const name of enabled) {
+    if (name === 'n_zone') { // own logic on M1 + M5/M15, no general filters
+      const c = candlesByTf.M1; if (!c) continue;
+      const z = zoneSignal(c, candlesByTf.ctx?.M5, candlesByTf.ctx?.M15);
+      if (z) out.push({ dir: z.dir, strength: 80, reason: `Зона ${z.levelTf} ${+z.level.toPrecision(6)} · RSI ${Math.round(z.rsi)}`, strategy: name, tf: 'M1', expiry: Number(paramsFor(name, settings).expiry) || 180 });
+      continue;
+    }
     const fn = S[name]; if (!fn) continue;
     const base = paramsFor(name, settings);
     // Several presets can be on at once (settings.strat_presets[name] = indexes): a signal when any of them fires,
@@ -2180,7 +2195,7 @@ const HELP = {
       L('Строже — не значит прибыльнее: см. таблицу проверки. Проверяйте только на демо.', 'Strenger heißt nicht profitabler: siehe Prüftabelle. Nur auf Demo testen.', 'Stricter does not mean more profitable: see the test table. Test on demo only.'),
     ],
   }],
-}, LABELS = {}, OWN_LOGIC = ['n_scrma', 'n_algflat', 'n_katy', 'n_fxedge', 'n_alligator', 'n_stochx', 'n_macross', 'n_tweezer', 'n_spike5', 'n_levelrev', 'n_deeprev', 'n_strongtrend', 'n_trendpull', 'n_levelstoch', 'n_lsweather', 'n_bbrsi', 'n_adxonly', 'n_serrev', 'n_trend15', 'n_preclose', 'n_fractal', 'n_market', 'n_emastart', 'n_run', 'n_pin'];
+}, LABELS = {}, OWN_LOGIC = ['n_zone', 'n_scrma', 'n_algflat', 'n_katy', 'n_fxedge', 'n_alligator', 'n_stochx', 'n_macross', 'n_tweezer', 'n_spike5', 'n_levelrev', 'n_deeprev', 'n_strongtrend', 'n_trendpull', 'n_levelstoch', 'n_lsweather', 'n_bbrsi', 'n_adxonly', 'n_serrev', 'n_trend15', 'n_preclose', 'n_fractal', 'n_market', 'n_emastart', 'n_run', 'n_pin'];
 // Move start: EMA slope (user 15.11.2026).
 LABELS.n_emastart = {
   es_mode: L('Режим сигнала', 'Signalart', 'Signal mode'), es_tf: L('Таймфрейм скользящей', 'Zeitrahmen des Durchschnitts', 'Moving average timeframe'),
