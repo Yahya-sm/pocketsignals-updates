@@ -1048,3 +1048,16 @@ body.v-mod #claudeBox { display: none; }
 #claudeBox .clgo, #claudeBox input { flex: 1; min-width: 0; }
 #claudeBox .clp { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; margin-top: 6px; cursor: pointer; }
 #claudeBox small { display: block; opacity: .7; margin-top: 3px; }
+
+/* 13.12.2026: «Избранное» */
+#favBox { display: none; }
+body.m-fav #favBox { display: block; }
+body.m-fav #radar, body.m-fav #live, body.m-fav #liveEmpty, body.m-fav #labWait, body.m-fav #labNoSig, body.m-fav #labSide, body.m-fav .dirrow, body.m-fav #newPill, body.m-fav #selBox, body.m-fav #mtfBox, body.m-fav #watchBox { display: none !important; }
+#favBox small { display: block; opacity: .65; margin-top: 8px; }
+.favchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.favchips .favoff { opacity: .45; }
+.favnote { font-size: 12px; opacity: .6; }
+.favlist { margin-top: 10px; display: grid; gap: 6px; }
+.favrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(128,128,128,.25); background: transparent; color: inherit; cursor: pointer; }
+.favrow b { min-width: 62px; } .favrow b.CALL { color: #2ecc71; } .favrow b.PUT { color: #ff5c5c; }
+.favrow span { flex: 1; } .favrow span small { margin: 0; } .favrow em { font-style: normal; opacity: .7; font-size: 12px; }

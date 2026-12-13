@@ -9,7 +9,12 @@
   try { mod = localStorage.getItem('psMod') || null; } catch {}
   // 07.12.2026 (user): notifications / sounds / chart switching ONLY from the opened strategy. «←» / «Главная» closes it = silence.
   // Leaving the app (screen off, closed) keeps it open: it goes on notifying and the next start opens it again.
-  window.psModOn = k => mod === k;
+  // 13.12.2026 (user): «Избранное» – own mix of radar, single patterns, screener, stairs, trend-pullback and strategies in one
+  // block. While it is open, exactly the chosen ones ring and switch the chart.
+  let fav = []; try { fav = JSON.parse(localStorage.getItem('psFav') || '[]'); } catch {}
+  let favPick = false;
+  window.psModOn = k => mod === k || (mod === 'fav' && (k === 'pat' ? fav.some(x => x.startsWith('pat:')) : fav.includes(k)));
+  window.psFavPats = () => mod === 'fav' ? fav.filter(x => x.startsWith('pat:')).map(x => x.slice(4)) : null;
   window.psStrat = null;
   // 06.12.2026 (user): live minutes:seconds since the signal (0:07, 2:35 …), over an hour h:mm:ss
   const ago = ms => { if (!ms) return ''; const t = Math.max(0, Math.floor((Date.now() - ms) / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return '⏱ ' + (h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`); };
@@ -92,12 +97,54 @@
     }
     return out;
   }
-  const nameOf = k => (mods().find(m => m.k === k) || { name: '' }).name;
+  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : (mods().find(m => m.k === k) || { name: '' }).name;
+
+  // Everything that can be a favourite: the modules, every pattern on its own, every strategy.
+  function favSources() {
+    const P = state.patRadar || {}, pats = (P.all || []).map(p => ({ k: 'pat:' + p.id, name: (LANG === 'ru' ? p.ru : p.en) || p.id, on: P.on !== false && (P.ids || []).includes(p.id) }));
+    const other = mods().filter(m => m.k !== 'pat');
+    return [{ title: T('Разделы', 'Module', 'Modules'), list: other.filter(m => !m.k.startsWith('strat:')) },
+      { title: T('Паттерны', 'Muster', 'Patterns'), list: pats },
+      { title: T('Стратегии', 'Strategien', 'Strategies'), list: other.filter(m => m.k.startsWith('strat:')) }];
+  }
+  function favItems() {
+    const out = [], now = Date.now(), has = k => fav.includes(k);
+    const add = (src, sym, name, dir, at, extra) => out.push({ src, sym, name, dir: dir === 'up' || dir === 'CALL' || dir > 0 ? 'CALL' : 'PUT', at: at || 0, extra: extra || '' });
+    const P = state.patRadar || {};
+    for (const p of P.on !== false ? P.list || [] : []) if (has('pat:' + p.id)) add(LANG === 'ru' ? p.ru : p.en, p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? `⚡ ${p.sleft} ${T('с до закрытия', 's', 's left')}` : '');
+    const R = state.radar || {};
+    if (has('radar') && R.on !== false) for (const p of R.list || []) if (p.dir) add(T('Радар', 'Radar', 'Radar'), p.symbol, p.name, p.dir, (p.since || 0) * 1000);
+    const S = state.screener || {};
+    if (has('scr') && S.on) for (const f of S.fresh || []) add(T('Скринер', 'Screener', 'Screener'), f.symbol, f.name, f.dir, f.at || f.t);
+    if (has('stairs') && S.stairsOn) for (const r of (S.stairs || {}).rows || []) add(T('Лесенка', 'Treppe', 'Stairs'), r.symbol, r.name, r.dir, 0);
+    const M = state.mtf || {};
+    if (has('mtf') && M.on) for (const e of M.log || []) if (now - e.t < 180000) add(T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), e.symbol, e.name, e.dir, e.t, `${e.score}/10`);
+    for (const g of state.signals || []) if (!g.result && has('strat:' + g.strategy)) add(nameOf('strat:' + g.strategy), g.symbol, g.name, g.dir, g.created);
+    return out.sort((a, b) => b.at - a.at).slice(0, 60);
+  }
+  function renderFav() {
+    const el = document.getElementById('favBox'); if (!el || !state || view !== 'mod' || mod !== 'fav') return;
+    const pick = favPick || !fav.length;
+    const chips = !pick ? '' : favSources().map(g => `<small>${g.title}</small><div class="favchips">${g.list.map(x => `<button type="button" class="chip mini${fav.includes(x.k) ? ' active' : ''}${x.on ? '' : ' favoff'}" data-favk="${esc(x.k)}">${fav.includes(x.k) ? '★ ' : ''}${esc(x.name)}</button>`).join('')}</div>`).join('')
+      + `<p class="favnote">${T('Бледные сейчас выключены в своём разделе – сигналов от них не будет, пока не включите там.', 'Blasse sind in ihrem Modul ausgeschaltet.', 'Faded ones are switched off in their own module.')}</p>`;
+    const items = favItems();
+    const rows = items.map(i => `<button type="button" class="favrow" data-favpo="${esc(i.sym)}" data-favdir="${i.dir}"><b class="${i.dir}">${i.dir === 'CALL' ? '▲' : '▼'} ${i.dir}</b><span>${esc(i.name)}<small>${esc(i.src)}${i.extra ? ' · ' + esc(i.extra) : ''}</small></span><em>${i.at ? ago(i.at) : ''}</em></button>`).join('')
+      || `<p class="empty">${fav.length ? T('Сейчас по выбранному сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Отметьте выше, что отслеживать', 'Oben auswählen', 'Choose above what to watch')}</p>`;
+    setHtml(el, `<button type="button" class="chip mini" data-favpick="1">⚙ ${pick && fav.length ? T('Готово', 'Fertig', 'Done') : T('Выбрать', 'Auswählen', 'Choose')} (${fav.length})</button>${chips}<div class="favlist">${rows}</div>`);
+  }
+  document.addEventListener('click', e => {
+    const k = e.target.closest && e.target.closest('[data-favk]');
+    if (k) { const v = k.dataset.favk; fav = fav.includes(v) ? fav.filter(x => x !== v) : [...fav, v]; favPick = true; try { localStorage.setItem('psFav', JSON.stringify(fav)); } catch {} renderFav(); return; }
+    if (e.target.closest && e.target.closest('[data-favpick]')) { favPick = !favPick && !!fav.length; renderFav(); return; }
+    const r = e.target.closest && e.target.closest('[data-favpo]');
+    if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: T('избранное', 'Favorit', 'favourite'), sec: 60 });
+  });
 
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
+    const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
-    setHtml(el, all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+    setHtml(el, favCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><small>${T('Удалённые — нажмите, чтобы вернуть:', 'Entfernt:', 'Removed – tap to restore:')}</small>${hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('')}</div>` : ''));
   }
@@ -110,7 +157,7 @@
       ${mod.startsWith('strat:') || mod === 'stairs' ? (() => { const on = mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
-      <button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`);
+      ${mod === 'fav' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
   }
   function showSection(id) {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === id));
@@ -120,7 +167,7 @@
   function apply() {
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
-    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
     if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
       try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}
@@ -129,7 +176,7 @@
       showSection('screener');
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
-    renderBar(); renderCards(); if (window.renderStratSet) window.renderStratSet();
+    renderBar(); renderCards(); renderFav(); if (window.renderStratSet) window.renderStratSet();
     try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
@@ -162,7 +209,7 @@
     const hm = document.querySelector('#tabs [data-tab=signals] b'); if (hm) hm.textContent = T('Главная', 'Start', 'Home');
   }
 
-  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (view === 'home' && typeof state !== 'undefined' && state) renderCards(); } catch {} }, 1000); // the timers tick
-  const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && mods().some(m => m.k === mod)) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
+  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderFav(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { if (view === 'home') renderCards(); else renderFav(); } } catch {} }, 1000); // the timers tick
+  const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();

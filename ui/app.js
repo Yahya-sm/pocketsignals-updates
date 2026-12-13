@@ -868,6 +868,8 @@ function patAlerts(PR) {
   const fresh = PR.list.filter((p, i) => !patSeen.has(keys[i]));
   keys.forEach(k => patSeen.add(k)); if (patSeen.size > 3000) patSeen = new Set(keys);
   if (window.psModOn && !window.psModOn('pat')) return; // 06.12.2026: only the active module rings / switches the chart
+  const only = window.psFavPats && window.psFavPats(); // «Избранное»: only the chosen patterns
+  if (only) for (let i = fresh.length - 1; i >= 0; i--) if (!only.includes(fresh[i].id)) fresh.splice(i, 1);
   if (PR.auto && fresh.length) { const b = fresh.slice().sort((x, y) => patScore(y) - patScore(x))[0]; autoOpenPair(b.symbol, `${b.dir === 'up' ? '▲' : '▼'} ${LANG === 'ru' ? b.ru : b.en} · ${LANG === 'ru' ? 'свеча' : 'candle'} ${new Date(b.time * 1000).toTimeString().slice(0, 5)}`, b.dir === 'up'); }
   if (!PR.alert || !fresh.length || isFocusMuted()) return;
   const p = fresh[0], ru = LANG === 'ru', snd = PR.sound || 'bell';
