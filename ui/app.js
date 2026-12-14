@@ -1456,13 +1456,16 @@ function onSignal(s) {
   if (window.psModOn && !window.psModOn('strat:' + s.strategy)) return; // 06.12.2026: only the active module
   const snd = soundOf(s.strategy);
   // The phone plays the strategy's sound with the notification (its own channel); the app only on the PC/browser.
-  if (state && state.settings.sound && !isAndroid) beep(snd);
+  // 14.12.2026 (user: no sound in the background): the phone too plays the sound itself (alarm stream, passes silent mode /
+  // «Do Not Disturb») like radar and patterns; the notification stays silent. Old APKs without playSound keep the channel sound.
+  const ownSound = !isAndroid || !!(window.AndroidApp && window.AndroidApp.playSound);
+  if (state && state.settings.sound && ownSound) beep(snd);
   if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
   const left = s.expiresAt ? Math.max(0, Math.round(s.expiresAt - Date.now() / 1000)) : null;
   const body = `${tr(s.strategyName)} · ${fmtExp(s.expiry)}${s.lab ? ' · score ' + s.lab.score : s.strategy === 'n_macross' ? '' : ' · ' + t('strength') + ' ' + s.strength}${left != null ? ' · ' + t('notif_left', { s: left }) : ''}`;
   // Pair first (user 08.11.2026: the collapsed phone notification showed only the emojis and two letters of the pair).
   const title = isAndroid ? `${s.name} ${s.dir === 'CALL' ? '▲' : '▼'} ${s.dir}` : `${s.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${s.dir} · ${s.name}`;
-  if (isAndroid && window.AndroidApp.notifySound) window.AndroidApp.notifySound(title, body, s.name, s.symbol, s.tv, state.settings.sound ? snd : 'none');
+  if (isAndroid && window.AndroidApp.notifySound) window.AndroidApp.notifySound(title, body, s.name, s.symbol, s.tv, state.settings.sound && !ownSound ? snd : 'none');
   else if (isAndroid) window.AndroidApp.notify(title, body, s.name, s.symbol, s.tv);
   else if (window.Notification && Notification.permission === 'granted' && document.hidden)
     new Notification(`${s.dir} ${s.name}`, { body, icon: 'icon.png' });
