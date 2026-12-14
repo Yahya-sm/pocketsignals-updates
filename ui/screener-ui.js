@@ -169,7 +169,7 @@
     // 04.12.2026 (user): the screener switches the PO chart too – to the newest pair that just reached the skew (⇄ in the
     // tab row; Ctrl pauses it like the radar). Same 10 s guard as the radar (autoOpenPair).
     const nw = f.filter(x => !seen.has(x.id)), on = !window.psModOn || window.psModOn('scr'); // 06.12.2026: only when the screener is the active module
-    if (on && S.auto && nw.length && typeof autoOpenPair === 'function') { const x = nw[nw.length - 1], p = x.dir > 0 ? x.pct : 100 - x.pct;
+    if (on && (S.auto || (window.psFavAuto && window.psFavAuto())) && nw.length && typeof autoOpenPair === 'function') { const x = nw[nw.length - 1], p = x.dir > 0 ? x.pct : 100 - x.pct;
       autoOpenPair(x.symbol, '', x.dir > 0, { dir: x.dir > 0 ? 'CALL' : 'PUT', note: T('скринер', 'Screener', 'screener') + ' ' + x.tf + ' ' + p + '%' }); }
     for (const x of f) { if (seen.has(x.id)) continue; seen.add(x.id); if (!S.alert || !on) continue;
       try { ringAlert(`${x.name} ${x.dir > 0 ? '▲' : '▼'}`, T('Скринер', 'Screener', 'Screener') + ` ${x.tf} ${x.dir > 0 ? x.pct : 100 - x.pct}%`, x, x.dir > 0 ? 'rise' : 'fall'); } catch {}

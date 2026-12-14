@@ -18,7 +18,7 @@
     const nw = (M.log || []).filter(e => !seen.has(e.id)); ids.forEach(i => seen.add(i)); if (!nw.length) return;
     if (window.psModOn && !window.psModOn('mtf')) return;
     const e = nw[0];
-    if (M.auto && typeof autoOpenPair === 'function') autoOpenPair(e.symbol, '', e.dir === 'CALL', { dir: e.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') + ` ${e.score}/10`, sec: 60, since: e.t });
+    if ((M.auto || (window.psFavAuto && window.psFavAuto())) && typeof autoOpenPair === 'function') autoOpenPair(e.symbol, '', e.dir === 'CALL', { dir: e.dir, note: T('тренд→откат', 'Trend→Rücksetzer', 'trend→pullback') + ` ${e.score}/10`, sec: 60, since: e.t });
     if (M.alert) { try { ringAlert(`${e.name} ${e.dir === 'CALL' ? '▲' : '▼'} ${e.dir}`, T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback') + ` · ${e.score}/10`, e, e.dir === 'CALL' ? 'rise' : 'fall'); } catch {} } // 07.12.2026: phone / PC notification too
     try { toast(`⤴ ${e.name} ${e.dir === 'CALL' ? '▲ CALL' : '▼ PUT'} · ${T('балл', 'Punkte', 'score')} ${e.score}/10 · S${e.strict}`); } catch {}
   }

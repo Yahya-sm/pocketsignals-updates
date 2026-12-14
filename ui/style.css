@@ -1064,3 +1064,10 @@ body.m-fav #radar, body.m-fav #live, body.m-fav #liveEmpty, body.m-fav #labWait,
 
 /* 14.12.2026 (user): «Отобрать сигналы (Claude)» заморожена – скрыта, код остаётся. Вернуть: удалить эту строку. */
 #claudeBox { display: none !important; }
+
+/* 14.12.2026: «Три солдата» as its own strategy */
+#soldBox { display: none; }
+body.m-sold #soldBox { display: block; }
+body.m-sold #radar, body.m-sold #live, body.m-sold #liveEmpty, body.m-sold #labWait, body.m-sold #labNoSig, body.m-sold #labSide, body.m-sold .dirrow, body.m-sold #newPill, body.m-sold #selBox, body.m-sold #mtfBox, body.m-sold #watchBox { display: none !important; }
+.soldrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; }
+.favrow span small { display: block; opacity: .65; }

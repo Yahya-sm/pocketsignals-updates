@@ -450,3 +450,6 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 13.12.2026 (user): patterns «Three soldiers»: stepper pat_sold_early 0-30 s (default 0 = after close) – signal on the forming 3rd candle that many seconds before it closes (independent of pat_pre; works on the pattern TF). Not released.
 - 13.12.2026: «Избранное» (ui/home-ui.js, #favBox): свой набор из радара, отдельных паттернов, скринера, лесенки, «Тренд → откат» и стратегий; пока открыт – звенят только выбранные (psModOn/psFavPats). Выбор в localStorage psFav. Не выпущено.
 - 14.12.2026: кнопка «Отобрать сигналы (Claude)» заморожена: скрыта в ui/style.css (#claudeBox), код цел. Не выпущено.
+- 14.12.2026: «Избранное» переключает график по общей настройке auto_po (паттерны, радар, скринер, тренд-откат; стратегии уже так). Лесенка не переключает. Не выпущено.
+- 14.12.2026: шрифт Google грузится без блокировки первого экрана (ui/index.html), чтобы телефон не ждал сеть при запуске. Не выпущено.
+- 14.12.2026: «Три солдата» – отдельная стратегия (карточка, свой экран и настройки sold_on/sold_tf/sold_alert, patRadar().sold), из паттернов убраны; переключение графика по общей настройке. Не выпущено.
