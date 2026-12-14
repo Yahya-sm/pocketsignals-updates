@@ -63,6 +63,10 @@ const D = {
     if (col(c[i - 3]) !== -X) return null; // 23.11.2026 (user): soldier 1 IS the reversal candle (candle before it has the opposite colour) – 3 candles in total, not 4
     let big = 0; for (let j = i - 2; j <= i; j++) { if (col(c[j]) !== X || (j > i - 2 && body(c[j]) < 0.3 * a)) return null; if (body(c[j]) >= OPT.soldAtr * a) big++; if (j > i - 2 && (c[j].close - c[j - 1].close) * X <= 0) return null; }
     if (big < OPT.soldBig) return null;
+    // 14.12.2026 (user): reversal only after a very large third candle (body >= soldThird x ATR, 0 = off)
+    if (OPT.soldRev && OPT.soldThird && body(c[i]) < OPT.soldThird * a) return null;
+    // 14.12.2026 (user): optional check for the reversal – only if the three ran into the high (low) of the last hour
+    if (OPT.soldRev && OPT.soldChk) { const from = Math.max(0, i - 60); if (i - 3 - from < 20) return null; const lv = X > 0 ? hi(c, from, i - 4) : lo(c, from, i - 4); if (Math.abs(c[i].close - lv) > 0.5 * a) return null; }
     if (OPT.soldRev) return { dir: -X, stop: X > 0 ? c[i].high : c[i].low }; // reversal after three big candles
     return { dir: X, stop: X > 0 ? c[i - 2].low : c[i - 2].high }; },
   // 28.11.2026 (user): «Пинцет» = end of a move – impulse of big candles, then a small candle (the same rule and settings as the

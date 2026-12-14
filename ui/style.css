@@ -1071,3 +1071,10 @@ body.m-sold #soldBox { display: block; }
 body.m-sold #radar, body.m-sold #live, body.m-sold #liveEmpty, body.m-sold #labWait, body.m-sold #labNoSig, body.m-sold #labSide, body.m-sold .dirrow, body.m-sold #newPill, body.m-sold #selBox, body.m-sold #mtfBox, body.m-sold #watchBox { display: none !important; }
 .soldrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; }
 .favrow span small { display: block; opacity: .65; }
+
+/* 14.12.2026 (user): radar signal cards a bit taller and easier to read, countdown on early signals */
+body.m-radar .pradar .rrow { padding: 8px 4px; row-gap: 3px; }
+body.m-radar .pradar .rrow b { font-size: 14px; }
+body.m-radar .pradar .rrow small { font-size: 12px; line-height: 1.4; }
+body.m-radar .pradar .rrow i { font-size: 12px; }
+body.m-radar .pradar .rrow small b.rcd { font-size: 15px; color: #facc15; }

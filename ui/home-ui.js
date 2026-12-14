@@ -143,6 +143,8 @@
       ${step(T('Импульсная свеча: тело от … ATR', 'Impulskerze ab … ATR', 'Impulse candle from … ATR'), 'pat_sold_atr', D.atr, 0.1, 0.1, 5)}
       ${step(T('Импульсных из трёх, минимум', 'Impulskerzen von drei', 'Impulse candles of three'), 'pat_sold_big', D.big, 1, 1, 3)}
       ${tg(T('Сигнал на разворот (выкл = по движению)', 'Umkehrsignal', 'Reversal signal'), 'pat_sold_rev', D.rev)}
+      ${D.rev ? step(T('Разворот: 3-я свеча минимум во столько раз больше средней (0 = выкл)', 'Umkehr: 3. Kerze mindestens … × Durchschnitt (0 = aus)', 'Reversal: 3rd candle at least … × average (0 = off)'), 'pat_sold_third', D.third || 0, 0.5, 0, 4) : ''}
+      ${D.rev ? tg(T('Разворот только у уровня (верх / низ за 60 свечей)', 'Umkehr nur an einer Marke (60 Kerzen)', 'Reversal only at a level (60 candles)'), 'pat_sold_chk', D.chk) : ''}
       ${tg(T('Звук и уведомление', 'Ton und Meldung', 'Sound and notification'), 'sold_alert', D.alert)}</details>`;
     const rows = D.list.map(p => `<button type="button" class="favrow" data-favpo="${esc(p.symbol)}" data-favdir="${p.dir === 'up' ? 'CALL' : 'PUT'}"><b class="${p.dir === 'up' ? 'CALL' : 'PUT'}">${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}</b><span>${esc(p.name)}<small>${p.payout ? p.payout + '%' : ''}${p.pre ? ` · ⚡ ${p.sleft} ${T('с до закрытия', 's', 's left')}` : ''}</small></span><em>${p.pre ? '' : ago(p.at * 1000)}</em></button>`).join('')
       || `<p class="empty">${D.on ? T('Сейчас сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Стратегия выключена', 'Ausgeschaltet', 'Switched off')}</p>`;
@@ -151,7 +153,7 @@
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-soldk]'); if (!b || !state) return; e.preventDefault();
     const k = b.dataset.soldk, v = b.dataset.soldb !== undefined ? b.dataset.soldb === '1' : +b.dataset.soldv;
-    const f = { sold_tf: 'tf', pat_sold_early: 'early', pat_sold_atr: 'atr', pat_sold_big: 'big', pat_sold_rev: 'rev', sold_alert: 'alert' }[k];
+    const f = { sold_tf: 'tf', pat_sold_early: 'early', pat_sold_atr: 'atr', pat_sold_big: 'big', pat_sold_rev: 'rev', pat_sold_chk: 'chk', pat_sold_third: 'third', sold_alert: 'alert' }[k];
     state.patRadar = { ...state.patRadar, sold: { ...state.patRadar.sold, [f]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderSold();
   });
   document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.soldset) soldOpen = e.target.open; }, true);
