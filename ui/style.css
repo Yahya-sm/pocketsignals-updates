@@ -1078,3 +1078,4 @@ body.m-radar .pradar .rrow b { font-size: 14px; }
 body.m-radar .pradar .rrow small { font-size: 12px; line-height: 1.4; }
 body.m-radar .pradar .rrow i { font-size: 12px; }
 body.m-radar .pradar .rrow small b.rcd { font-size: 15px; color: #facc15; }
+.pradar .rrg[hidden] { display: none; }
