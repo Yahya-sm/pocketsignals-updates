@@ -318,7 +318,14 @@ public class MainActivity extends Activity {
 
         handleAction(getIntent()); // app was started from a notification button
 
-        if (bgOn()) startSignalService();
+        if (bgOn()) {
+            startSignalService();
+            // ask once after this update; later the green / red button asks again when switched on
+            if (!getSharedPreferences("app", MODE_PRIVATE).getBoolean("batt_asked", false)) {
+                getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("batt_asked", true).apply();
+                root.postDelayed(this::askNoBatteryLimit, 8000);
+            }
+        }
         // Wake the engine while signals may run (screen on, or "signals with the screen off" switched on): a lost connection
         // is rebuilt and an overdue scan runs even if JS timers slept. Screen off (20.11.2026): every 3 s, because the hidden
         // WebView throttles JS timers and the minute scan came minutes late or not at all.
@@ -342,7 +349,17 @@ public class MainActivity extends Activity {
     }
     void setBg(boolean on) {
         getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("bg_signals", on).apply();
-        if (on) startSignalService(); else stopService(new Intent(this, SignalService.class));
+        if (on) { startSignalService(); askNoBatteryLimit(); } else stopService(new Intent(this, SignalService.class));
+    }
+    // 14.12.2026 (user: the app must not fall asleep in the background): Android's battery saver stops apps with the screen
+    // off even with a foreground service on many phones. The system asks the user; nothing changes without the yes.
+    void askNoBatteryLimit() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        try {
+            if (((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())) return;
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) { /* some phones have no such screen */ }
     }
 
     WebView makeWebView() {
