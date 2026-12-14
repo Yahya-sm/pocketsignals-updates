@@ -116,19 +116,19 @@
   }
   function favItems() {
     const out = [], now = Date.now(), has = k => fav.includes(k);
-    const add = (src, sym, name, dir, at, extra) => out.push({ src, sym, name, dir: dir === 'up' || dir === 'CALL' || dir > 0 ? 'CALL' : 'PUT', at: at || 0, extra: extra || '' });
+    const add = (src, sym, name, dir, at, extra, end) => out.push({ end: end || 0, src, sym, name, dir: dir === 'up' || dir === 'CALL' || dir > 0 ? 'CALL' : 'PUT', at: at || 0, extra: extra || '' });
     const P = state.patRadar || {};
-    for (const p of P.on !== false ? P.list || [] : []) if (has('pat:' + p.id)) add(LANG === 'ru' ? p.ru : p.en, p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? `⚡ ${p.sleft} ${T('с до закрытия', 's', 's left')}` : '');
-    if (has('sold')) for (const p of (P.sold || {}).list || []) add(T('Три солдата', 'Drei Soldaten', 'Three soldiers'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? `⚡ ${p.sleft} ${T('с до закрытия', 's', 's left')}` : '');
+    for (const p of P.on !== false ? P.list || [] : []) if (has('pat:' + p.id)) add(LANG === 'ru' ? p.ru : p.en, p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
+    if (has('sold')) for (const p of (P.sold || {}).list || []) add(T('Три солдата', 'Drei Soldaten', 'Three soldiers'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
     const R = state.radar || {};
-    if (has('radar') && R.on !== false) for (const p of R.list || []) if (p.dir) add(T('Радар', 'Radar', 'Radar'), p.symbol, p.name, p.dir, (p.since || 0) * 1000);
+    if (has('radar') && R.on !== false) for (const p of R.list || []) if (p.dir) add(T('Радар', 'Radar', 'Radar'), p.symbol, p.name, p.dir, (p.since || 0) * 1000, p.early ? '⚡' : '', p.early ? p.last + 60 : 0);
     const S = state.screener || {};
     if (has('scr') && S.on) for (const f of S.fresh || []) add(T('Скринер', 'Screener', 'Screener'), f.symbol, f.name, f.dir, f.at || f.t);
     if (has('stairs') && S.stairsOn) for (const r of (S.stairs || {}).rows || []) add(T('Лесенка', 'Treppe', 'Stairs'), r.symbol, r.name, r.dir, 0);
     const M = state.mtf || {};
-    if (has('mtf') && M.on) for (const e of M.log || []) if (now - e.t < 180000) add(T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), e.symbol, e.name, e.dir, e.t, `${e.score}/10`);
-    for (const g of state.signals || []) if (!g.result && has('strat:' + g.strategy)) add(nameOf('strat:' + g.strategy), g.symbol, g.name, g.dir, g.created);
-    return out.sort((a, b) => b.at - a.at).slice(0, 60);
+    if (has('mtf') && M.on) for (const e of M.log || []) if (now - e.t < 180000) add(T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), e.symbol, e.name, e.dir, e.t, `${e.score}/10`, e.t / 1000 + 60);
+    for (const g of state.signals || []) if (!g.result && has('strat:' + g.strategy)) add(nameOf('strat:' + g.strategy), g.symbol, g.name, g.dir, g.created, '', (g.created || 0) / 1000 + (g.expiry || 60));
+    return out.filter(i => !i.end || i.end * 1000 > now).sort((a, b) => b.at - a.at).slice(0, 60);
   }
   // 14.12.2026 (user): the screen of the strategy «Три солдата» – its settings and its signals only
   let soldOpen = false;
@@ -164,7 +164,7 @@
     const chips = !pick ? '' : favSources().map(g => `<small>${g.title}</small><div class="favchips">${g.list.map(x => `<button type="button" class="chip mini${fav.includes(x.k) ? ' active' : ''}${x.on ? '' : ' favoff'}" data-favk="${esc(x.k)}">${fav.includes(x.k) ? '★ ' : ''}${esc(x.name)}</button>`).join('')}</div>`).join('')
       + `<p class="favnote">${T('Бледные сейчас выключены в своём разделе – сигналов от них не будет, пока не включите там.', 'Blasse sind in ihrem Modul ausgeschaltet.', 'Faded ones are switched off in their own module.')}</p>`;
     const items = favItems();
-    const rows = items.map(i => `<button type="button" class="favrow" data-favpo="${esc(i.sym)}" data-favdir="${i.dir}"><b class="${i.dir}">${i.dir === 'CALL' ? '▲' : '▼'} ${i.dir}</b><span>${esc(i.name)}<small>${esc(i.src)}${i.extra ? ' · ' + esc(i.extra) : ''}</small></span><em>${i.at ? ago(i.at) : ''}</em></button>`).join('')
+    const rows = items.map(i => `<button type="button" class="favrow" data-favpo="${esc(i.sym)}" data-favdir="${i.dir}"><b class="${i.dir}">${i.dir === 'CALL' ? '▲' : '▼'} ${i.dir}</b><span>${esc(i.name)}<small>${esc(i.src)}${i.extra ? ' · ' + esc(i.extra) : ''}</small></span><em>${i.end ? `<b class="rcd favcd" data-cd="${i.end}">${cdText(i.end)}</b>` : i.at ? ago(i.at) : ''}</em></button>`).join('')
       || `<p class="empty">${fav.length ? T('Сейчас по выбранному сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Отметьте выше, что отслеживать', 'Oben auswählen', 'Choose above what to watch')}</p>`;
     setHtml(el, `<button type="button" class="chip mini" data-favpick="1">⚙ ${pick && fav.length ? T('Готово', 'Fertig', 'Done') : T('Выбрать', 'Auswählen', 'Choose')} (${fav.length})</button>${chips}<div class="favlist">${rows}</div>`);
   }

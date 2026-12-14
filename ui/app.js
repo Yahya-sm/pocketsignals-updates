@@ -874,7 +874,7 @@ function soldAlerts(SD) {
   ringAlert(`${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`, `${LANG === 'ru' ? p.ru : p.en}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, p, SD.sound || 'bell');
 }
 // 14.12.2026 (user): an early radar signal counts down the seconds left until the candle closes
-function cdText(at) { const s = Math.max(0, Math.ceil(at - Date.now() / 1000)); return s ? `⏳ ${s} ${LANG === 'ru' ? 'с' : 's'}` : (LANG === 'ru' ? 'свеча закрылась' : LANG === 'de' ? 'Kerze zu' : 'closed'); }
+function cdText(at) { const s = Math.max(0, Math.ceil(at - Date.now() / 1000)); return s ? (s >= 60 ? `⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `⏳ ${s} ${LANG === 'ru' ? 'с' : 's'}`) : (LANG === 'ru' ? 'свеча закрылась' : LANG === 'de' ? 'Kerze zu' : 'closed'); }
 setInterval(() => document.querySelectorAll('.rcd[data-cd]').forEach(e => { e.textContent = cdText(+e.dataset.cd); }), 250);
 function patAlerts(PR) {
   if (!PR || !Array.isArray(PR.list)) return;
