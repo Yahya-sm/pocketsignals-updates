@@ -711,7 +711,7 @@ class Engine extends EventEmitter {
     setInterval(() => { this._sampleAdx(); this.emit('state'); }, 5000);
     setInterval(() => { try { this._watchdog(); } catch (e) {} }, 60000); // watchdog (22.11.2026), never breaks the engine
     // Price against the signal during the countdown (user, 07.11.2026), once a second.
-    setInterval(() => { const due = this._earlyDue() || this._soldDue(); if (this._samplePrice() || due) this.emit('state'); }, 1000);
+    setInterval(() => { const due = this._earlyDue() || this._soldDue() || Date.now() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
   }
 
   // Countdown hint: how far the price already went in the signal's direction, in ATR of the signal candle.
@@ -992,7 +992,7 @@ class Engine extends EventEmitter {
     for (const sig of strategies.evaluate({ [tf]: closed, ctx: cx, otc: !!(a && a.otc), asset: h.asset }, this.enabledStrategies(), this.settings)) {
       if (!sig.lab && sig.strength < (this.settings.min_strength || 0)) continue;
       if (!this._ownTrendLogic(sig) && this._againstTrend(h.asset, sig.dir)) continue;
-      this.scanSignals.push({ ...sig, asset: h.asset, candle: closed[closed.length - 1], entry });
+      this.scanSignals.push({ ...sig, asset: h.asset, candle: closed[closed.length - 1], entry }); this._queueFlush();
     }
   }
 
@@ -1075,7 +1075,7 @@ class Engine extends EventEmitter {
         // The pin bar strategy has its own minimum score (pb_min_score) instead of the general minimum strength.
         if (!this._ownTrendLogic(sig) && sig.strength < (this.settings.min_strength || 0)) continue;
         if (!this._ownTrendLogic(sig) && this._againstTrend(h.asset, sig.dir)) continue;
-        this.scanSignals.push({ ...sig, asset: h.asset, candle: candles[candles.length - 1] });
+        this.scanSignals.push({ ...sig, asset: h.asset, candle: candles[candles.length - 1] }); this._queueFlush();
       }
     };
     // The program's own strategies – unchanged.
@@ -1097,6 +1097,12 @@ class Engine extends EventEmitter {
     if (liveOnly.length && fast && forming) run(all, liveOnly, true);
   }
 
+  // 14.12.2026 (user: signals came in a bunch, seconds late): show a found signal at once (0.6 s to collect the ones of the
+  // same moment) instead of waiting for the whole scan. With a signal limit set, the old batch stays (strongest first).
+  _queueFlush() {
+    if (this._quickFlush || Number(this.settings.max_per_scan) || Number(this.settings.sig_per_hour)) return;
+    this._quickFlush = setTimeout(() => { this._quickFlush = null; this._flushScan(); }, 600);
+  }
   _flushScan() {
     // The limit counts per minute (per entry time), however often we scan.
     const max = this.settings.max_per_scan || 99;
