@@ -711,7 +711,7 @@ class Engine extends EventEmitter {
     setInterval(() => { this._sampleAdx(); this.emit('state'); }, 5000);
     setInterval(() => { try { this._watchdog(); } catch (e) {} }, 60000); // watchdog (22.11.2026), never breaks the engine
     // Price against the signal during the countdown (user, 07.11.2026), once a second.
-    setInterval(() => { const due = this._earlyDue() || this._soldDue() || this._bigDue() || Date.now() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
+    setInterval(() => { const due = this._earlyDue() || this._soldDue() || this._bigDue() || this.poNow() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
   }
 
   // Countdown hint: how far the price already went in the signal's direction, in ATR of the signal candle.
@@ -1544,7 +1544,7 @@ class Engine extends EventEmitter {
   // the newest closed minutes are rebuilt from the live prices here (like the strategies get them). Null = no fresh data.
   _freshM1(sym) {
     const base = this.candles.get(sym); if (!base || !base.length) return null;
-    const nowS = Date.now() / 1000, nowMin = Math.floor(nowS / 60) * 60;
+    const nowS = this.poNow() / 1000, nowMin = Math.floor(nowS / 60) * 60;
     const c = this._withLive(sym, base, 60).filter(k => k.time < nowMin);
     if (!c.length || nowS - c[c.length - 1].time > 180) return null; // last closed minute older than ~2 min: lagging
     return c;
@@ -1591,11 +1591,11 @@ class Engine extends EventEmitter {
   _patCandles(sym, tf) {
     if (tf === 1) return this._freshM1(sym);
     if (tf < 1) { // 14.12.2026 (user): 15 / 30 s candles exist only in the live prices (last 30 minutes)
-      const sec = tf * 60, nowS = Date.now() / 1000, bar = Math.floor(nowS / sec) * sec, c = this._withLive(sym, [], sec).filter(k => k.time < bar);
+      const sec = tf * 60, nowS = this.poNow() / 1000, bar = Math.floor(nowS / sec) * sec, c = this._withLive(sym, [], sec).filter(k => k.time < bar);
       return c.length && bar - c[c.length - 1].time <= sec + 5 ? c : null;
     }
     const own = this.trendCandles.get(sym + '|' + tf); if (!own || !own.candles.length) return null;
-    const sec = tf * 60, nowS = Date.now() / 1000, bar = Math.floor(nowS / sec) * sec;
+    const sec = tf * 60, nowS = this.poNow() / 1000, bar = Math.floor(nowS / sec) * sec;
     const c = this._withLive(sym, own.candles, sec).filter(k => k.time < bar);
     const t = this.ticks.get(sym), lastTick = t && t.length ? t[t.length - 1][0] : 0;
     if (!c.length || bar - c[c.length - 1].time > sec + 5 || nowS - lastTick > 120) return null; // last closed bar missing or no live prices
@@ -1624,20 +1624,22 @@ class Engine extends EventEmitter {
   bigX() { const v = Number(this.settings.big_x) || 2; return Math.max(1, Math.min(6, v)); }
   bigEarly() { if (this.bigTf() < 1) return 0; const v = Number(this.settings.big_early); return Number.isFinite(v) ? Math.max(0, Math.min(30, Math.round(v))) : 0; }
   bigState(list) { const s = this.settings; return { on: this.bigOn(), tf: this.bigTf(), x: this.bigX(), early: this.bigEarly(), alert: s.big_alert !== false, list }; }
-  _bigDue(now = Date.now()) {
+  _bigDue(now = this.poNow()) {
     if (!this.bigOn()) return false;
     const sec = this.bigTf() * 60; if (this.bigTf() < 1) return (now / 1000) % sec < 5;
     return !!this.bigEarly() && sec - (now / 1000) % sec <= this.bigEarly();
   }
   soldN() { const v = Math.round(Number(this.settings.pat_sold_n) || 3); return Math.max(3, Math.min(8, v)); }
+  // «Now» in PocketOption's time (candle boundaries), independent of a wrong device clock (16.12.2026).
+  poNow() { return Date.now() + ((this.po && this.po.skew) || 0) * 1000; }
   soldState(list) { const s = this.settings; return { on: this.soldOn(), tf: this.soldTf(), early: this.soldEarly(), atr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0,
     n: this.soldN(), big: Math.min(this.soldN(), Math.max(1, Number(s.pat_sold_big) || 1)), rev: !!s.pat_sold_rev, chk: !!s.pat_sold_chk, third: Number(s.pat_sold_third) || 0, alert: s.sold_alert !== false, sound: s.sold_sound || 'bell', list }; }
-  _soldDue(now = Date.now()) {
+  _soldDue(now = this.poNow()) {
     if (this.soldOn() && this.soldTf() < 1) return (now / 1000) % (this.soldTf() * 60) < 5; // short candles: show a new signal within a second
     const e = this.soldEarly(); if (!e || !this.soldOn()) return false;
     const sec = this.soldTf() * 60; return sec - (now / 1000) % sec <= e;
   }
-  _earlyDue(now = Date.now()) {
+  _earlyDue(now = this.poNow()) {
     const e = this.radarEarly(); if (!this.settings.radar_run || this.settings.radar_on === false || !e) return false;
     const min = Math.floor(now / 60000); if ((now / 1000) % 60 < 60 - e || this._earlyMin === min) return false;
     this._earlyMin = min; return true;
@@ -1648,7 +1650,7 @@ class Engine extends EventEmitter {
     const LEN = Math.max(1, Math.min(10, Math.round(+this.settings.radar_len || 3))), IMP = Math.max(0.5, Math.min(4, +this.settings.radar_imp || 1.2));
     const BIG = Math.max(1, Math.min(5, Math.round(+this.settings.radar_big || 1))); // 11.12.2026 (user): how many of them must be big
     const ALT = Math.max(0, Math.min(3, Math.round(+this.settings.radar_alt || 0)));
-    const E = this.radarEarly(), nowS = Date.now() / 1000, nowMin = Math.floor(nowS / 60) * 60, soon = E > 0 && nowS - nowMin >= 60 - E;
+    const E = this.radarEarly(), nowS = this.poNow() / 1000, nowMin = Math.floor(nowS / 60) * 60, soon = E > 0 && nowS - nowMin >= 60 - E;
     for (const a of this.selectedAssets()) {
       if (!this.candles.get(a.symbol)) continue;
       let c = this._freshM1(a.symbol); if (!c) { nLag++; continue; } nFresh++;
@@ -1757,7 +1759,7 @@ class Engine extends EventEmitter {
       // Own ATR / ADX filters of the pattern radar (user 21.11.2026), each with an on/off switch.
       const own3 = OWN.includes(ids[0]), atr = this.radarAtr(c); if (!own3 && s.pat_atr_on && atr < (s.pat_atr != null ? Number(s.pat_atr) : 0.02)) continue;
       const ad = I.adx(c, 14), adx = ad[ad.length - 1] ? Math.round(ad[ad.length - 1].adx) : 0; if (!own3 && s.pat_adx_on && adx < (s.pat_adx != null ? Number(s.pat_adx) : 20)) continue;
-      const last = c[c.length - 1].time, key = a.symbol + '|' + tf, nowS = Date.now() / 1000; let e = this._patCache.get(key);
+      const last = c[c.length - 1].time, key = a.symbol + '|' + tf, nowS = this.poNow() / 1000; let e = this._patCache.get(key);
       if (!e || e.last !== last) { const w = c.slice(-160); e = { last, act: PAT.active(w, PAT.prep(w), null) }; this._patCache.set(key, e); }
       const atrAbs = (() => { const v = I.atr(c, 14); return v[v.length - 1] || 0; })();
       const tk = this.ticks.get(a.symbol), lp = tk && tk.length && nowS - tk[tk.length - 1][0] < 120 ? +tk[tk.length - 1][1] : null;
@@ -1875,6 +1877,7 @@ class Engine extends EventEmitter {
     const done =this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS');
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
+      skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       claudeKeySet: !!this.config.claudeKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.

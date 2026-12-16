@@ -150,6 +150,7 @@ class POClient extends EventEmitter {
       case 'updateStream': // live prices [[asset, time, price], …] of the subscribed pairs
         if (!Array.isArray(data)) break;
         if (!this.clockKnown && Array.isArray(data[0]) && data[0][1] > 1e9) this._setClock(data[0][1]);
+        this._measureSkew(data);
         this.emit('stream', data.map(r => [r[0], r[1] - (this.clockOffset || 0), r[2]]));
         break;
       case 'updateHistoryNewFast': // after subscribing: the pair's prices of the last ~10 minutes, [[time, price], …]
@@ -177,6 +178,20 @@ class POClient extends EventEmitter {
     this.clockOffset = off; this.clockKnown = true;
     if (off) this._log(`PocketOption-Uhr geht ${off > 0 ? '+' : ''}${(off / 3600).toFixed(2).replace(/\.?0+$/, '')} h – wird ausgeglichen`);
     this.emit('ready');
+  }
+
+  // 16.12.2026 (user: early signals came after the close, the PC clock was 6 s slow): seconds between PocketOption's time
+  // and this device's clock, from the live prices. The clock offset above is only whole minutes. The largest value of the
+  // last half minute is taken (a price is never from the future, network delay only makes it smaller).
+  _measureSkew(rows) {
+    if (!this.clockKnown) return;
+    const now = Date.now() / 1000; let best = -Infinity;
+    for (const r of rows) if (Array.isArray(r) && r[1] > 1e9) best = Math.max(best, r[1] - (this.clockOffset || 0) - now);
+    if (!(Math.abs(best) <= 45)) return;
+    const L = this._skews = (this._skews || []).filter(x => now - x[0] < 30);
+    const sec = Math.floor(now), last = L[L.length - 1];
+    if (last && Math.floor(last[0]) === sec) last[1] = Math.max(last[1], best); else L.push([now, best]);
+    this.skew = Math.round(Math.max(...L.map(x => x[1])) * 10) / 10;
   }
 
   send(ev, payload) {

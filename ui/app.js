@@ -888,7 +888,7 @@ function bigAlerts(BD) {
   if (!BD.alert || isFocusMuted()) return;
   ringAlert(`${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`, `${name}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, p, 'bell');
 }
-function cdText(at) { const s = Math.max(0, Math.ceil(at - Date.now() / 1000)); return s ? (s >= 60 ? `⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `⏳ ${s} ${LANG === 'ru' ? 'с' : 's'}`) : (LANG === 'ru' ? 'свеча закрылась' : LANG === 'de' ? 'Kerze zu' : 'closed'); }
+function cdText(at) { const s = Math.max(0, Math.ceil(at - Date.now() / 1000 - ((typeof state !== 'undefined' && state && state.skew) || 0))); return s ? (s >= 60 ? `⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `⏳ ${s} ${LANG === 'ru' ? 'с' : 's'}`) : (LANG === 'ru' ? 'свеча закрылась' : LANG === 'de' ? 'Kerze zu' : 'closed'); }
 setInterval(() => document.querySelectorAll('.rcd[data-cd]').forEach(e => { e.textContent = cdText(+e.dataset.cd); }), 250);
 function patAlerts(PR) {
   if (!PR || !Array.isArray(PR.list)) return;
