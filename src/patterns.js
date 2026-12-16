@@ -192,7 +192,7 @@ const WR = {"pin": "50/49", "pinimp": "53/54", "engulf": "50/50", "hammer": "50/
 LIST.forEach(p => { p.wr = WR[p.id]; });
 
 const MIN = 110; // candles needed before i (the squeeze looks 100 back)
-function at(c, i, P, id) { if (i < MIN || i >= c.length) return null; const a = P.atr[i]; if (!(a > 0)) return null; try { return D[id](c, i, a, P); } catch { return null; } }
+function at(c, i, P, id) { if (i < (id === 'soldiers' ? 20 : MIN) || i >= c.length) return null; const a = P.atr[i]; if (!(a > 0)) return null; try { return D[id](c, i, a, P); } catch { return null; } }
 
 // Live: patterns formed on the last LIFE closed candles that are still valid (no close beyond stop since).
 function active(c, P, ids) {

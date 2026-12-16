@@ -403,7 +403,7 @@ class Engine extends EventEmitter {
     const t = this.ticks.get(asset); if (!t) return; // only after the pair's tick history arrived
     if (t.length && time <= t[t.length - 1][0]) return;
     t.push([time, price]);
-    const cut = time - 15 * 60; let i = 0; while (i < t.length && t[i][0] < cut) i++;
+    const cut = time - 30 * 60; let i = 0; while (i < t.length && t[i][0] < cut) i++;
     if (i) t.splice(0, i);
   }
 
@@ -1589,6 +1589,10 @@ class Engine extends EventEmitter {
   // Closed candles of the pattern timeframe with the newest bars rebuilt from live prices; null = no fresh data.
   _patCandles(sym, tf) {
     if (tf === 1) return this._freshM1(sym);
+    if (tf < 1) { // 14.12.2026 (user): 15 / 30 s candles exist only in the live prices (last 30 minutes)
+      const sec = tf * 60, nowS = Date.now() / 1000, bar = Math.floor(nowS / sec) * sec, c = this._withLive(sym, [], sec).filter(k => k.time < bar);
+      return c.length && bar - c[c.length - 1].time <= sec + 5 ? c : null;
+    }
     const own = this.trendCandles.get(sym + '|' + tf); if (!own || !own.candles.length) return null;
     const sec = tf * 60, nowS = Date.now() / 1000, bar = Math.floor(nowS / sec) * sec;
     const c = this._withLive(sym, own.candles, sec).filter(k => k.time < bar);
@@ -1610,12 +1614,13 @@ class Engine extends EventEmitter {
   // counts as if closed, so there is time to switch the pair and enter on second 1 of the next candle.
   radarEarly() { const v = this.settings.radar_early; return v == null || !Number.isFinite(Number(v)) ? 5 : Math.max(0, Math.min(30, Math.round(Number(v)))); } // 0–30 s, step 1
   // 13.12.2026 (user): «Три солдата» may be reported pat_sold_early seconds before the third candle closes (0 = after close).
-  soldEarly() { const v = Number(this.settings.pat_sold_early); return Number.isFinite(v) ? Math.max(0, Math.min(30, Math.round(v))) : 0; }
+  soldEarly() { if (this.soldTf() < 1) return 0; const v = Number(this.settings.pat_sold_early); return Number.isFinite(v) ? Math.max(0, Math.min(30, Math.round(v))) : 0; }
   soldOn() { return this.settings.sold_on !== false; }
-  soldTf() { const v = Number(this.settings.sold_tf) || 1; return [1, 2, 3, 4, 5].includes(v) ? v : 1; }
+  soldTf() { const v = Number(this.settings.sold_tf) || 1; return [0.25, 0.5, 1, 2, 3, 4, 5].includes(v) ? v : 1; }
   soldState(list) { const s = this.settings; return { on: this.soldOn(), tf: this.soldTf(), early: this.soldEarly(), atr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0,
     big: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), rev: !!s.pat_sold_rev, chk: !!s.pat_sold_chk, third: Number(s.pat_sold_third) || 0, alert: s.sold_alert !== false, sound: s.sold_sound || 'bell', list }; }
   _soldDue(now = Date.now()) {
+    if (this.soldOn() && this.soldTf() < 1) return (now / 1000) % (this.soldTf() * 60) < 5; // short candles: show a new signal within a second
     const e = this.soldEarly(); if (!e || !this.soldOn()) return false;
     const sec = this.soldTf() * 60; return sec - (now / 1000) % sec <= e;
   }
@@ -1735,7 +1740,7 @@ class Engine extends EventEmitter {
     for (const a of this.selectedAssets()) { DBG.assets++;
       if (Number(s.radar_pay) > 0 && !(Number(a.payout) >= Number(s.radar_pay))) continue; // same minimum payout as the pairs radar
       for (const [tf, ids] of patGroups) { if (!ids.length) continue; const sec = tf * 60; // pattern timeframe M1–M5 (user 22.11.2026); tweezers own TF (27.11.2026)
-      const c = this._patCandles(a.symbol, tf); if (!c || c.length < PAT.MIN + 5) { DBG.noCandles++; if (DBG.sample.length < 5) DBG.sample.push([a.symbol, c ? c.length : null]); continue; } // only pairs with fresh candles (22.11.2026)
+      const c = this._patCandles(a.symbol, tf); if (!c || c.length < (ids[0] === 'soldiers' ? 25 : PAT.MIN + 5)) { DBG.noCandles++; if (DBG.sample.length < 5) DBG.sample.push([a.symbol, c ? c.length : null]); continue; } // only pairs with fresh candles (22.11.2026)
       // Own ATR / ADX filters of the pattern radar (user 21.11.2026), each with an on/off switch.
       const own3 = ids[0] === 'soldiers', atr = this.radarAtr(c); if (!own3 && s.pat_atr_on && atr < (s.pat_atr != null ? Number(s.pat_atr) : 0.02)) continue;
       const ad = I.adx(c, 14), adx = ad[ad.length - 1] ? Math.round(ad[ad.length - 1].adx) : 0; if (!own3 && s.pat_adx_on && adx < (s.pat_adx != null ? Number(s.pat_adx) : 20)) continue;

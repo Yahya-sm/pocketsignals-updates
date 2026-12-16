@@ -21,6 +21,7 @@
   window.psStrat = null;
   // 06.12.2026 (user): live minutes:seconds since the signal (0:07, 2:35 …), over an hour h:mm:ss
   const ago = ms => { if (!ms) return ''; const t = Math.max(0, Math.floor((Date.now() - ms) / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return '⏱ ' + (h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`); };
+  const tfName = m => m < 1 ? `${m * 60}${LANG === 'ru' ? 'с' : 's'}` : `M${m}`; // 14.12.2026: 15 / 30 s candles
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   const GROUPS = { history: ['history', 'day'], catalog: ['catalog', 'backtest', 'risk'] };
   const groupOf = tab => Object.keys(GROUPS).find(g => GROUPS[g].includes(tab)) || tab;
@@ -87,7 +88,7 @@
     ];
     { const D = P.sold || { list: [] }, f = D.list[0];
       out.splice(2, 0, { k: 'sold', ic: '♜', name: T('Три солдата', 'Drei Soldaten', 'Three soldiers'), on: !!D.on, n: D.on ? D.list.length : 0,
-        l1: !D.on ? off : `${D.list.length} ${T('сигналов', 'Signale', 'signals')} · M${D.tf || 1}`, l2: f ? `${f.name} ${arrow(f.dir)}` : '' }); }
+        l1: !D.on ? off : `${D.list.length} ${T('сигналов', 'Signale', 'signals')} · ${tfName(D.tf || 1)}`, l2: f ? `${f.name} ${arrow(f.dir)}` : '' }); }
     { const M = state.mtf || {}, L = (M.log || [])[0], ready = (M.rows || []).filter(r => r.state === 'READY_TO_TRIGGER').length, trend = (M.rows || []).filter(r => r.htfDir).length;
       out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on, n: M.on ? ready : 0,
         l1: !M.on ? off : `S${M.strict} · ${trend} ${T('в тренде', 'im Trend', 'trending')} · ${ready} ${T('готовы', 'bereit', 'ready')}`,
@@ -137,9 +138,9 @@
     const D = (state.patRadar || {}).sold; if (!D) return;
     const step = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, +(v - d).toFixed(1))}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, +(v + d).toFixed(1))}">+</button></span></label>`;
     const tg = (label, k, on) => `<label class="soldrow"><span>${label}</span><button type="button" class="chip mini${on ? ' active' : ''}" data-soldk="${k}" data-soldb="${on ? 0 : 1}">${on ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label>`;
-    const set = `<details class="zsmd soldset"${soldOpen ? ' open' : ''} data-soldset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')} · M${D.tf}</summary>
-      <label class="soldrow"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span><span>${[1, 2, 3, 4, 5].map(m => `<button type="button" class="chip mini${D.tf === m ? ' active' : ''}" data-soldk="sold_tf" data-soldv="${m}">M${m}</button>`).join('')}</span></label>
-      ${step(T('Сигнал за … секунд до закрытия 3-й свечи (0 = после)', 'Signal … Sekunden vor Schluss (0 = danach)', 'Signal … seconds before close (0 = after)'), 'pat_sold_early', D.early, 1, 0, 30)}
+    const set = `<details class="zsmd soldset"${soldOpen ? ' open' : ''} data-soldset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')} · ${tfName(D.tf)}</summary>
+      <label class="soldrow"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span><span>${[0.25, 0.5, 1, 2, 3, 4, 5].map(m => `<button type="button" class="chip mini${D.tf === m ? ' active' : ''}" data-soldk="sold_tf" data-soldv="${m}">${tfName(m)}</button>`).join('')}</span></label>
+      ${D.tf < 1 ? '' : step(T('Сигнал за … секунд до закрытия 3-й свечи (0 = после)', 'Signal … Sekunden vor Schluss (0 = danach)', 'Signal … seconds before close (0 = after)'), 'pat_sold_early', D.early, 1, 0, 30)}
       ${step(T('Импульсная свеча: тело от … ATR', 'Impulskerze ab … ATR', 'Impulse candle from … ATR'), 'pat_sold_atr', D.atr, 0.1, 0.1, 5)}
       ${step(T('Импульсных из трёх, минимум', 'Impulskerzen von drei', 'Impulse candles of three'), 'pat_sold_big', D.big, 1, 1, 3)}
       ${tg(T('Сигнал на разворот (выкл = по движению)', 'Umkehrsignal', 'Reversal signal'), 'pat_sold_rev', D.rev)}
