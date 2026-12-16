@@ -1769,6 +1769,7 @@ class Engine extends EventEmitter {
         if (base && base.length && bar + sec - nowS <= Math.max(s.pat_pre ? win : 0, soldE) && nowS - lt < 10) { const lv = this._withLive(a.symbol, base, sec), fk = lv[lv.length - 1];
           if (fk && fk.time === bar && lv.length > (OWN.includes(ids[0]) ? 25 : PAT.MIN + 5)) { const w = lv.slice(-160), X = PAT.prep(w), dg = v => +v.toPrecision(7);
             for (const id of ids) { const own = OWN.includes(id) && soldE > 0; if (own ? bar + sec - nowS > soldE : OWN.includes(id) || !s.pat_pre || bar + sec - nowS > win) continue; const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || (id !== 'bigc' && !this._patModeOk(a.symbol, id, r.dir))) continue; const p = PAT.LIST.find(q => q.id === id);
+              if (own) { const E = this._early = this._early || new Set(); if (E.size > 3000) E.clear(); E.add(a.symbol + '|' + id + '|' + bar); }
               out.push({ pre: true, time: bar, adx, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
                 trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
                 trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); } } } }
@@ -1776,6 +1777,9 @@ class Engine extends EventEmitter {
         // 22.11.2026 (user): late entry = no signal. Entry window = the minute after the pattern candle closed (M1);
         // also gone once the live price already ran 0.5 ATR the pattern's way from that close, or is beyond its stop.
         if (nowS - (x.time + sec) > sec) { DBG.late++; continue; } // one candle of the pattern TF
+        // 16.12.2026 (user): the set seconds come first; missed before the close = still reported right at the close (first 10 s), never later
+        if (OWN.includes(x.id) && (x.id === 'bigc' ? this.bigEarly() : this.soldEarly()) > 0) { const E = this._early = this._early || new Set(), key = a.symbol + '|' + x.id + '|' + x.time;
+          if (!E.has(key)) { if (nowS - (x.time + sec) > 10) { DBG.late++; continue; } E.add(key); } }
         if (!this._twOk(a.symbol, x.id, x.dir, c)) { DBG.tw++; continue; }
         if (x.id !== 'bigc' && !this._patModeOk(a.symbol, x.id, x.dir)) { DBG.mode = (DBG.mode || 0) + 1; continue; }
         const pc = c.find(k => k.time === x.time);
