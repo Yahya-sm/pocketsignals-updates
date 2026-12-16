@@ -145,11 +145,12 @@
     const tg = (label, k, on) => `<label class="soldrow"><span>${label}</span><button type="button" class="chip mini${on ? ' active' : ''}" data-soldk="${k}" data-soldb="${on ? 0 : 1}">${on ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label>`;
     const set = `<details class="zsmd soldset"${soldOpen ? ' open' : ''} data-soldset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')} · ${tfName(D.tf)}</summary>
       <label class="soldrow"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span><span>${[0.25, 0.5, 1, 2, 3, 4, 5].map(m => `<button type="button" class="chip mini${D.tf === m ? ' active' : ''}" data-soldk="sold_tf" data-soldv="${m}">${tfName(m)}</button>`).join('')}</span></label>
-      ${D.tf < 1 ? '' : step(T('Сигнал за … секунд до закрытия 3-й свечи (0 = после)', 'Signal … Sekunden vor Schluss (0 = danach)', 'Signal … seconds before close (0 = after)'), 'pat_sold_early', D.early, 1, 0, 30)}
+      ${step(T('Свечей подряд', 'Kerzen in Folge', 'Candles in a row'), 'pat_sold_n', D.n || 3, 1, 3, 8)}
+      ${D.tf < 1 ? '' : step(T('Сигнал за … секунд до закрытия последней свечи (0 = после)', 'Signal … Sekunden vor Schluss (0 = danach)', 'Signal … seconds before close (0 = after)'), 'pat_sold_early', D.early, 1, 0, 30)}
       ${step(T('Импульсная свеча: тело от … ATR', 'Impulskerze ab … ATR', 'Impulse candle from … ATR'), 'pat_sold_atr', D.atr, 0.1, 0.1, 5)}
-      ${step(T('Импульсных из трёх, минимум', 'Impulskerzen von drei', 'Impulse candles of three'), 'pat_sold_big', D.big, 1, 1, 3)}
+      ${step(T('Из них импульсных, минимум', 'davon Impulskerzen, mind.', 'of them impulse, at least'), 'pat_sold_big', D.big, 1, 1, D.n || 3)}
       ${tg(T('Сигнал на разворот (выкл = по движению)', 'Umkehrsignal', 'Reversal signal'), 'pat_sold_rev', D.rev)}
-      ${D.rev ? step(T('Разворот: 3-я свеча минимум во столько раз больше средней (0 = выкл)', 'Umkehr: 3. Kerze mindestens … × Durchschnitt (0 = aus)', 'Reversal: 3rd candle at least … × average (0 = off)'), 'pat_sold_third', D.third || 0, 0.5, 0, 4) : ''}
+      ${D.rev ? step(T('Разворот: последняя свеча минимум во столько раз больше средней (0 = выкл)', 'Umkehr: letzte Kerze mindestens … × Durchschnitt (0 = aus)', 'Reversal: last candle at least … × average (0 = off)'), 'pat_sold_third', D.third || 0, 0.5, 0, 4) : ''}
       ${D.rev ? tg(T('Разворот только у уровня (верх / низ за 60 свечей)', 'Umkehr nur an einer Marke (60 Kerzen)', 'Reversal only at a level (60 candles)'), 'pat_sold_chk', D.chk) : ''}
       ${tg(T('Звук и уведомление', 'Ton und Meldung', 'Sound and notification'), 'sold_alert', D.alert)}</details>`;
     const rows = D.list.map(p => `<button type="button" class="favrow" data-favpo="${esc(p.symbol)}" data-favdir="${p.dir === 'up' ? 'CALL' : 'PUT'}"><b class="${p.dir === 'up' ? 'CALL' : 'PUT'}">${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}</b><span>${esc(p.name)}<small>${p.payout ? p.payout + '%' : ''}${p.pre ? ` · ⚡ ${T('до закрытия свечи', 'bis Kerzenschluss', 'until candle close')}` : ''}</small></span><em>${p.pre ? `<b class="rcd favcd" data-cd="${p.at}">${cdText(p.at)}</b>` : ago(p.at * 1000)}</em></button>`).join('')
@@ -174,7 +175,7 @@
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-soldk]'); if (!b || !state) return; e.preventDefault();
     const k = b.dataset.soldk, v = b.dataset.soldb !== undefined ? b.dataset.soldb === '1' : +b.dataset.soldv;
-    const f = { sold_tf: 'tf', pat_sold_early: 'early', pat_sold_atr: 'atr', pat_sold_big: 'big', pat_sold_rev: 'rev', pat_sold_chk: 'chk', pat_sold_third: 'third', sold_alert: 'alert' }[k];
+    const f = { sold_tf: 'tf', pat_sold_early: 'early', pat_sold_atr: 'atr', pat_sold_big: 'big', pat_sold_rev: 'rev', pat_sold_chk: 'chk', pat_sold_third: 'third', pat_sold_n: 'n', sold_alert: 'alert' }[k];
     if (k.startsWith('big_')) { state.patRadar = { ...state.patRadar, bigc: { ...state.patRadar.bigc, [k.slice(4)]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderBig(); return; }
     state.patRadar = { ...state.patRadar, sold: { ...state.patRadar.sold, [f]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderSold();
   });

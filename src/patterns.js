@@ -33,7 +33,7 @@ const isPivL = (c, j, w) => { for (let k = j - w; k <= j + w; k++) if (k !== j &
 function pivots(c, a, b, w, high) { const r = []; for (let j = Math.max(a, w); j <= b; j++) if (high ? isPivH(c, j, w) : isPivL(c, j, w)) r.push(j); return r; }
 
 // 23.11.2026 (user): user options – three soldiers: min body (ATR) and reversal instead of continuation.
-const OPT = { bigX: 2, soldAtr: 1.0, soldBig: 1, soldRev: false, prBig: 1.0, prTail: 2, twTol: 0.1, pn: { impN: 1, bigN: 2, bigAtr: 0.8, minAtr: 0, stop: 0.5, tailOn: false, tail: 50, emaOn: false, ema: 50 } }; // twTol: tweezer highs/lows equal within … ATR (27.11.2026) // prBig / prTail: «правильный пинцет» (26.11.2026) // each candle body >= 0.3 ATR, at least soldBig of the 3 >= soldAtr (impulse)
+const OPT = { soldN: 3, bigX: 2, soldAtr: 1.0, soldBig: 1, soldRev: false, prBig: 1.0, prTail: 2, twTol: 0.1, pn: { impN: 1, bigN: 2, bigAtr: 0.8, minAtr: 0, stop: 0.5, tailOn: false, tail: 50, emaOn: false, ema: 50 } }; // twTol: tweezer highs/lows equal within … ATR (27.11.2026) // prBig / prTail: «правильный пинцет» (26.11.2026) // each candle body >= 0.3 ATR, at least soldBig of the 3 >= soldAtr (impulse)
 function setOpts(o) { Object.assign(OPT, o || {}); }
 
 const D = {
@@ -59,16 +59,16 @@ const D = {
   mstar(c, i, a) { const f = c[i - 2], m = c[i - 1], k = c[i], X = col(f); if (!X || body(f) < 0.8 * a || body(m) > 0.3 * a || col(k) !== -X || body(k) < 0.5 * a) return null;
     const mid = (f.open + f.close) / 2; if (X > 0 ? k.close > mid : k.close < mid) return null;
     return { dir: -X, stop: X > 0 ? Math.max(f.high, m.high, k.high) : Math.min(f.low, m.low, k.low) }; },
-  soldiers(c, i, a) { const X = col(c[i]); if (!X) return null;
-    if (col(c[i - 3]) !== -X) return null; // 23.11.2026 (user): soldier 1 IS the reversal candle (candle before it has the opposite colour) – 3 candles in total, not 4
-    let big = 0; for (let j = i - 2; j <= i; j++) { if (col(c[j]) !== X || (j > i - 2 && body(c[j]) < 0.3 * a)) return null; if (body(c[j]) >= OPT.soldAtr * a) big++; if (j > i - 2 && (c[j].close - c[j - 1].close) * X <= 0) return null; }
+  soldiers(c, i, a) { const X = col(c[i]); if (!X) return null; const n = OPT.soldN, first = i - n + 1; // n candles in a row (user 16.12.2026, default 3)
+    if (col(c[first - 1]) !== -X) return null; // 23.11.2026 (user): soldier 1 IS the reversal candle (candle before it has the opposite colour) – 3 candles in total, not 4
+    let big = 0; for (let j = first; j <= i; j++) { if (col(c[j]) !== X || (j > first && body(c[j]) < 0.3 * a)) return null; if (body(c[j]) >= OPT.soldAtr * a) big++; if (j > first && (c[j].close - c[j - 1].close) * X <= 0) return null; }
     if (big < OPT.soldBig) return null;
     // 14.12.2026 (user): reversal only after a very large third candle (body >= soldThird x ATR, 0 = off)
     if (OPT.soldRev && OPT.soldThird && body(c[i]) < OPT.soldThird * a) return null;
     // 14.12.2026 (user): optional check for the reversal – only if the three ran into the high (low) of the last hour
-    if (OPT.soldRev && OPT.soldChk) { const from = Math.max(0, i - 60); if (i - 3 - from < 20) return null; const lv = X > 0 ? hi(c, from, i - 4) : lo(c, from, i - 4); if (Math.abs(c[i].close - lv) > 0.5 * a) return null; }
+    if (OPT.soldRev && OPT.soldChk) { const from = Math.max(0, i - 60); if (first - 1 - from < 20) return null; const lv = X > 0 ? hi(c, from, first - 2) : lo(c, from, first - 2); if (Math.abs(c[i].close - lv) > 0.5 * a) return null; }
     if (OPT.soldRev) return { dir: -X, stop: X > 0 ? c[i].high : c[i].low }; // reversal after three big candles
-    return { dir: X, stop: X > 0 ? c[i - 2].low : c[i - 2].high }; },
+    return { dir: X, stop: X > 0 ? c[first].low : c[first].high }; },
   // 16.12.2026 (user): strategy «Большая свеча» – one candle much bigger than usual (body >= bigX x ATR before it) -> pullback
   bigc(c, i, a, P) { const X = col(c[i]), usual = P.atr[i - 1]; if (!X || !(usual > 0) || body(c[i]) < OPT.bigX * usual) return null;
     return { dir: -X, stop: X > 0 ? c[i].high : c[i].low }; },
