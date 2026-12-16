@@ -38,13 +38,14 @@
       try { localStorage.setItem('psOffStrats', JSON.stringify(offStr)); } catch {}
       state.settings.strategies = [...list]; call({ action: 'settings', patch: { strategies: [...list] } });
     } else {
-      const f = { sold: 'sold_on', radar: 'radar_on', pat: 'pat_on', scr: 'scr_on', stairs: 'stair_on', mtf: 'mtf_on' }[k]; if (!f) return;
+      const f = { bigc: 'big_on', sold: 'sold_on', radar: 'radar_on', pat: 'pat_on', scr: 'scr_on', stairs: 'stair_on', mtf: 'mtf_on' }[k]; if (!f) return;
       // screener and stairs: always send both, so switching one never takes the other along
       const S0 = state.screener || {}, both = { scr_on: !!S0.on, stair_on: !!S0.stairsOn };
       if (f === 'scr_on' || f === 'stair_on') both[f] = on;
       call({ action: 'settings', patch: f === 'scr_on' || f === 'stair_on' ? both : { [f]: on } });
       if (f === 'radar_on' && state.radar) state.radar = { ...state.radar, on, list: [] };
       if (f === 'pat_on' && state.patRadar) state.patRadar = { ...state.patRadar, on, list: [] };
+      if (f === 'big_on' && state.patRadar) state.patRadar = { ...state.patRadar, bigc: { ...state.patRadar.bigc, on, list: [] } };
       if (f === 'sold_on' && state.patRadar) state.patRadar = { ...state.patRadar, sold: { ...state.patRadar.sold, on, list: [] } };
       if (f === 'mtf_on' && state.mtf) state.mtf = { ...state.mtf, on };
       if (f === 'scr_on' || f === 'stair_on') state.screener = { ...S0, on: both.scr_on, stairsOn: both.stair_on, rows: S0.rows || [], matrix: S0.matrix || [], list: S0.list || [], tfs: S0.tfs || [], pairs: S0.pairs || [], fresh: S0.fresh || [], stairs: both.stair_on ? S0.stairs : { tf: 'M1', rows: [] } };
@@ -89,6 +90,9 @@
     { const D = P.sold || { list: [] }, f = D.list[0];
       out.splice(2, 0, { k: 'sold', ic: '♜', name: T('Три солдата', 'Drei Soldaten', 'Three soldiers'), on: !!D.on, n: D.on ? D.list.length : 0,
         l1: !D.on ? off : `${D.list.length} ${T('сигналов', 'Signale', 'signals')} · ${tfName(D.tf || 1)}`, l2: f ? `${f.name} ${arrow(f.dir)}` : '' }); }
+    { const D = P.bigc || { list: [] }, f = D.list[0];
+      out.splice(3, 0, { k: 'bigc', ic: '▮', name: T('Большая свеча', 'Große Kerze', 'Big candle'), on: !!D.on, n: D.on ? D.list.length : 0,
+        l1: !D.on ? off : `${D.list.length} ${T('сигналов', 'Signale', 'signals')} · ${tfName(D.tf || 1)}`, l2: f ? `${f.name} ${arrow(f.dir)}` : '' }); }
     { const M = state.mtf || {}, L = (M.log || [])[0], ready = (M.rows || []).filter(r => r.state === 'READY_TO_TRIGGER').length, trend = (M.rows || []).filter(r => r.htfDir).length;
       out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on, n: M.on ? ready : 0,
         l1: !M.on ? off : `S${M.strict} · ${trend} ${T('в тренде', 'im Trend', 'trending')} · ${ready} ${T('готовы', 'bereit', 'ready')}`,
@@ -121,6 +125,7 @@
     const P = state.patRadar || {};
     for (const p of P.on !== false ? P.list || [] : []) if (has('pat:' + p.id)) add(LANG === 'ru' ? p.ru : p.en, p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
     if (has('sold')) for (const p of (P.sold || {}).list || []) add(T('Три солдата', 'Drei Soldaten', 'Three soldiers'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
+    if (has('bigc')) for (const p of (P.bigc || {}).list || []) add(T('Большая свеча', 'Große Kerze', 'Big candle'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
     const R = state.radar || {};
     if (has('radar') && R.on !== false) for (const p of R.list || []) if (p.dir) add(T('Радар', 'Radar', 'Radar'), p.symbol, p.name, p.dir, (p.since || 0) * 1000, p.early ? '⚡' : '', p.early ? p.last + 60 : 0);
     const S = state.screener || {};
@@ -151,13 +156,29 @@
       || `<p class="empty">${D.on ? T('Сейчас сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Стратегия выключена', 'Ausgeschaltet', 'Switched off')}</p>`;
     setHtml(el, set + `<div class="favlist">${rows}</div>`);
   }
+  // 16.12.2026 (user): the screen of the strategy «Большая свеча»
+  function renderBig() {
+    const el = document.getElementById('bigBox'); if (!el || !state || view !== 'mod' || mod !== 'bigc') return;
+    const D = (state.patRadar || {}).bigc; if (!D) return;
+    const step = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, +(v - d).toFixed(1))}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, +(v + d).toFixed(1))}">+</button></span></label>`;
+    const set = `<details class="zsmd soldset"${bigOpen ? ' open' : ''} data-bigset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')} · ${tfName(D.tf)} · ${D.x}×</summary>
+      <label class="soldrow"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span><span>${[0.25, 0.5, 1, 2, 3, 4, 5].map(m => `<button type="button" class="chip mini${D.tf === m ? ' active' : ''}" data-soldk="big_tf" data-soldv="${m}">${tfName(m)}</button>`).join('')}</span></label>
+      ${step(T('Размер свечи: во сколько раз больше средней', 'Kerzengröße: … × Durchschnitt', 'Candle size: … × average'), 'big_x', D.x, 0.5, 1, 6)}
+      ${D.tf < 1 ? '' : step(T('Сигнал за … секунд до закрытия свечи (0 = после)', 'Signal … Sekunden vor Schluss (0 = danach)', 'Signal … seconds before close (0 = after)'), 'big_early', D.early, 1, 0, 30)}
+      <label class="soldrow"><span>${T('Звук и уведомление', 'Ton und Meldung', 'Sound and notification')}</span><button type="button" class="chip mini${D.alert ? ' active' : ''}" data-soldk="big_alert" data-soldb="${D.alert ? 0 : 1}">${D.alert ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label></details>`;
+    const rows = D.list.map(p => `<button type="button" class="favrow" data-favpo="${esc(p.symbol)}" data-favdir="${p.dir === 'up' ? 'CALL' : 'PUT'}"><b class="${p.dir === 'up' ? 'CALL' : 'PUT'}">${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}</b><span>${esc(p.name)}<small>${p.payout ? p.payout + '%' : ''}${p.pre ? ` · ⚡ ${T('до закрытия свечи', 'bis Kerzenschluss', 'until candle close')}` : ''}</small></span><em>${p.pre ? `<b class="rcd favcd" data-cd="${p.at}">${cdText(p.at)}</b>` : ago(p.at * 1000)}</em></button>`).join('')
+      || `<p class="empty">${D.on ? T('Сейчас сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Стратегия выключена', 'Ausgeschaltet', 'Switched off')}</p>`;
+    setHtml(el, set + `<div class="favlist">${rows}</div>`);
+  }
+  let bigOpen = false;
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-soldk]'); if (!b || !state) return; e.preventDefault();
     const k = b.dataset.soldk, v = b.dataset.soldb !== undefined ? b.dataset.soldb === '1' : +b.dataset.soldv;
     const f = { sold_tf: 'tf', pat_sold_early: 'early', pat_sold_atr: 'atr', pat_sold_big: 'big', pat_sold_rev: 'rev', pat_sold_chk: 'chk', pat_sold_third: 'third', sold_alert: 'alert' }[k];
+    if (k.startsWith('big_')) { state.patRadar = { ...state.patRadar, bigc: { ...state.patRadar.bigc, [k.slice(4)]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderBig(); return; }
     state.patRadar = { ...state.patRadar, sold: { ...state.patRadar.sold, [f]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderSold();
   });
-  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.soldset) soldOpen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.soldset) soldOpen = e.target.open; if (e.target.dataset && e.target.dataset.bigset) bigOpen = e.target.open; }, true);
 
   function renderFav() {
     const el = document.getElementById('favBox'); if (!el || !state || view !== 'mod' || mod !== 'fav') return;
@@ -174,7 +195,7 @@
     if (k) { const v = k.dataset.favk; fav = fav.includes(v) ? fav.filter(x => x !== v) : [...fav, v]; favPick = true; try { localStorage.setItem('psFav', JSON.stringify(fav)); } catch {} renderFav(); return; }
     if (e.target.closest && e.target.closest('[data-favpick]')) { favPick = !favPick && !!fav.length; renderFav(); return; }
     const r = e.target.closest && e.target.closest('[data-favpo]');
-    if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: mod === 'sold' ? T('три солдата', 'drei Soldaten', 'three soldiers') : T('избранное', 'Favorit', 'favourite'), sec: 60 });
+    if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: mod === 'bigc' ? T('большая свеча', 'große Kerze', 'big candle') : mod === 'sold' ? T('три солдата', 'drei Soldaten', 'three soldiers') : T('избранное', 'Favorit', 'favourite'), sec: 60 });
   });
 
   function renderCards() {
@@ -191,7 +212,7 @@
     el.hidden = false;
     const real = state && state.lab && state.lab.account === 'REAL';
     setHtml(el, `<button type="button" class="mback" data-hhome="1" aria-label="${T('Назад', 'Zurück', 'Back')}">←</button><b>${esc(nameOf(mod))}</b>
-      ${mod.startsWith('strat:') || mod === 'stairs' || mod === 'sold' ? (() => { const on = mod === 'sold' ? !!(state.patRadar && state.patRadar.sold && state.patRadar.sold.on) : mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
+      ${mod.startsWith('strat:') || mod === 'stairs' || mod === 'sold' || mod === 'bigc' ? (() => { const on = mod === 'bigc' ? !!(state.patRadar && state.patRadar.bigc && state.patRadar.bigc.on) : mod === 'sold' ? !!(state.patRadar && state.patRadar.sold && state.patRadar.sold.on) : mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
       ${mod === 'fav' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
@@ -204,7 +225,7 @@
   function apply() {
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
-    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
     if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
       try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}
@@ -213,7 +234,7 @@
       showSection('screener');
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
-    renderBar(); renderCards(); renderFav(); renderSold(); if (window.renderStratSet) window.renderStratSet();
+    renderBar(); renderCards(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
     try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
@@ -246,7 +267,7 @@
     const hm = document.querySelector('#tabs [data-tab=signals] b'); if (hm) hm.textContent = T('Главная', 'Start', 'Home');
   }
 
-  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderFav(); renderSold(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { if (view === 'home') renderCards(); else { renderFav(); renderSold(); } } } catch {} }, 1000); // the timers tick
+  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { if (view === 'home') renderCards(); else { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();

@@ -33,7 +33,7 @@ const isPivL = (c, j, w) => { for (let k = j - w; k <= j + w; k++) if (k !== j &
 function pivots(c, a, b, w, high) { const r = []; for (let j = Math.max(a, w); j <= b; j++) if (high ? isPivH(c, j, w) : isPivL(c, j, w)) r.push(j); return r; }
 
 // 23.11.2026 (user): user options – three soldiers: min body (ATR) and reversal instead of continuation.
-const OPT = { soldAtr: 1.0, soldBig: 1, soldRev: false, prBig: 1.0, prTail: 2, twTol: 0.1, pn: { impN: 1, bigN: 2, bigAtr: 0.8, minAtr: 0, stop: 0.5, tailOn: false, tail: 50, emaOn: false, ema: 50 } }; // twTol: tweezer highs/lows equal within … ATR (27.11.2026) // prBig / prTail: «правильный пинцет» (26.11.2026) // each candle body >= 0.3 ATR, at least soldBig of the 3 >= soldAtr (impulse)
+const OPT = { bigX: 2, soldAtr: 1.0, soldBig: 1, soldRev: false, prBig: 1.0, prTail: 2, twTol: 0.1, pn: { impN: 1, bigN: 2, bigAtr: 0.8, minAtr: 0, stop: 0.5, tailOn: false, tail: 50, emaOn: false, ema: 50 } }; // twTol: tweezer highs/lows equal within … ATR (27.11.2026) // prBig / prTail: «правильный пинцет» (26.11.2026) // each candle body >= 0.3 ATR, at least soldBig of the 3 >= soldAtr (impulse)
 function setOpts(o) { Object.assign(OPT, o || {}); }
 
 const D = {
@@ -69,6 +69,9 @@ const D = {
     if (OPT.soldRev && OPT.soldChk) { const from = Math.max(0, i - 60); if (i - 3 - from < 20) return null; const lv = X > 0 ? hi(c, from, i - 4) : lo(c, from, i - 4); if (Math.abs(c[i].close - lv) > 0.5 * a) return null; }
     if (OPT.soldRev) return { dir: -X, stop: X > 0 ? c[i].high : c[i].low }; // reversal after three big candles
     return { dir: X, stop: X > 0 ? c[i - 2].low : c[i - 2].high }; },
+  // 16.12.2026 (user): strategy «Большая свеча» – one candle much bigger than usual (body >= bigX x ATR before it) -> pullback
+  bigc(c, i, a, P) { const X = col(c[i]), usual = P.atr[i - 1]; if (!X || !(usual > 0) || body(c[i]) < OPT.bigX * usual) return null;
+    return { dir: -X, stop: X > 0 ? c[i].high : c[i].low }; },
   // 28.11.2026 (user): «Пинцет» = end of a move – impulse of big candles, then a small candle (the same rule and settings as the
   // strategy «Разворот после импульса»). OPT.pn: impN candles in a row, bigN of them >= bigAtr ATR, every one >= minAtr ATR (0 = off),
   // small candle body <= stop x the average big body, optional tail >= tail % of its range, optional EMA trend (only with the trend).
@@ -184,6 +187,7 @@ const LIST = [
   ['bounce', 'g', 3, 3, 'Отбой от уровня', 'Level bounce'], ['channel', 'g', 3, 3, 'Граница канала', 'Channel edge'],
   ['squeeze', 'v', 3, 3, 'Сжатие Боллинджера: выход', 'Bollinger squeeze breakout'], ['bbout', 'v', 2, 2, 'Выход за Боллинджер после серии', 'Close outside Bollinger after a run'],
   ['rsidiv', 'v', 3, 3, 'Дивергенция RSI', 'RSI divergence'],
+  ['bigc', 'g', 1, 1, 'Большая свеча – откат', 'Big candle – pullback'],
   ['correction', 'g', 2, 1, 'Коррекция (Correction Bot)', 'Correction (Correction Bot)'],
 ].map(([id, g, life, exp, ru, en]) => ({ id, g, life, exp, ru, en }));
 
@@ -192,7 +196,7 @@ const WR = {"pin": "50/49", "pinimp": "53/54", "engulf": "50/50", "hammer": "50/
 LIST.forEach(p => { p.wr = WR[p.id]; });
 
 const MIN = 110; // candles needed before i (the squeeze looks 100 back)
-function at(c, i, P, id) { if (i < (id === 'soldiers' ? 20 : MIN) || i >= c.length) return null; const a = P.atr[i]; if (!(a > 0)) return null; try { return D[id](c, i, a, P); } catch { return null; } }
+function at(c, i, P, id) { if (i < (id === 'soldiers' || id === 'bigc' ? 20 : MIN) || i >= c.length) return null; const a = P.atr[i]; if (!(a > 0)) return null; try { return D[id](c, i, a, P); } catch { return null; } }
 
 // Live: patterns formed on the last LIFE closed candles that are still valid (no close beyond stop since).
 function active(c, P, ids) {

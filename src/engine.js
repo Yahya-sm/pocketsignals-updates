@@ -711,7 +711,7 @@ class Engine extends EventEmitter {
     setInterval(() => { this._sampleAdx(); this.emit('state'); }, 5000);
     setInterval(() => { try { this._watchdog(); } catch (e) {} }, 60000); // watchdog (22.11.2026), never breaks the engine
     // Price against the signal during the countdown (user, 07.11.2026), once a second.
-    setInterval(() => { const due = this._earlyDue() || this._soldDue() || Date.now() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
+    setInterval(() => { const due = this._earlyDue() || this._soldDue() || this._bigDue() || Date.now() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
   }
 
   // Countdown hint: how far the price already went in the signal's direction, in ATR of the signal candle.
@@ -933,13 +933,13 @@ class Engine extends EventEmitter {
     // + the radar's trend TF (radar_ttf, user 21.11.2026) so M10/M15 trends work in the radar too.
     const rtf = this.settings.radar_on !== false ? Number(this.settings.radar_ttf) || 5 : 0;
     const ptf = this.settings.pat_on === false ? 1 : this.patTf(); // pattern timeframe M2–M5 (22.11.2026): 150 own candles, patterns need ~110
-    const tms = (this.settings.show_m5 !== false || this.settings.trend_filter ? this.trendMinutes : []).concat(rtf && !this.trendMinutes.includes(rtf) ? [rtf] : (rtf && !(this.settings.show_m5 !== false || this.settings.trend_filter) ? [rtf] : [])).concat(ptf > 1 ? [ptf] : []).concat(this.soldOn() && this.soldTf() > 1 ? [this.soldTf()] : []).concat(this.settings.pat_on !== false && this.twPatTf() > 1 ? [this.twPatTf()] : []).concat(this.settings.radar_on !== false || this.settings.pat_on !== false ? [15] : []).concat(this.settings.pat_on !== false && this.settings.tw_trend_on ? [this.twTf()] : []); // M15 trend arrow (22.11.2026)
+    const tms = (this.settings.show_m5 !== false || this.settings.trend_filter ? this.trendMinutes : []).concat(rtf && !this.trendMinutes.includes(rtf) ? [rtf] : (rtf && !(this.settings.show_m5 !== false || this.settings.trend_filter) ? [rtf] : [])).concat(ptf > 1 ? [ptf] : []).concat(this.soldOn() && this.soldTf() > 1 ? [this.soldTf()] : []).concat(this.bigOn() && this.bigTf() > 1 ? [this.bigTf()] : []).concat(this.settings.pat_on !== false && this.twPatTf() > 1 ? [this.twPatTf()] : []).concat(this.settings.radar_on !== false || this.settings.pat_on !== false ? [15] : []).concat(this.settings.pat_on !== false && this.settings.tw_trend_on ? [this.twTf()] : []); // M15 trend arrow (22.11.2026)
     if (tms.length) {
       [...new Set(tms)].filter(tm => tm > 1).forEach((tm, n) => list.forEach((a, i) => {
         const have = this.trendCandles.get(a.symbol + '|' + tm);
         // 03.12.2026 (user: patterns gave no signals): the tweezers' own TF (tw_pat_tf) got only 60 candles, patterns need 115 –
         // every pattern pair was skipped («noCandles»). Both pattern timeframes now get 150.
-        const big = tm === ptf || (this.soldOn() && tm === this.soldTf()) || (this.settings.pat_on !== false && tm === this.twPatTf());
+        const big = tm === ptf || (this.soldOn() && tm === this.soldTf()) || (this.bigOn() && tm === this.bigTf()) || (this.settings.pat_on !== false && tm === this.twPatTf());
         if (have && Date.now() - have.at < 55000 && (!big || have.candles.length >= 120)) return;
         const cnt = big ? 150 : 60;
         setTimeout(() => { this.trendReq.set(this.po.loadHistory(a.symbol, tm * 60, tm * 60 * cnt), { tf: tm }); }, list.length * 40 * (n + 1) + i * 40);
@@ -1378,7 +1378,7 @@ class Engine extends EventEmitter {
   // Settings exported from the Telegram bot / original app (same JSON shape as signal-app-einstellungen.json).
   importSettings(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, error: 'err_json' };
-    const known = ['pat_pn_imp', 'pat_pn_big', 'pat_pn_bigatr', 'pat_pn_min', 'pat_pn_stop', 'pat_pn_tail_on', 'pat_pn_tail', 'pat_pn_ema_on', 'pat_pn_ema', 'pat_tw_tol', 'pat_sold_early', 'pat_sold_chk', 'pat_sold_third', 'sold_on', 'sold_tf', 'sold_alert', 'sold_sound', 'tw_pat_tf', 'tw_trend_mode', 'sig_score_by', 'strategy_settings', 'strategies', 'strat_tfs', 'pairs', 'min_strength', 'max_per_scan', 'min_payout', 'market', 'assets_off', 'favorite_strategies', 'radar_on', 'pat_on', 'radar_auto', 'pat_auto', 'pat_pre', 'tw_trend_on', 'tw_trend_tf', 'pat_sold_atr', 'pat_sold_big', 'pat_sold_rev', 'radar_n', 'radar_x', 'radar_k', 'radar_dn', 'radar_ttf', 'radar_atr', 'radar_pay', 'pat_ids', 'pat_fav', 'pat_atr_on', 'pat_atr', 'pat_adx_on', 'pat_adx', 'pat_alert', 'pat_sound', 'radar_alert', 'radar_sound', 'pat_tf', 'sig_score_min', 'sig_per_hour', 'sig_clean_min', 'sig_clean_n', 'pat_clean_min', 'pat_clean_n', 'pat_per_hour'];
+    const known = ['pat_pn_imp', 'pat_pn_big', 'pat_pn_bigatr', 'pat_pn_min', 'pat_pn_stop', 'pat_pn_tail_on', 'pat_pn_tail', 'pat_pn_ema_on', 'pat_pn_ema', 'pat_tw_tol', 'pat_sold_early', 'pat_sold_chk', 'pat_sold_third', 'sold_on', 'sold_tf', 'sold_alert', 'sold_sound', 'big_on', 'big_tf', 'big_x', 'big_early', 'big_alert', 'tw_pat_tf', 'tw_trend_mode', 'sig_score_by', 'strategy_settings', 'strategies', 'strat_tfs', 'pairs', 'min_strength', 'max_per_scan', 'min_payout', 'market', 'assets_off', 'favorite_strategies', 'radar_on', 'pat_on', 'radar_auto', 'pat_auto', 'pat_pre', 'tw_trend_on', 'tw_trend_tf', 'pat_sold_atr', 'pat_sold_big', 'pat_sold_rev', 'radar_n', 'radar_x', 'radar_k', 'radar_dn', 'radar_ttf', 'radar_atr', 'radar_pay', 'pat_ids', 'pat_fav', 'pat_atr_on', 'pat_atr', 'pat_adx_on', 'pat_adx', 'pat_alert', 'pat_sound', 'radar_alert', 'radar_sound', 'pat_tf', 'sig_score_min', 'sig_per_hour', 'sig_clean_min', 'sig_clean_n', 'pat_clean_min', 'pat_clean_n', 'pat_per_hour'];
     if (!known.some(k => k in data)) return { ok: false, error: 'err_nosettings' };
     const s = this.settings;
     for (const [k, v] of Object.entries(data)) {
@@ -1404,6 +1404,7 @@ class Engine extends EventEmitter {
         pat_pinrev_only: false, pat_pr_big: 1, pat_pr_tail: 2,
         tw_trend_mode: 'ANY', tw_trend_on: false, tw_pat_tf: 0, pat_tw_tol: 0.2, pat_pn_imp: 2, pat_pn_big: 1, pat_pn_bigatr: 0.8, pat_pn_min: 0, pat_pn_stop: 0.5, pat_pn_tail_on: false, pat_pn_tail: 50, pat_pn_ema_on: false, pat_pn_ema: 50 },
       sold: { pat_sold_third: 0, pat_sold_chk: false, sold_tf: 1, pat_sold_atr: 0.7, pat_sold_big: 1, pat_sold_rev: false, pat_sold_early: 0 },
+      bigc: { big_tf: 1, big_x: 2, big_early: 0 },
       scr: { scr_tf: 'M1', scr_thr: 80, scr_adx: 0, scr_adx_max: 0, scr_pay: 0, scr_off: [], scr_w_trend: null, scr_w_mom: null, scr_w_vol: null, scr_vol: null },
       stairs: { stair_tf: 1, stair_n: 1, stair_k: 2, stair_ret: 80, stair_even: 30, stair_r2: 40, stair_cmin: 0, stair_cmax: 0 },
       mtf: { mtf_strict: 3, mtf_tfs: [15, 5], mtf_strong: false, mtf_adx: 0, mtf_adx1: 0, mtf_sep: null, mtf_pay: 0 },
@@ -1617,6 +1618,17 @@ class Engine extends EventEmitter {
   soldEarly() { if (this.soldTf() < 1) return 0; const v = Number(this.settings.pat_sold_early); return Number.isFinite(v) ? Math.max(0, Math.min(30, Math.round(v))) : 0; }
   soldOn() { return this.settings.sold_on !== false; }
   soldTf() { const v = Number(this.settings.sold_tf) || 1; return [0.25, 0.5, 1, 2, 3, 4, 5].includes(v) ? v : 1; }
+  // 16.12.2026 (user): strategy «Большая свеча»
+  bigOn() { return this.settings.big_on !== false; }
+  bigTf() { const v = Number(this.settings.big_tf) || 1; return [0.25, 0.5, 1, 2, 3, 4, 5].includes(v) ? v : 1; }
+  bigX() { const v = Number(this.settings.big_x) || 2; return Math.max(1, Math.min(6, v)); }
+  bigEarly() { if (this.bigTf() < 1) return 0; const v = Number(this.settings.big_early); return Number.isFinite(v) ? Math.max(0, Math.min(30, Math.round(v))) : 0; }
+  bigState(list) { const s = this.settings; return { on: this.bigOn(), tf: this.bigTf(), x: this.bigX(), early: this.bigEarly(), alert: s.big_alert !== false, list }; }
+  _bigDue(now = Date.now()) {
+    if (!this.bigOn()) return false;
+    const sec = this.bigTf() * 60; if (this.bigTf() < 1) return (now / 1000) % sec < 5;
+    return !!this.bigEarly() && sec - (now / 1000) % sec <= this.bigEarly();
+  }
   soldState(list) { const s = this.settings; return { on: this.soldOn(), tf: this.soldTf(), early: this.soldEarly(), atr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0,
     big: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), rev: !!s.pat_sold_rev, chk: !!s.pat_sold_chk, third: Number(s.pat_sold_third) || 0, alert: s.sold_alert !== false, sound: s.sold_sound || 'bell', list }; }
   _soldDue(now = Date.now()) {
@@ -1726,23 +1738,23 @@ class Engine extends EventEmitter {
       emaOn: s.pat_pn_ema_on != null ? !!s.pat_pn_ema_on : pnD.pn_ema_on === true, ema: pv('pat_pn_ema', 'pn_ema', 50) };
   }
   patRadar() {
-    const patOn = this.settings.pat_on !== false, soldOn = this.soldOn(), noSold = PAT.LIST.filter(p => p.id !== 'soldiers');
-    if (!patOn && !soldOn) { const s = this.settings; return { soldEarly: this.soldEarly(), soldAtr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, soldBig: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), soldRev: !!s.pat_sold_rev, twOn: this.twMode() !== 'ANY', twMode: this.twMode(), twTf: this.twTf(), twPatTf: this.twPatTf(), twTol: s.pat_tw_tol != null ? Number(s.pat_tw_tol) : 0.1, pn: this._pnOpts(), on: false, sold: this.soldState([]), prBig: s.pat_pr_big != null ? Number(s.pat_pr_big) : 1.0, prTail: s.pat_pr_tail != null ? Number(s.pat_pr_tail) : 2, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', auto: !!s.pat_auto, pre: !!s.pat_pre, cleanMin: Number(s.pat_clean_min) || 0, cleanN: Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), perHour: Number(s.pat_per_hour) || 0, tf: this.patTf(), alert: false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids: Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id), fav: s.pat_fav || [], all: noSold.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: [] }; }
+    const patOn = this.settings.pat_on !== false, soldOn = this.soldOn(), bigOn = this.bigOn(), OWN = ['soldiers', 'bigc'], noSold = PAT.LIST.filter(p => !OWN.includes(p.id));
+    if (!patOn && !soldOn && !bigOn) { const s = this.settings; return { soldEarly: this.soldEarly(), soldAtr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, soldBig: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), soldRev: !!s.pat_sold_rev, twOn: this.twMode() !== 'ANY', twMode: this.twMode(), twTf: this.twTf(), twPatTf: this.twPatTf(), twTol: s.pat_tw_tol != null ? Number(s.pat_tw_tol) : 0.1, pn: this._pnOpts(), on: false, sold: this.soldState([]), bigc: this.bigState([]), prBig: s.pat_pr_big != null ? Number(s.pat_pr_big) : 1.0, prTail: s.pat_pr_tail != null ? Number(s.pat_pr_tail) : 2, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', auto: !!s.pat_auto, pre: !!s.pat_pre, cleanMin: Number(s.pat_clean_min) || 0, cleanN: Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), perHour: Number(s.pat_per_hour) || 0, tf: this.patTf(), alert: false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids: Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id), fav: s.pat_fav || [], all: noSold.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: [] }; }
     const s = this.settings, ids = (Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id)).filter(id => PAT.LIST.some(q => q.id === id)), fav = Array.isArray(s.pat_fav) ? s.pat_fav : [], out = [];
     this._patCache = this._patCache || new Map();
     const sAtr = s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, sBig = Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), sRev = !!s.pat_sold_rev, prBig = s.pat_pr_big != null ? Number(s.pat_pr_big) : 1.0, prTail = s.pat_pr_tail != null ? Number(s.pat_pr_tail) : 2, twTol = s.pat_tw_tol != null ? Number(s.pat_tw_tol) : 0.1, optKey = sAtr + '|' + sBig + '|' + sRev + '|' + prBig + '|' + prTail + '|' + twTol;
     // 28.11.2026 (user): pattern «Пинцет» = impulse + small candle, settings pat_pn_* (first taken from the strategy n_pin).
     const pn = this._pnOpts();
-    PAT.setOpts({ soldThird: Number(s.pat_sold_third) || 0, soldChk: !!s.pat_sold_chk, soldAtr: sAtr, soldBig: sBig, soldRev: sRev, prBig, prTail, twTol, pn }); const optKey2 = optKey + '|' + (Number(s.pat_sold_third) || 0) + '|' + !!s.pat_sold_chk + '|' + JSON.stringify(pn); if (this._patOptKey !== optKey2) { this._patCache.clear(); this._patOptKey = optKey2; }
+    PAT.setOpts({ bigX: this.bigX(), soldThird: Number(s.pat_sold_third) || 0, soldChk: !!s.pat_sold_chk, soldAtr: sAtr, soldBig: sBig, soldRev: sRev, prBig, prTail, twTol, pn }); const optKey2 = optKey + '|' + this.bigX() + '|' + (Number(s.pat_sold_third) || 0) + '|' + !!s.pat_sold_chk + '|' + JSON.stringify(pn); if (this._patOptKey !== optKey2) { this._patCache.clear(); this._patOptKey = optKey2; }
     const DBG = { at: new Date().toISOString(), ids, assets: 0, noCandles: 0, act: 0, late: 0, tw: 0, run: 0, stop: 0, out: 0, sample: [] }; // 26.11.2026 diagnostics (temporary)
     // 27.11.2026 (user): tweezers may have their own timeframe (tw_pat_tf 1–5, 0 = the common pattern TF).
-    const gTf = this.patTf(), twT = this.twPatTf(), pids = patOn ? ids.filter(i => i !== 'soldiers') : [], patGroups = (twT && twT !== gTf && pids.includes('tweezer') ? [[gTf, pids.filter(i => i !== 'tweezer')], [twT, ['tweezer']]] : [[gTf, pids]]).concat(soldOn ? [[this.soldTf(), ['soldiers']]] : []);
+    const gTf = this.patTf(), twT = this.twPatTf(), pids = patOn ? ids.filter(i => !OWN.includes(i)) : [], patGroups = (twT && twT !== gTf && pids.includes('tweezer') ? [[gTf, pids.filter(i => i !== 'tweezer')], [twT, ['tweezer']]] : [[gTf, pids]]).concat(soldOn ? [[this.soldTf(), ['soldiers']]] : []).concat(bigOn ? [[this.bigTf(), ['bigc']]] : []);
     for (const a of this.selectedAssets()) { DBG.assets++;
       if (Number(s.radar_pay) > 0 && !(Number(a.payout) >= Number(s.radar_pay))) continue; // same minimum payout as the pairs radar
       for (const [tf, ids] of patGroups) { if (!ids.length) continue; const sec = tf * 60; // pattern timeframe M1–M5 (user 22.11.2026); tweezers own TF (27.11.2026)
-      const c = this._patCandles(a.symbol, tf); if (!c || c.length < (ids[0] === 'soldiers' ? 25 : PAT.MIN + 5)) { DBG.noCandles++; if (DBG.sample.length < 5) DBG.sample.push([a.symbol, c ? c.length : null]); continue; } // only pairs with fresh candles (22.11.2026)
+      const c = this._patCandles(a.symbol, tf); if (!c || c.length < (OWN.includes(ids[0]) ? 25 : PAT.MIN + 5)) { DBG.noCandles++; if (DBG.sample.length < 5) DBG.sample.push([a.symbol, c ? c.length : null]); continue; } // only pairs with fresh candles (22.11.2026)
       // Own ATR / ADX filters of the pattern radar (user 21.11.2026), each with an on/off switch.
-      const own3 = ids[0] === 'soldiers', atr = this.radarAtr(c); if (!own3 && s.pat_atr_on && atr < (s.pat_atr != null ? Number(s.pat_atr) : 0.02)) continue;
+      const own3 = OWN.includes(ids[0]), atr = this.radarAtr(c); if (!own3 && s.pat_atr_on && atr < (s.pat_atr != null ? Number(s.pat_atr) : 0.02)) continue;
       const ad = I.adx(c, 14), adx = ad[ad.length - 1] ? Math.round(ad[ad.length - 1].adx) : 0; if (!own3 && s.pat_adx_on && adx < (s.pat_adx != null ? Number(s.pat_adx) : 20)) continue;
       const last = c[c.length - 1].time, key = a.symbol + '|' + tf, nowS = Date.now() / 1000; let e = this._patCache.get(key);
       if (!e || e.last !== last) { const w = c.slice(-160); e = { last, act: PAT.active(w, PAT.prep(w), null) }; this._patCache.set(key, e); }
@@ -1750,12 +1762,12 @@ class Engine extends EventEmitter {
       const tk = this.ticks.get(a.symbol), lp = tk && tk.length && nowS - tk[tk.length - 1][0] < 120 ? +tk[tk.length - 1][1] : null;
       // 23.11.2026 (user, experiment, pat_pre): early warning while the candle is still forming – the patterns are checked on the
       // live candle as if it closed now, in the last 15 s of an M1 candle (20 % of the bar on M2–M5, 60 s on M5). May not confirm.
-      const soldE = this.soldEarly();
-      if (s.pat_pre || (soldE && ids.includes('soldiers'))) { const bar = Math.floor(nowS / sec) * sec, win = Math.max(15, sec * 0.2), lt = tk && tk.length ? tk[tk.length - 1][0] : 0;
+      const soldE = ids[0] === 'bigc' ? this.bigEarly() : this.soldEarly(); // seconds of the own strategy of this group
+      if (s.pat_pre || (soldE && OWN.includes(ids[0]))) { const bar = Math.floor(nowS / sec) * sec, win = Math.max(15, sec * 0.2), lt = tk && tk.length ? tk[tk.length - 1][0] : 0;
         const base = tf === 1 ? this.candles.get(a.symbol) : (this.trendCandles.get(a.symbol + '|' + tf) || {}).candles;
         if (base && base.length && bar + sec - nowS <= Math.max(s.pat_pre ? win : 0, soldE) && nowS - lt < 10) { const lv = this._withLive(a.symbol, base, sec), fk = lv[lv.length - 1];
-          if (fk && fk.time === bar && lv.length > PAT.MIN + 5) { const w = lv.slice(-160), X = PAT.prep(w), dg = v => +v.toPrecision(7);
-            for (const id of ids) { const own = id === 'soldiers' && soldE > 0; if (own ? bar + sec - nowS > soldE : id === 'soldiers' || !s.pat_pre || bar + sec - nowS > win) continue; const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || !this._patModeOk(a.symbol, id, r.dir)) continue; const p = PAT.LIST.find(q => q.id === id);
+          if (fk && fk.time === bar && lv.length > (OWN.includes(ids[0]) ? 25 : PAT.MIN + 5)) { const w = lv.slice(-160), X = PAT.prep(w), dg = v => +v.toPrecision(7);
+            for (const id of ids) { const own = OWN.includes(id) && soldE > 0; if (own ? bar + sec - nowS > soldE : OWN.includes(id) || !s.pat_pre || bar + sec - nowS > win) continue; const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || (id !== 'bigc' && !this._patModeOk(a.symbol, id, r.dir))) continue; const p = PAT.LIST.find(q => q.id === id);
               out.push({ pre: true, time: bar, adx, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
                 trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
                 trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); } } } }
@@ -1764,7 +1776,7 @@ class Engine extends EventEmitter {
         // also gone once the live price already ran 0.5 ATR the pattern's way from that close, or is beyond its stop.
         if (nowS - (x.time + sec) > sec) { DBG.late++; continue; } // one candle of the pattern TF
         if (!this._twOk(a.symbol, x.id, x.dir, c)) { DBG.tw++; continue; }
-        if (!this._patModeOk(a.symbol, x.id, x.dir)) { DBG.mode = (DBG.mode || 0) + 1; continue; }
+        if (x.id !== 'bigc' && !this._patModeOk(a.symbol, x.id, x.dir)) { DBG.mode = (DBG.mode || 0) + 1; continue; }
         const pc = c.find(k => k.time === x.time);
         if (lp != null && pc && atrAbs > 0 && (lp - pc.close) * x.dir > 0.5 * atrAbs) { DBG.run++; continue; }
         if (lp != null && x.stop != null && (x.dir > 0 ? lp < x.stop : lp > x.stop)) { DBG.stop++; continue; }
@@ -1780,7 +1792,8 @@ class Engine extends EventEmitter {
     const pcMin = Number(s.pat_clean_min) || 0, pcN = Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), pph = Number(s.pat_per_hour) || 0;
     // «Три солдата» go to their own list: the patterns' cleanliness / per-hour filters do not apply to them
     const sold = out.filter(p => p.id === 'soldiers').sort((p, q) => q.time - p.time || (q.payout || 0) - (p.payout || 0));
-    for (let i = out.length - 1; i >= 0; i--) if (out[i].id === 'soldiers') out.splice(i, 1);
+    const bigc = out.filter(p => p.id === 'bigc').sort((p, q) => q.time - p.time || (q.payout || 0) - (p.payout || 0));
+    for (let i = out.length - 1; i >= 0; i--) if (OWN.includes(out[i].id)) out.splice(i, 1);
     let list = out; DBG.out = out.length; DBG.ages = out.map(p => [p.symbol, p.id, Math.round(Date.now() / 1000 - p.time), !!p.pre]).slice(0, 12);
     if (!this._patDbgAt || Date.now() - this._patDbgAt > 20000) { this._patDbgAt = Date.now(); try { (this._patDbgLog = this._patDbgLog || []).push(DBG); if (this._patDbgLog.length > 60) this._patDbgLog.shift(); writeJson(path.join(path.dirname(this.settingsFile), 'pat-debug.json'), this._patDbgLog); } catch {} }
     if (pcMin) { const cc = {}; list = list.filter(p => { if (!(p.symbol in cc)) cc[p.symbol] = this._cleanness(p.symbol, pcN); return cc[p.symbol] == null || cc[p.symbol] >= pcMin; }); }
@@ -1795,7 +1808,7 @@ class Engine extends EventEmitter {
     // 26.11.2026 fix: with no cleanliness / per-hour filter `list` IS `out` – clearing out emptied the list (patterns never shown).
     if (list !== out) { const keep = list.slice(); out.length = 0; out.push(...keep); }
     out.sort((p, q) => (q.fav ? 1 : 0) - (p.fav ? 1 : 0) || q.time - p.time || (q.payout || 0) - (p.payout || 0)); // favourites ★ first, then newest (user 21–22.11.2026)
-    return { prBig, prTail, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', cleanMin: pcMin, cleanN: pcN, perHour: pph, soldAtr: sAtr, soldBig: sBig, soldRev: sRev, soldEarly: this.soldEarly(), twOn: this.twMode() !== 'ANY', twMode: this.twMode(), twTf: this.twTf(), twPatTf: this.twPatTf(), twTol, pn, pre: !!s.pat_pre, auto: !!s.pat_auto, on: patOn, sold: this.soldState(sold), tf: this.patTf(), alert: s.pat_alert !== false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids, fav, all: noSold.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: out.slice(0, 25) };
+    return { prBig, prTail, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', cleanMin: pcMin, cleanN: pcN, perHour: pph, soldAtr: sAtr, soldBig: sBig, soldRev: sRev, soldEarly: this.soldEarly(), twOn: this.twMode() !== 'ANY', twMode: this.twMode(), twTf: this.twTf(), twPatTf: this.twPatTf(), twTol, pn, pre: !!s.pat_pre, auto: !!s.pat_auto, on: patOn, sold: this.soldState(sold), bigc: this.bigState(bigc), tf: this.patTf(), alert: s.pat_alert !== false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids, fav, all: noSold.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: out.slice(0, 25) };
   }
 
   // ---------- 11.12.2026 (user): button «Отобрать (Claude)» – one request to the Claude API with the current signals.

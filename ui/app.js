@@ -874,6 +874,20 @@ function soldAlerts(SD) {
   ringAlert(`${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`, `${LANG === 'ru' ? p.ru : p.en}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, p, SD.sound || 'bell');
 }
 // 14.12.2026 (user): an early radar signal counts down the seconds left until the candle closes
+// 16.12.2026 (user): strategy «Большая свеча» – rings and switches like «Три солдата»
+let bigSeen = null;
+function bigAlerts(BD) {
+  if (!BD || !Array.isArray(BD.list)) return;
+  const keys = BD.list.map(p => `${p.symbol}|${p.time}`);
+  if (!bigSeen) { bigSeen = new Set(keys); return; }
+  const fresh = BD.list.filter((p, i) => !bigSeen.has(keys[i]));
+  keys.forEach(k => bigSeen.add(k)); if (bigSeen.size > 3000) bigSeen = new Set(keys);
+  if (!fresh.length || (window.psModOn && !window.psModOn('bigc'))) return;
+  const p = fresh[0], name = LANG === 'ru' ? p.ru : p.en;
+  if (state.settings.auto_po) autoOpenPair(p.symbol, `${p.dir === 'up' ? '▲' : '▼'} ${name}`, p.dir === 'up');
+  if (!BD.alert || isFocusMuted()) return;
+  ringAlert(`${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`, `${name}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, p, 'bell');
+}
 function cdText(at) { const s = Math.max(0, Math.ceil(at - Date.now() / 1000)); return s ? (s >= 60 ? `⏳ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `⏳ ${s} ${LANG === 'ru' ? 'с' : 's'}`) : (LANG === 'ru' ? 'свеча закрылась' : LANG === 'de' ? 'Kerze zu' : 'closed'); }
 setInterval(() => document.querySelectorAll('.rcd[data-cd]').forEach(e => { e.textContent = cdText(+e.dataset.cd); }), 250);
 function patAlerts(PR) {
@@ -1054,7 +1068,7 @@ function patAge(t) {
 setInterval(() => document.querySelectorAll('#radar .page[data-pt]').forEach(x => { x.textContent = patAge(x.dataset.pt); }), 1000);
 function renderRadar(force) {
   // 10.12.2026: in the «3+ candles» mode the patterns stay silent and do not switch the chart.
-  if (state) { soldAlerts(state.patRadar && state.patRadar.sold); patAlerts(state.radar && state.radar.run && state.patRadar ? { ...state.patRadar, alert: false, auto: false } : state.patRadar); radarAlerts(state.radar); }
+  if (state) { soldAlerts(state.patRadar && state.patRadar.sold); bigAlerts(state.patRadar && state.patRadar.bigc); patAlerts(state.radar && state.radar.run && state.patRadar ? { ...state.patRadar, alert: false, auto: false } : state.patRadar); radarAlerts(state.radar); }
   const el = document.getElementById('radar'), R = state && state.radar; if (!el || !R) return;
   const ru = LANG === 'ru', de = LANG === 'de';
   const T = (r, d, e) => ru ? r : de ? d : e;

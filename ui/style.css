@@ -1080,3 +1080,8 @@ body.m-radar .pradar .rrow i { font-size: 12px; }
 body.m-radar .pradar .rrow small b.rcd { font-size: 15px; color: #facc15; }
 .pradar .rrg[hidden] { display: none; }
 .favrow b.favcd { min-width: 0; color: #facc15; font-size: 15px; }
+
+/* 16.12.2026 (user): strategy «Большая свеча» – same screen as «Три солдата» */
+#bigBox { display: none; }
+body.m-bigc #bigBox { display: block; }
+body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labWait, body.m-bigc #labNoSig, body.m-bigc #labSide, body.m-bigc .dirrow, body.m-bigc #newPill, body.m-bigc #selBox, body.m-bigc #mtfBox, body.m-bigc #watchBox { display: none !important; }
