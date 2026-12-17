@@ -1651,6 +1651,21 @@ class Engine extends EventEmitter {
     for (const mark of [10, 5, 1]) { if (left > mark + 0.5 || D.done[mark]) continue; D.done[mark] = true;
       for (const a of this.selectedAssets()) { const r = D.rows.get(a.symbol) || {}; r['s' + mark] = size(a.symbol, bar); r['age' + mark] = age(a.symbol); r['calls' + mark] = (this._patCalls || 0) - D.calls; D.rows.set(a.symbol, r); } }
   }
+  // 16.12.2026 (user: where are the big candles, and many of them – trend or sideways): from the candles the scan has
+  // anyway. Big = body at least 1.5x the pair's own mean body of the two hours before; counted over the last 15 candles.
+  volState() {
+    if (this._vol && Date.now() - this._vol.at < 5000) return this._vol.v;
+    const rows = [], body = k => Math.abs(k.close - k.open), mean = a => a.reduce((x, k) => x + body(k), 0) / a.length;
+    for (const a of this.selectedAssets()) { const c = this._freshM1(a.symbol); if (!c || c.length < 45) continue;
+      const last = c.slice(-15), usual = mean(c.slice(-135, -15)); if (!(usual > 0)) continue;
+      const path = last.reduce((x, k) => x + body(k), 0), way = last[last.length - 1].close - last[0].open;
+      rows.push({ symbol: a.symbol, name: a.name, big: last.filter(k => body(k) >= 1.5 * usual).length, rel: +(mean(last) / usual).toFixed(2),
+        trend: path > 0 && Math.abs(way) / path >= 0.35 ? (way > 0 ? 'up' : 'down') : 'flat' }); }
+    rows.sort((p, q) => q.big - p.big || q.rel - p.rel);
+    const rel = rows.map(r => r.rel).sort((p, q) => p - q), top = rows.filter(r => r.big > 0).slice(0, 5);
+    const v = { n: rows.length, rel: rel.length ? rel[Math.floor(rel.length / 2)] : 0, top, low: rows.slice(top.length).sort((p, q) => p.rel - q.rel).slice(0, 3) };
+    this._vol = { at: Date.now(), v }; return v;
+  }
   // «Now» in PocketOption's time (candle boundaries), independent of a wrong device clock (16.12.2026).
   poNow() { return Date.now() + ((this.po && this.po.skew) || 0) * 1000; }
   soldState(list) { const s = this.settings; return { on: this.soldOn(), tf: this.soldTf(), early: this.soldEarly(), atr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0,
@@ -1900,6 +1915,7 @@ class Engine extends EventEmitter {
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
+      vol: this.volState(),
       claudeKeySet: !!this.config.claudeKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.

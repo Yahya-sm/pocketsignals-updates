@@ -199,6 +199,18 @@
     if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: mod === 'bigc' ? T('большая свеча', 'große Kerze', 'big candle') : mod === 'sold' ? T('три солдата', 'drei Soldaten', 'three soldiers') : T('избранное', 'Favorit', 'favourite'), sec: 60 });
   });
 
+  // 16.12.2026 (user): market state at the bottom of the home screen – how much the watched pairs move (no advice)
+  function renderVol() {
+    const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
+    el.hidden = view !== 'home' || !V || !V.n; if (el.hidden) return;
+    const word = V.rel < 0.8 ? T('спокойный – цены двигаются меньше обычного', 'ruhig – weniger Bewegung als sonst', 'calm – less movement than usual') : V.rel > 1.25 ? T('активный – цены двигаются сильнее обычного', 'lebhaft – mehr Bewegung als sonst', 'active – more movement than usual') : T('обычный', 'normal', 'normal');
+    const kind = t => t === 'up' ? T('тренд ▲', 'Trend ▲', 'trend ▲') : t === 'down' ? T('тренд ▼', 'Trend ▼', 'trend ▼') : T('боковик', 'seitwärts', 'sideways');
+    const row = r => `<button type="button" class="volrow" data-favpo="${esc(r.symbol)}" data-favdir=""><span>${esc(r.name)}</span><b>${r.big} ${T('из 15', 'von 15', 'of 15')}</b><small>${kind(r.trend)}</small></button>`;
+    setHtml(el, `<div class="volbox"><b>${T('Рынок', 'Markt', 'Market')}: ${word}</b><small>${T(`по ${V.n} вашим парам, последние 15 минут`, `${V.n} Paare, letzte 15 Minuten`, `${V.n} of your pairs, last 15 minutes`)}</small>
+      <small class="volh">${T('Где больше всего крупных свечей', 'Die meisten großen Kerzen', 'Most big candles')}</small>${V.top.map(row).join('') || `<small>${T('Сейчас крупных свечей нигде нет', 'Zurzeit nirgends', 'None right now')}</small>`}
+      ${V.low.length ? `<small class="volh">${T('Мелкие свечи', 'Kleine Kerzen', 'Small candles')}: ${V.low.map(r => esc(r.name)).join(', ')}</small>` : ''}
+      <small class="volnote">${T('Крупная – в 1,5 раза больше обычной для этой пары (свечи M1). Это не прогноз направления.', 'Groß = 1,5-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.', 'Big = 1.5× the pair’s usual M1 candle. No forecast of direction.')}</small></div>`);
+  }
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
     const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
@@ -235,7 +247,7 @@
       showSection('screener');
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
-    renderBar(); renderCards(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
+    renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
     try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
@@ -268,7 +280,7 @@
     const hm = document.querySelector('#tabs [data-tab=signals] b'); if (hm) hm.textContent = T('Главная', 'Start', 'Home');
   }
 
-  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { if (view === 'home') renderCards(); else { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
+  window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { if (view === 'home') { renderCards(); renderVol(); } else { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();

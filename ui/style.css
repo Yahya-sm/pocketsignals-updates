@@ -1085,3 +1085,10 @@ body.m-radar .pradar .rrow small b.rcd { font-size: 15px; color: #facc15; }
 #bigBox { display: none; }
 body.m-bigc #bigBox { display: block; }
 body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labWait, body.m-bigc #labNoSig, body.m-bigc #labSide, body.m-bigc .dirrow, body.m-bigc #newPill, body.m-bigc #selBox, body.m-bigc #mtfBox, body.m-bigc #watchBox { display: none !important; }
+
+/* 16.12.2026 (user): market volatility block under the home cards */
+#volBox[hidden] { display: none; }
+.volbox { margin: 10px 0; padding: 10px; border: 1px solid rgba(148,163,184,.25); border-radius: 10px; display: flex; flex-direction: column; gap: 4px; }
+.volbox small { color: var(--muted); } .volbox .volh { margin-top: 6px; font-weight: 700; }
+.volrow { display: grid; grid-template-columns: 1fr auto 70px; gap: 8px; align-items: baseline; text-align: left; background: none; border: 0; color: inherit; padding: 4px 0; font-size: 13px; }
+.volrow small { text-align: right; }
