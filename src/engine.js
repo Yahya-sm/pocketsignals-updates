@@ -711,7 +711,7 @@ class Engine extends EventEmitter {
     setInterval(() => { this._sampleAdx(); this.emit('state'); }, 5000);
     setInterval(() => { try { this._watchdog(); } catch (e) {} }, 60000); // watchdog (22.11.2026), never breaks the engine
     // Price against the signal during the countdown (user, 07.11.2026), once a second.
-    setInterval(() => { const due = this._earlyDue() || this._soldDue() || this._bigDue() || this.poNow() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
+    setInterval(() => { try { this._bigDiag(); } catch {} const due = this._earlyDue() || this._soldDue() || this._bigDue() || this.poNow() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
   }
 
   // Countdown hint: how far the price already went in the signal's direction, in ATR of the signal candle.
@@ -1630,6 +1630,27 @@ class Engine extends EventEmitter {
     return !!this.bigEarly() && sec - (now / 1000) % sec <= this.bigEarly();
   }
   soldN() { const v = Math.round(Number(this.settings.pat_sold_n) || 3); return Math.max(3, Math.min(8, v)); }
+  // 16.12.2026 (user: the early «Большая свеча» warning came under 1 s before the close): record how big each candle was
+  // 10 / 5 / 1 s before its close and after it, when the warning was computed, to data/big-diag.json (measurement only).
+  _bigDiag() {
+    if (!this.bigOn() || !this.bigEarly()) return;
+    const sec = this.bigTf() * 60, now = this.poNow() / 1000, bar = Math.floor(now / sec) * sec, left = bar + sec - now, x = this.bigX();
+    const D = this._bd = this._bd || { bar: 0, rows: new Map() };
+    const size = (sym, at) => { const base = sec === 60 ? this.candles.get(sym) : (this.trendCandles.get(sym + '|' + this.bigTf()) || {}).candles; if (!base || !base.length) return null;
+      const c = this._withLive(sym, base, sec).filter(k => k.time <= at).slice(-60), k = c[c.length - 1]; if (!k || k.time !== at || c.length < 20) return null;
+      const u = PAT.prep(c).atr[c.length - 2]; return u > 0 ? +(Math.abs(k.close - k.open) / u).toFixed(2) : null; };
+    const age = sym => { const t = this.ticks.get(sym); return t && t.length ? +(now - t[t.length - 1][0]).toFixed(1) : null; };
+    if (D.bar !== bar && left <= sec - 3) { // the previous candle is closed: keep the pairs that were big at some moment
+      if (D.bar === bar - sec) for (const [sym, r] of D.rows) { r.close = size(sym, D.bar); if (Math.max(r.s10 || 0, r.s5 || 0, r.s1 || 0, r.close || 0) < x) continue;
+        r.warnedLeft = this._bigSent && this._bigSent.has(sym + '|' + D.bar) ? this._bigSent.get(sym + '|' + D.bar) : null;
+        (this._bdLog = this._bdLog || []).push({ at: new Date(D.bar * 1000).toISOString(), symbol: sym, x, early: this.bigEarly(), ...r });
+        if (this._bdLog.length > 300) this._bdLog.shift(); try { writeJson(path.join(path.dirname(this.settingsFile), 'big-diag.json'), this._bdLog); } catch {} }
+      D.bar = bar; D.rows = new Map(); D.done = {}; D.calls = this._patCalls || 0;
+    }
+    if (D.bar !== bar) return;
+    for (const mark of [10, 5, 1]) { if (left > mark + 0.5 || D.done[mark]) continue; D.done[mark] = true;
+      for (const a of this.selectedAssets()) { const r = D.rows.get(a.symbol) || {}; r['s' + mark] = size(a.symbol, bar); r['age' + mark] = age(a.symbol); r['calls' + mark] = (this._patCalls || 0) - D.calls; D.rows.set(a.symbol, r); } }
+  }
   // «Now» in PocketOption's time (candle boundaries), independent of a wrong device clock (16.12.2026).
   poNow() { return Date.now() + ((this.po && this.po.skew) || 0) * 1000; }
   soldState(list) { const s = this.settings; return { on: this.soldOn(), tf: this.soldTf(), early: this.soldEarly(), atr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0,
@@ -1741,6 +1762,7 @@ class Engine extends EventEmitter {
       emaOn: s.pat_pn_ema_on != null ? !!s.pat_pn_ema_on : pnD.pn_ema_on === true, ema: pv('pat_pn_ema', 'pn_ema', 50) };
   }
   patRadar() {
+    this._patCalls = (this._patCalls || 0) + 1;
     const patOn = this.settings.pat_on !== false, soldOn = this.soldOn(), bigOn = this.bigOn(), OWN = ['soldiers', 'bigc'], noSold = PAT.LIST.filter(p => !OWN.includes(p.id));
     if (!patOn && !soldOn && !bigOn) { const s = this.settings; return { soldEarly: this.soldEarly(), soldAtr: s.pat_sold_atr != null ? Number(s.pat_sold_atr) : 1.0, soldBig: Math.min(3, Math.max(1, Number(s.pat_sold_big) || 1)), soldRev: !!s.pat_sold_rev, twOn: this.twMode() !== 'ANY', twMode: this.twMode(), twTf: this.twTf(), twPatTf: this.twPatTf(), twTol: s.pat_tw_tol != null ? Number(s.pat_tw_tol) : 0.1, pn: this._pnOpts(), on: false, sold: this.soldState([]), bigc: this.bigState([]), prBig: s.pat_pr_big != null ? Number(s.pat_pr_big) : 1.0, prTail: s.pat_pr_tail != null ? Number(s.pat_pr_tail) : 2, pinrevOnly: !!s.pat_pinrev_only, mode: s.pat_mode || 'ALL', auto: !!s.pat_auto, pre: !!s.pat_pre, cleanMin: Number(s.pat_clean_min) || 0, cleanN: Math.max(3, Math.min(30, Number(s.pat_clean_n) || 10)), perHour: Number(s.pat_per_hour) || 0, tf: this.patTf(), alert: false, sound: s.pat_sound || 'bell', atrOn: !!s.pat_atr_on, atrMin: s.pat_atr != null ? Number(s.pat_atr) : 0.02, adxOn: !!s.pat_adx_on, adxMin: s.pat_adx != null ? Number(s.pat_adx) : 20, ids: Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id), fav: s.pat_fav || [], all: noSold.map(p => ({ id: p.id, ru: p.ru, en: p.en, g: p.g, wr: p.wr })), list: [] }; }
     const s = this.settings, ids = (Array.isArray(s.pat_ids) ? s.pat_ids : PAT.LIST.map(p => p.id)).filter(id => PAT.LIST.some(q => q.id === id)), fav = Array.isArray(s.pat_fav) ? s.pat_fav : [], out = [];
@@ -1771,7 +1793,7 @@ class Engine extends EventEmitter {
         if (base && base.length && bar + sec - nowS <= Math.max(s.pat_pre ? win : 0, soldE) && nowS - lt < 10) { const lv = this._withLive(a.symbol, base, sec), fk = lv[lv.length - 1];
           if (fk && fk.time === bar && lv.length > (OWN.includes(ids[0]) ? 25 : PAT.MIN + 5)) { const w = lv.slice(-160), X = PAT.prep(w), dg = v => +v.toPrecision(7);
             for (const id of ids) { const own = OWN.includes(id) && soldE > 0; if (own ? bar + sec - nowS > soldE : OWN.includes(id) || !s.pat_pre || bar + sec - nowS > win) continue; const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || (id !== 'bigc' && !this._patModeOk(a.symbol, id, r.dir))) continue; const p = PAT.LIST.find(q => q.id === id);
-              if (own) { const E = this._early = this._early || new Set(); if (E.size > 3000) E.clear(); E.add(a.symbol + '|' + id + '|' + bar); }
+              if (own) { const E = this._early = this._early || new Set(); if (E.size > 3000) E.clear(); E.add(a.symbol + '|' + id + '|' + bar); if (id === 'bigc') { const L = this._bigSent = this._bigSent || new Map(), key = a.symbol + '|' + bar; if (!L.has(key)) { if (L.size > 500) L.clear(); L.set(key, +(bar + sec - nowS).toFixed(1)); } } }
               out.push({ pre: true, time: bar, adx, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
                 trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
                 trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); } } } }
