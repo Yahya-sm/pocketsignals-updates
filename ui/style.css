@@ -1035,6 +1035,7 @@ body:not(.m-strat) #stratSet { display: none !important; }
 #modBar > .seg.acct { flex: none; }
 .hgone { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
 .hgone small { color: var(--muted); width: 100%; }
+.hgtog { width: 100%; text-align: left; background: none; border: 0; padding: 6px 0; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .rrg { flex-wrap: wrap; align-items: center; row-gap: 6px; }
 
 /* 11.12.2026: «defaults» button under the module header */

@@ -66,6 +66,11 @@
 
   // 10.12.2026 (user): every strategy can also be removed from the main screen (✕ on a switched-off card) and brought back.
   let gone = []; try { gone = JSON.parse(localStorage.getItem('psGone') || '[]'); } catch {}
+  let goneOpen = false; // 17.12.2026 (user): the removed list is folded away
+  document.addEventListener('click', e => {
+    if (!(e.target.closest && e.target.closest('[data-hgone]'))) return; e.preventDefault(); e.stopImmediatePropagation();
+    goneOpen = !goneOpen; renderCards();
+  }, true);
   const saveGone = () => { try { localStorage.setItem('psGone', JSON.stringify(gone)); } catch {} };
   document.addEventListener('click', e => {
     const d = e.target.closest && e.target.closest('[data-hdel],[data-hadd]'); if (!d || !state) return; e.preventDefault(); e.stopImmediatePropagation();
@@ -217,7 +222,7 @@
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
     setHtml(el, favCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
-      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><small>${T('Удалённые — нажмите, чтобы вернуть:', 'Entfernt:', 'Removed – tap to restore:')}</small>${hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('')}</div>` : ''));
+      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : ''));
   }
   function renderBar() {
     const el = document.getElementById('modBar'); if (!el) return;
