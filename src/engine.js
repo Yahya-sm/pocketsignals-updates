@@ -1641,10 +1641,10 @@ class Engine extends EventEmitter {
       const u = PAT.prep(c).atr[c.length - 2]; return u > 0 ? +(Math.abs(k.close - k.open) / u).toFixed(2) : null; };
     const age = sym => { const t = this.ticks.get(sym); return t && t.length ? +(now - t[t.length - 1][0]).toFixed(1) : null; };
     if (D.bar !== bar && left <= sec - 3) { // the previous candle is closed: keep the pairs that were big at some moment
-      if (D.bar === bar - sec) for (const [sym, r] of D.rows) { r.close = size(sym, D.bar); if (Math.max(r.s10 || 0, r.s5 || 0, r.s1 || 0, r.close || 0) < x) continue;
+      if (D.bar === bar - sec) for (const [sym, r] of D.rows) { r.close = size(sym, D.bar); if (Math.max(r.s10 || 0, r.s5 || 0, r.s1 || 0, r.close || 0) < 0.8 * x) continue; r.hit = (r.close || 0) >= x; // 18.12.2026: also candles that only reached 80% of x (threshold test)
         r.warnedLeft = this._bigSent && this._bigSent.has(sym + '|' + D.bar) ? this._bigSent.get(sym + '|' + D.bar) : null;
         (this._bdLog = this._bdLog || []).push({ at: new Date(D.bar * 1000).toISOString(), symbol: sym, x, early: this.bigEarly(), ...r });
-        if (this._bdLog.length > 300) this._bdLog.shift(); try { writeJson(path.join(path.dirname(this.settingsFile), 'big-diag.json'), this._bdLog); } catch {} }
+        if (this._bdLog.length > 800) this._bdLog.shift(); try { writeJson(path.join(path.dirname(this.settingsFile), 'big-diag.json'), this._bdLog); } catch {} }
       D.bar = bar; D.rows = new Map(); D.done = {}; D.calls = this._patCalls || 0;
     }
     if (D.bar !== bar) return;
