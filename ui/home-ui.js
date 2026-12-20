@@ -201,13 +201,26 @@
     if (k) { const v = k.dataset.favk; fav = fav.includes(v) ? fav.filter(x => x !== v) : [...fav, v]; favPick = true; try { localStorage.setItem('psFav', JSON.stringify(fav)); } catch {} renderFav(); return; }
     if (e.target.closest && e.target.closest('[data-favpick]')) { favPick = !favPick && !!fav.length; renderFav(); return; }
     const r = e.target.closest && e.target.closest('[data-favpo]');
+    if (r && r.classList.contains('volrow')) { const l = ((state.vol && state.vol.top) || []).map(x => x.symbol), i = l.indexOf(r.dataset.favpo); volNav = i >= 0 ? { list: l, i } : null; }
     if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: mod === 'bigc' ? T('большая свеча', 'große Kerze', 'big candle') : mod === 'sold' ? T('три солдата', 'drei Soldaten', 'three soldiers') : T('избранное', 'Favorit', 'favourite'), sec: 60 });
   });
 
   // 16.12.2026 (user): market state at the bottom of the home screen – how much the watched pairs move (no advice)
+  // 20.12.2026 (user, phone): while the «Рынок» block is on the home screen, the volume keys step through its pairs and open
+  // each one on the chart: volume down = next pair, volume up = previous, round the list. The list is frozen at the first key
+  // press (or tap on a row) and starts again when the signal page comes back to the front (native __psVolReset).
+  let volNav = null, volKeysOn = false;
+  function setVolKeys(on) { if (on === volKeysOn) return; volKeysOn = on; try { const A = window.AndroidApp; if (A && A.setVolKeys) A.setVolKeys(on); } catch {} }
+  window.__psVolReset = () => { volNav = null; };
+  window.__psVol = dir => {
+    if (!state || !state.vol || !window.scrOpenPair) return;
+    if (!volNav) { const l = (state.vol.top || []).map(r => r.symbol); if (!l.length) return; volNav = { list: l, i: dir > 0 ? -1 : 0 }; }
+    const n = volNav.list.length; volNav.i = ((volNav.i + dir) % n + n) % n;
+    window.scrOpenPair(volNav.list[volNav.i], { dir: '', note: T('рынок', 'Markt', 'market') });
+  };
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
-    el.hidden = view !== 'home' || !V || !V.n; if (el.hidden) return;
+    el.hidden = view !== 'home' || !V || !V.n; setVolKeys(!el.hidden && !!(V.top && V.top.length)); if (el.hidden) return;
     const word = V.rel < 0.8 ? T('спокойный – цены двигаются меньше обычного', 'ruhig – weniger Bewegung als sonst', 'calm – less movement than usual') : V.rel > 1.25 ? T('активный – цены двигаются сильнее обычного', 'lebhaft – mehr Bewegung als sonst', 'active – more movement than usual') : T('обычный', 'normal', 'normal');
     const kind = t => t === 'up' ? T('тренд ▲', 'Trend ▲', 'trend ▲') : t === 'down' ? T('тренд ▼', 'Trend ▼', 'trend ▼') : T('боковик', 'seitwärts', 'sideways');
     const row = r => `<button type="button" class="volrow" data-favpo="${esc(r.symbol)}" data-favdir=""><span>${esc(r.name)}</span><b>${r.big} ${T('из 15', 'von 15', 'of 15')}</b><small>${kind(r.trend)}</small></button>`;

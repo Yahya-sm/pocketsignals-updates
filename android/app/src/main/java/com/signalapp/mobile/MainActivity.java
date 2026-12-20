@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -393,6 +394,7 @@ public class MainActivity extends Activity {
 
     void show(WebView w) {
         if (w != tv) closeTvPopup();
+        if (w == signals) signals.evaluateJavascript("window.__psVolReset&&window.__psVolReset()", null); // the pair list starts again from the block
         // The signal page always stays VISIBLE (just covered): a hidden WebView gets its timers throttled or frozen,
         // then the engine stopped scanning and reconnecting while PocketOption or TradingView was shown.
         signals.setVisibility(View.VISIBLE);
@@ -430,6 +432,17 @@ public class MainActivity extends Activity {
         String name = switchName; switchName = null;
         signals.evaluateJavascript("window.LocalEngine && window.LocalEngine.act({action:'polog',text:" + JSONObject.quote("PO-Wechsel " + name + ": " + why + " – Seite wird neu geladen") + "})", null);
         pendingPoName = name; poLoaded = false; po.reload();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (volKeys && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN) && tv.getVisibility() != View.VISIBLE && tvPopup == null) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0)
+                signals.evaluateJavascript("window.__psVol&&window.__psVol(" + (k == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1) + ")", null); // down = next pair, up = previous
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     @Override
@@ -473,6 +486,9 @@ public class MainActivity extends Activity {
         }
 
         // Double-tap switching (user, 08.11.2026): the setting, and the way back from the signals page to PocketOption.
+        @JavascriptInterface
+        public void setVolKeys(boolean on) { volKeys = on; }
+
         @JavascriptInterface
         public void setDblToggle(boolean on) { dblToggle = on; }
 
@@ -762,6 +778,7 @@ public class MainActivity extends Activity {
 
     String lastAuth = null;
 
+    volatile boolean volKeys = false; // 20.12.2026 (user): volume keys step through the pairs of the market block (set by the signal page)
     boolean dblToggle = true; // po_click_toggle, sent by the signal page (setDblToggle)
 
     class AuthBridge {
