@@ -477,3 +477,5 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 18.12.2026: big-diag.json пишет и свечи от 80% порога (поле hit = дошла ли до порога к закрытию), лимит 800 — для проверки порога 80% для раннего сигнала. Копия ../engine.js.bak-12180845a. Не выпущено.
 
 - 20.12.2026: телефон — кнопки громкости перебирают пары блока «Рынок» (вниз = следующая, вверх = предыдущая, по кругу) и открывают график. MainActivity.dispatchKeyEvent + Bridge.setVolKeys, home-ui.js __psVol/__psVolReset. Копии ../MainActivity.java.bak-12201955a, ../home-ui.js.bak-12201955b. Не выпущено, на телефоне не проверено.
+
+- 20.12.2026: телефон — панель сделки PocketOption компактнее (CSS-вставка PO_COMPACT в MainActivity, классы с живой страницы: .call-put-block, .block__title, .payout__text, .btn-call/.btn-put, .mobile-bottom-nav__*). Пустое место над блоком не найдено. Копия ../MainActivity.java.bak-12202024c. Не выпущено, на телефоне не проверено.

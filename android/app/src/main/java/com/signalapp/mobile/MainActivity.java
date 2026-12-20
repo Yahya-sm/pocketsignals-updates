@@ -187,6 +187,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 view.evaluateJavascript(AUTH_HOOK, null);
+                view.evaluateJavascript(PO_COMPACT, null);
             }
 
             // Remember demo or real for the next start (also for in-page navigation).
@@ -209,6 +210,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript(AUTH_HOOK, null);
+                view.evaluateJavascript(PO_COMPACT, null);
                 if (url.contains("/cabinet")) { poLoaded = true; if (pendingPoName != null) switchPo(pendingPoName);
                     // 11.12.2026: chart on M1, once per app start (same script as src/po-switch.js M1_SCRIPT)
                     if (!poM1Done) { poM1Done = true; view.evaluateJavascript("(()=>{let n=0,tries=0;const t=setInterval(()=>{const ic=document.querySelector('.items__link--chart-type');if(++n>40){clearInterval(t);return;}if(!ic||n<3)return;const b=document.querySelector('.time-frames-block');if(!b||!b.offsetParent){if(++tries>6){clearInterval(t);return;}ic.click();return;}const a=[...b.querySelectorAll('a')].find(x=>x.textContent.trim()==='M1');if(!a)return;clearInterval(t);if(!a.parentElement.classList.contains('active'))a.click();setTimeout(()=>{const c=document.querySelector('.chart-item canvas')||document.querySelector('.chart');if(c)['mousedown','mouseup','click'].forEach(e=>c.dispatchEvent(new MouseEvent(e,{bubbles:true})));},800);},1500);})()", null); } }
@@ -751,6 +753,9 @@ public class MainActivity extends Activity {
 
     // Watches the PocketOption page's own socket: its 42["auth",…] message is this phone's session.
     // If the page connected before the hook was in place, the socket is closed once so it reconnects and authenticates again.
+    // 20.12.2026 (user): the trade panel of the phone page takes too much room: smaller labels, payout figures, BUY/SELL and bottom bar.
+    // Looks only (class names read from the live page); the chart and the indicator panes are not touched.
+    static final String PO_COMPACT = "(function(){if(document.getElementById(\"psCompact\"))return;var s=document.createElement(\"style\");s.id=\"psCompact\";s.textContent="+"\".call-put-block .block__title{font-size:9px!important;line-height:11px!important;margin-bottom:1px!important}.call-put-block .block--expiration-inputs,.call-put-block .block--bet-amount{margin-bottom:4px!important}.call-put-block .payout__text,.call-put-block .payout{font-size:11px!important;line-height:12px!important}.action-high-low .btn-call,.action-high-low .btn-put{height:34px!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important}.mobile-bottom-nav__item{padding-top:2px!important;padding-bottom:2px!important}.mobile-bottom-nav__label{font-size:9px!important;line-height:11px!important}\";(document.head||document.documentElement).appendChild(s)})()";
     static final String AUTH_HOOK = "(function(){if(window.__saHook)return;window.__saHook=1;var seen=false,kicked=false;"
         + "var o=WebSocket.prototype.send;WebSocket.prototype.send=function(d){"
         + "try{if(typeof d==='string'&&d.indexOf('42[\"openOrder\"')===0&&window.SignalAppAuth&&SignalAppAuth.onTrade){SignalAppAuth.onTrade('openOrder',JSON.stringify(JSON.parse(d.slice(2))[1]));}}catch(e){}"
