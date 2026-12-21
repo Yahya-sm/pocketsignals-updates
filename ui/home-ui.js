@@ -150,10 +150,10 @@
     const tg = (label, k, on) => `<label class="soldrow"><span>${label}</span><button type="button" class="chip mini${on ? ' active' : ''}" data-soldk="${k}" data-soldb="${on ? 0 : 1}">${on ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label>`;
     const set = `<details class="zsmd soldset"${soldOpen ? ' open' : ''} data-soldset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')} · ${tfName(D.tf)}</summary>
       <label class="soldrow"><span>${T('Таймфрейм', 'Zeitrahmen', 'Timeframe')}</span><span>${[0.25, 0.5, 1, 2, 3, 4, 5].map(m => `<button type="button" class="chip mini${D.tf === m ? ' active' : ''}" data-soldk="sold_tf" data-soldv="${m}">${tfName(m)}</button>`).join('')}</span></label>
-      ${step(T('Свечей подряд', 'Kerzen in Folge', 'Candles in a row'), 'pat_sold_n', D.n || 3, 1, 3, 8)}
+      ${step(T('Свечей подряд', 'Kerzen in Folge', 'Candles in a row'), 'pat_sold_n', D.n || 3, 1, 1, 8)}
       ${D.tf < 1 ? '' : step(T('Сигнал за … секунд до закрытия последней свечи (0 = после)', 'Signal … Sekunden vor Schluss (0 = danach)', 'Signal … seconds before close (0 = after)'), 'pat_sold_early', D.early, 1, 0, 30)}
       ${step(T('Импульсная свеча: тело от … ATR', 'Impulskerze ab … ATR', 'Impulse candle from … ATR'), 'pat_sold_atr', D.atr, 0.1, 0.1, 5)}
-      ${step(T('Из них импульсных, минимум', 'davon Impulskerzen, mind.', 'of them impulse, at least'), 'pat_sold_big', D.big, 1, 1, D.n || 3)}
+      ${step(T('Из них импульсных, минимум', 'davon Impulskerzen, mind.', 'of them impulse, at least'), 'pat_sold_big', D.big, 1, 0, D.n || 3)}
       ${tg(T('Сигнал на разворот (выкл = по движению)', 'Umkehrsignal', 'Reversal signal'), 'pat_sold_rev', D.rev)}
       ${D.rev ? step(T('Разворот: последняя свеча минимум во столько раз больше средней (0 = выкл)', 'Umkehr: letzte Kerze mindestens … × Durchschnitt (0 = aus)', 'Reversal: last candle at least … × average (0 = off)'), 'pat_sold_third', D.third || 0, 0.5, 0, 4) : ''}
       ${D.rev ? tg(T('Разворот только у уровня (верх / низ за 60 свечей)', 'Umkehr nur an einer Marke (60 Kerzen)', 'Reversal only at a level (60 candles)'), 'pat_sold_chk', D.chk) : ''}
