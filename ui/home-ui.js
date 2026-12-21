@@ -180,11 +180,12 @@
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-soldk]'); if (!b || !state) return; e.preventDefault();
     const k = b.dataset.soldk, v = b.dataset.soldb !== undefined ? b.dataset.soldb === '1' : +b.dataset.soldv;
+    if (k.startsWith('vol_')) { if (state.vol) state.vol = { ...state.vol, cfg: { ...(state.vol.cfg || {}), [k.slice(4)]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderVol(); return; } // «Рынок» block (21.12.2026)
     const f = { sold_tf: 'tf', pat_sold_early: 'early', pat_sold_atr: 'atr', pat_sold_big: 'big', pat_sold_rev: 'rev', pat_sold_chk: 'chk', pat_sold_third: 'third', pat_sold_n: 'n', sold_alert: 'alert' }[k];
     if (k.startsWith('big_')) { state.patRadar = { ...state.patRadar, bigc: { ...state.patRadar.bigc, [k.slice(4)]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderBig(); return; }
     state.patRadar = { ...state.patRadar, sold: { ...state.patRadar.sold, [f]: v } }; call({ action: 'settings', patch: { [k]: v } }); renderSold();
   });
-  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.soldset) soldOpen = e.target.open; if (e.target.dataset && e.target.dataset.bigset) bigOpen = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.soldset) soldOpen = e.target.open; if (e.target.dataset && e.target.dataset.bigset) bigOpen = e.target.open; if (e.target.dataset && e.target.dataset.volset) volOpen = e.target.open; }, true);
 
   function renderFav() {
     const el = document.getElementById('favBox'); if (!el || !state || view !== 'mod' || mod !== 'fav') return;
@@ -218,14 +219,36 @@
     const n = volNav.list.length; volNav.i = ((volNav.i + dir) % n + n) % n;
     window.scrOpenPair(volNav.list[volNav.i], { dir: '', note: T('рынок', 'Markt', 'market') });
   };
+  let volOpen = false;
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
     el.hidden = view !== 'home' || !V || !V.n; setVolKeys(!el.hidden && !!(V.top && V.top.length)); if (el.hidden) return;
     const word = V.rel < 0.8 ? T('спокойный – цены двигаются меньше обычного', 'ruhig – weniger Bewegung als sonst', 'calm – less movement than usual') : V.rel > 1.25 ? T('активный – цены двигаются сильнее обычного', 'lebhaft – mehr Bewegung als sonst', 'active – more movement than usual') : T('обычный', 'normal', 'normal');
-    const kind = t => t === 'up' ? T('тренд ▲', 'Trend ▲', 'trend ▲') : t === 'down' ? T('тренд ▼', 'Trend ▼', 'trend ▼') : T('боковик', 'seitwärts', 'sideways');
-    const row = r => `<button type="button" class="volrow" data-favpo="${esc(r.symbol)}" data-favdir=""><span>${esc(r.name)}</span><b>${r.big} ${T('из 15', 'von 15', 'of 15')}</b><small>${kind(r.trend)}</small></button>`;
+    const C = V.cfg || { n: 5, dir: true, setup: true };
+    // thin pointed arrows (21.12.2026, user: no triangles)
+    const arrow = d => `<svg class="vola ${d > 0 ? 'up' : 'dn'}" viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="${d > 0 ? 'M6 13V2M1.5 6.5L6 1.5l4.5 5' : 'M6 1v11M1.5 7.5L6 12.5l4.5-5'}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter"/></svg>`;
+    const kind = t => t === 'up' ? `${T('тренд', 'Trend', 'trend')} ${arrow(1)}` : t === 'down' ? `${T('тренд', 'Trend', 'trend')} ${arrow(-1)}` : T('боковик', 'seitwärts', 'sideways');
+    // «setup» = the pair has a trading situation that is still valid (pattern radar, three soldiers, big candle); no names
+    const P = state.patRadar || {}, SU = new Map();
+    // any live situation on the pair, in a trend or in a sideways market: patterns, soldiers, big candle, radar, screener, trend→pullback, strategy signals (no names)
+    if (C.setup) { const nowMs = Date.now(), put = (sym, dir) => { if (!sym || !dir) return; const s = SU.get(sym) || new Set(); s.add(dir === 'up' || dir === 'CALL' || dir > 0 ? 1 : -1); SU.set(sym, s); };
+      for (const p of [...(P.on !== false ? P.list || [] : []), ...((P.sold || {}).list || []), ...((P.bigc || {}).list || [])]) put(p.symbol, p.dir);
+      const R = state.radar || {}, S = state.screener || {}, M = state.mtf || {};
+      if (R.on !== false) for (const p of R.list || []) put(p.symbol, p.dir);
+      if (S.on) for (const f of S.fresh || []) put(f.symbol, f.dir);
+      if (M.on) for (const e of M.log || []) if (nowMs - e.t < 180000) put(e.symbol, e.dir);
+      for (const g of state.signals || []) if (!g.result && ((g.created || 0) / 1000 + (g.expiry || 60)) * 1000 > nowMs) put(g.symbol, g.dir); }
+    const setupOf = sym => { const s = SU.get(sym); return s ? `<em class="volsu">${T('есть сетап', 'Setup', 'setup')} ${[...s].sort().reverse().map(arrow).join('')}</em>` : ''; };
+    const row = r => `<button type="button" class="volrow" data-favpo="${esc(r.symbol)}" data-favdir=""><span>${esc(r.name)}${setupOf(r.symbol)}</span><b>${r.big} ${T('из 15', 'von 15', 'of 15')}</b><small>${C.dir ? kind(r.trend) : ''}</small></button>`;
+    const stp = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, v - d)}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, v + d)}">+</button></span></label>`;
+    const tgl = (label, k, on) => `<label class="soldrow"><span>${label}</span><button type="button" class="chip mini${on ? ' active' : ''}" data-soldk="${k}" data-soldb="${on ? 0 : 1}">${on ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label>`;
+    const volSet = `<details class="zsmd soldset"${volOpen ? ' open' : ''} data-volset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')}</summary>
+      ${stp(T('Сколько пар показывать', 'Wie viele Paare', 'How many pairs'), 'vol_n', C.n, 1, 1, 15)}
+      ${tgl(T('Фаза рынка: тренд / боковик (стрелка)', 'Marktphase: Trend / seitwärts (Pfeil)', 'Market phase: trend / sideways (arrow)'), 'vol_dir', C.dir)}
+      ${tgl(T('Пометка «есть сетап» и его сторона (стрелка)', 'Hinweis „Setup“ und Richtung (Pfeil)', 'Note “setup” and its side (arrow)'), 'vol_setup', C.setup)}</details>`;
     setHtml(el, `<div class="volbox"><b>${T('Рынок', 'Markt', 'Market')}: ${word}</b><small>${T(`по ${V.n} вашим парам, последние 15 минут`, `${V.n} Paare, letzte 15 Minuten`, `${V.n} of your pairs, last 15 minutes`)}</small>
       <small class="volh">${T('Где больше всего крупных свечей', 'Die meisten großen Kerzen', 'Most big candles')}</small>${V.top.map(row).join('') || `<small>${T('Сейчас крупных свечей нигде нет', 'Zurzeit nirgends', 'None right now')}</small>`}
+      ${volSet}
       ${V.low.length ? `<small class="volh">${T('Мелкие свечи', 'Kleine Kerzen', 'Small candles')}: ${V.low.map(r => esc(r.name)).join(', ')}</small>` : ''}
       <small class="volnote">${T('Крупная – в 1,5 раза больше обычной для этой пары (свечи M1). Это не прогноз направления.', 'Groß = 1,5-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.', 'Big = 1.5× the pair’s usual M1 candle. No forecast of direction.')}</small></div>`);
   }
