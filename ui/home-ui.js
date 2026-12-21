@@ -224,7 +224,7 @@
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
     el.hidden = view !== 'home' || !V || !V.n; setVolKeys(!el.hidden && !!(V.top && V.top.length)); if (el.hidden) return;
     const word = V.rel < 0.8 ? T('спокойный – цены двигаются меньше обычного', 'ruhig – weniger Bewegung als sonst', 'calm – less movement than usual') : V.rel > 1.25 ? T('активный – цены двигаются сильнее обычного', 'lebhaft – mehr Bewegung als sonst', 'active – more movement than usual') : T('обычный', 'normal', 'normal');
-    const C = V.cfg || { n: 5, dir: true, setup: true };
+    const C = V.cfg || { n: 5, dir: true, setup: true, x: 1.5 };
     // thin pointed arrows (21.12.2026, user: no triangles)
     const arrow = d => `<svg class="vola ${d > 0 ? 'up' : 'dn'}" viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="${d > 0 ? 'M6 13V2M1.5 6.5L6 1.5l4.5 5' : 'M6 1v11M1.5 7.5L6 12.5l4.5-5'}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="butt" stroke-linejoin="miter"/></svg>`;
     const kind = t => t === 'up' ? `${T('тренд', 'Trend', 'trend')} ${arrow(1)}` : t === 'down' ? `${T('тренд', 'Trend', 'trend')} ${arrow(-1)}` : T('боковик', 'seitwärts', 'sideways');
@@ -240,9 +240,10 @@
       for (const g of state.signals || []) if (!g.result && ((g.created || 0) / 1000 + (g.expiry || 60)) * 1000 > nowMs) put(g.symbol, g.dir); }
     const setupOf = sym => { const s = SU.get(sym); return s ? `<em class="volsu">${T('есть сетап', 'Setup', 'setup')} ${[...s].sort().reverse().map(arrow).join('')}</em>` : ''; };
     const row = r => `<button type="button" class="volrow" data-favpo="${esc(r.symbol)}" data-favdir=""><span>${esc(r.name)}${setupOf(r.symbol)}</span><b>${r.big} ${T('из 15', 'von 15', 'of 15')}</b><small>${C.dir ? kind(r.trend) : ''}</small></button>`;
-    const stp = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, v - d)}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, v + d)}">+</button></span></label>`;
+    const stp = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, +(v - d).toFixed(1))}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, +(v + d).toFixed(1))}">+</button></span></label>`;
     const tgl = (label, k, on) => `<label class="soldrow"><span>${label}</span><button type="button" class="chip mini${on ? ' active' : ''}" data-soldk="${k}" data-soldb="${on ? 0 : 1}">${on ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label>`;
     const volSet = `<details class="zsmd soldset"${volOpen ? ' open' : ''} data-volset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')}</summary>
+      ${stp(T('Крупная свеча: во столько раз больше обычной', 'Große Kerze: … × normal', 'Big candle: … × the usual'), 'vol_x', C.x, 0.1, 1, 6)}
       ${stp(T('Сколько пар показывать', 'Wie viele Paare', 'How many pairs'), 'vol_n', C.n, 1, 1, 15)}
       ${tgl(T('Фаза рынка: тренд / боковик (стрелка)', 'Marktphase: Trend / seitwärts (Pfeil)', 'Market phase: trend / sideways (arrow)'), 'vol_dir', C.dir)}
       ${tgl(T('Пометка «есть сетап» и его сторона (стрелка)', 'Hinweis „Setup“ und Richtung (Pfeil)', 'Note “setup” and its side (arrow)'), 'vol_setup', C.setup)}</details>`;
@@ -250,7 +251,7 @@
       <small class="volh">${T('Где больше всего крупных свечей', 'Die meisten großen Kerzen', 'Most big candles')}</small>${V.top.map(row).join('') || `<small>${T('Сейчас крупных свечей нигде нет', 'Zurzeit nirgends', 'None right now')}</small>`}
       ${volSet}
       ${V.low.length ? `<small class="volh">${T('Мелкие свечи', 'Kleine Kerzen', 'Small candles')}: ${V.low.map(r => esc(r.name)).join(', ')}</small>` : ''}
-      <small class="volnote">${T('Крупная – в 1,5 раза больше обычной для этой пары (свечи M1). Это не прогноз направления.', 'Groß = 1,5-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.', 'Big = 1.5× the pair’s usual M1 candle. No forecast of direction.')}</small></div>`);
+      <small class="volnote">${T(`Крупная – в ${String(C.x).replace('.', ',')} раза больше обычной для этой пары (свечи M1). Это не прогноз направления.`, `Groß = ${String(C.x).replace('.', ',')}-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.`, `Big = ${C.x}× the pair’s usual M1 candle. No forecast of direction.`)}</small></div>`);
   }
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;

@@ -1655,18 +1655,18 @@ class Engine extends EventEmitter {
   // anyway. Big = body at least 1.5x the pair's own mean body of the two hours before; counted over the last 15 candles.
   volState() {
     // 21.12.2026 (user): number of pairs in the block (vol_n, 1-15, default 5) + switches for the direction arrows / «setup» note (UI)
-    const cfg = { n: Math.max(1, Math.min(15, Math.round(Number(this.settings.vol_n)) || 5)), dir: this.settings.vol_dir !== false, setup: this.settings.vol_setup !== false };
-    if (this._vol && Date.now() - this._vol.at < 5000 && this._vol.n === cfg.n) return { ...this._vol.v, cfg };
+    const cfg = { n: Math.max(1, Math.min(15, Math.round(Number(this.settings.vol_n)) || 5)), dir: this.settings.vol_dir !== false, setup: this.settings.vol_setup !== false, x: Math.max(1, Math.min(6, Math.round((Number(this.settings.vol_x) || 1.5) * 10) / 10)) }; // x = how many times the usual candle counts as big (21.12.2026, user: adjustable)
+    if (this._vol && Date.now() - this._vol.at < 5000 && this._vol.n === cfg.n && this._vol.x === cfg.x) return { ...this._vol.v, cfg };
     const rows = [], body = k => Math.abs(k.close - k.open), mean = a => a.reduce((x, k) => x + body(k), 0) / a.length;
     for (const a of this.selectedAssets()) { const c = this._freshM1(a.symbol); if (!c || c.length < 45) continue;
       const last = c.slice(-15), usual = mean(c.slice(-135, -15)); if (!(usual > 0)) continue;
       const path = last.reduce((x, k) => x + body(k), 0), way = last[last.length - 1].close - last[0].open;
-      rows.push({ symbol: a.symbol, name: a.name, big: last.filter(k => body(k) >= 1.5 * usual).length, rel: +(mean(last) / usual).toFixed(2),
+      rows.push({ symbol: a.symbol, name: a.name, big: last.filter(k => body(k) >= cfg.x * usual).length, rel: +(mean(last) / usual).toFixed(2),
         trend: path > 0 && Math.abs(way) / path >= 0.35 ? (way > 0 ? 'up' : 'down') : 'flat' }); }
     rows.sort((p, q) => q.big - p.big || q.rel - p.rel);
     const rel = rows.map(r => r.rel).sort((p, q) => p - q), top = rows.filter(r => r.big > 0).slice(0, cfg.n);
     const v = { n: rows.length, rel: rel.length ? rel[Math.floor(rel.length / 2)] : 0, top, low: rows.slice(top.length).sort((p, q) => p.rel - q.rel).slice(0, 3) };
-    this._vol = { at: Date.now(), n: cfg.n, v }; return { ...v, cfg };
+    this._vol = { at: Date.now(), n: cfg.n, x: cfg.x, v }; return { ...v, cfg };
   }
   // «Now» in PocketOption's time (candle boundaries), independent of a wrong device clock (16.12.2026).
   poNow() { return Date.now() + ((this.po && this.po.skew) || 0) * 1000; }
