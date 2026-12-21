@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 view.evaluateJavascript(AUTH_HOOK, null);
-                view.evaluateJavascript(PO_COMPACT, null);
+                view.evaluateJavascript(PO_COMPACT, null);view.evaluateJavascript(PO_NOTOAST, null);
             }
 
             // Remember demo or real for the next start (also for in-page navigation).
@@ -210,7 +210,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript(AUTH_HOOK, null);
-                view.evaluateJavascript(PO_COMPACT, null);
+                view.evaluateJavascript(PO_COMPACT, null);view.evaluateJavascript(PO_NOTOAST, null);
                 if (url.contains("/cabinet")) { poLoaded = true; if (pendingPoName != null) switchPo(pendingPoName);
                     // 11.12.2026: chart on M1, once per app start (same script as src/po-switch.js M1_SCRIPT)
                     if (!poM1Done) { poM1Done = true; view.evaluateJavascript("(()=>{let n=0,tries=0;const t=setInterval(()=>{const ic=document.querySelector('.items__link--chart-type');if(++n>40){clearInterval(t);return;}if(!ic||n<3)return;const b=document.querySelector('.time-frames-block');if(!b||!b.offsetParent){if(++tries>6){clearInterval(t);return;}ic.click();return;}const a=[...b.querySelectorAll('a')].find(x=>x.textContent.trim()==='M1');if(!a)return;clearInterval(t);if(!a.parentElement.classList.contains('active'))a.click();setTimeout(()=>{const c=document.querySelector('.chart-item canvas')||document.querySelector('.chart');if(c)['mousedown','mouseup','click'].forEach(e=>c.dispatchEvent(new MouseEvent(e,{bubbles:true})));},800);},1500);})()", null); } }
@@ -755,6 +755,8 @@ public class MainActivity extends Activity {
     // If the page connected before the hook was in place, the socket is closed once so it reconnects and authenticates again.
     // 20.12.2026 (user): the trade panel of the phone page takes too much room: smaller labels, payout figures, BUY/SELL and bottom bar.
     // Looks only (class names read from the live page); the chart and the indicator panes are not touched.
+    // 21.12.2026 (user): hide the PocketOption toast about the minimum expiration time (ASCII + unicode escapes only)
+    static final String PO_NOTOAST = "(function(){if(window.__psNT)return;window.__psNT=1;var re=/minimum expiration time|Mindestablaufzeit|\u043c\u0438\u043d\u0438\u043c\u0430\u043b\u044c\u043d\u043e\u0435 \u0432\u0440\u0435\u043c\u044f \u044d\u043a\u0441\u043f\u0438\u0440\u0430\u0446\u0438\u0438/i;function hit(n){if(!n||n.nodeType!==1)return;var t=n.textContent||'';if(t.length>400||!re.test(t))return;var e=n;while(e.parentElement&&e.parentElement!==document.body&&(e.parentElement.textContent||'').length<260)e=e.parentElement;e.style.setProperty('display','none','important');}new MutationObserver(function(m){for(var i=0;i<m.length;i++){var a=m[i].addedNodes;for(var j=0;j<a.length;j++)hit(a[j]);if(m[i].type==='characterData')hit(m[i].target.parentElement);}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});})();";
     static final String PO_COMPACT = "(function(){if(document.getElementById(\"psCompact\"))return;var s=document.createElement(\"style\");s.id=\"psCompact\";s.textContent="+"\".call-put-block .block__title{font-size:9px!important;line-height:11px!important;margin-bottom:1px!important}.call-put-block .block--expiration-inputs,.call-put-block .block--bet-amount{margin-bottom:4px!important}.call-put-block .payout__text,.call-put-block .payout{font-size:11px!important;line-height:12px!important}.action-high-low .btn-call,.action-high-low .btn-put{height:34px!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important}.mobile-bottom-nav__item{padding-top:2px!important;padding-bottom:2px!important}.mobile-bottom-nav__label{font-size:9px!important;line-height:11px!important}\";(document.head||document.documentElement).appendChild(s)})()";
     static final String AUTH_HOOK = "(function(){if(window.__saHook)return;window.__saHook=1;var seen=false,kicked=false;"
         + "var o=WebSocket.prototype.send;WebSocket.prototype.send=function(d){"
