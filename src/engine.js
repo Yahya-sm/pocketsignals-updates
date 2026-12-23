@@ -14,8 +14,10 @@ const BT = require('./backtest'); // 05.12.2026: backtest core (worker thread on
 const STAIRS = require('./stairs');
 const MTF = require('./mtf'); // 06.12.2026: «Тренд → откат» module (higher TF direction, M1 pullback + turn) // 05.12.2026: staircase finder (screener tab «Лесенка»)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
-const KEEP = ['n_levelstoch', 'n_lsweather', 'n_market', 'n_trend15', 'n_sharp', 'n_deeprev', 'n_run', 'n_pin', 'n_spike5', 'n_tweezer', 'n_macross', 'n_stochx', 'n_alligator', 'n_fxedge', 'n_katy', 'n_algflat', 'n_scrma', 'n_zone']; // + its copy with market weather filters (14.11.2026)
-const HIDDEN = strategies.list.filter(k => !KEEP.includes(k) && !LAB.STRAT[k]);
+// 23.12.2026 (user, after the backtest of all strategies): kept = the ones below; the rest is hidden (no edge on 10 real pairs, 60 days)
+const KEEP = ['n_levelstoch', 'n_lsweather', 'n_deeprev', 'n_pin', 'n_katy', 'n_scrma', 'n_zone', 'n_stochenv', 'n_trendpull', 'n_serrev']; // + its copy with market weather filters (14.11.2026)
+const LAB_GONE = ['mini_vip_forex', 'impulse_bot_forex', 'range_bot_forex', 'fractal_bot_forex', 'meanrev_bot_forex', 'overheat_bot_forex', 'smart_money_forex'];
+const HIDDEN = strategies.list.filter(k => LAB_GONE.includes(k) || (!KEEP.includes(k) && !LAB.STRAT[k]));
 const RG_DEFAULTS = { rg_adx: 25, rg_slope: 0.08, rg_dist: 2, rg_range_adx: 25, rg_chaos_atr: 2, rg_spike: 3.5, rg_vol: 0.7 };
 const { parseSymbol, tvUrl, tvSymbol } = require('./assets');
 
@@ -1931,7 +1933,7 @@ class Engine extends EventEmitter {
       stats: { total: done.length, wins, rate: done.length ? Math.round(100 * wins / done.length) : null },
       why: strategies.whyHour(), // "Why (last hour)": found / filtered / delivered per strategy
       lab: {
-        catalog: LAB.CATALOG.map(c => ({ ...c, params: c.impl ? strategies.paramsFor(c.id, this.settings) : null })),
+        catalog: LAB.CATALOG.filter(c => !LAB_GONE.includes(c.id)).map(c => ({ ...c, params: c.impl ? strategies.paramsFor(c.id, this.settings) : null })),
         decisions: LAB.lastDecisions(), stats: this._labStats(),
         limits: LAB.manualLimits(this.signals, this.settings, this.settings.account === 'REAL' ? 'REAL' : 'DEMO'),
         paramLog: this.paramLog.slice(0, 100), risk: { ...LAB.RISK_DEFAULTS, ...LAB.COMMON, ...Object.fromEntries(Object.keys({ ...LAB.RISK_DEFAULTS, ...LAB.COMMON }).filter(k => this.settings[k] != null).map(k => [k, this.settings[k]])) },
