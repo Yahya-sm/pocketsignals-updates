@@ -178,6 +178,8 @@
   // 06.12.2026: the home cards open «Скринер» (any sub-tab but the stairs) or «Лесенка» (stairs only)
   window.scrSetSub = v => { const n = v || (sub === 'stairs' ? 'matrix' : sub); if (n !== sub) { sub = n; try { localStorage.setItem('scrSub', sub); } catch {} } const el = box(); if (el) el.dataset.h = ''; window.scrRender(); };
   window.scrOpenPair = openPair; // 02.12.2026: also used by the «День» screen
+  // 24.12.2026 (user, phone): the volume keys also step through the pairs of «Обзор рынка» and «Пары» (same as the «Рынок» block)
+  window.psScrPairs = () => { if (!active() || (sub !== 'overview' && sub !== 'list')) return []; const b = box(); return b ? [...new Set([...b.querySelectorAll('[data-zpo]')].map(x => x.dataset.zpo))] : []; };
   window.scrRender = function () {
     try {
       if (typeof state !== 'undefined' && state && state.screener && state.screener.on) alerts(state.screener);

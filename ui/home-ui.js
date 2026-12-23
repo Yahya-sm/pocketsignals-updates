@@ -213,16 +213,22 @@
   let volNav = null, volKeysOn = false;
   function setVolKeys(on) { if (on === volKeysOn) return; volKeysOn = on; try { const A = window.AndroidApp; if (A && A.setVolKeys) A.setVolKeys(on); } catch {} }
   window.__psVolReset = () => { volNav = null; };
+  // 24.12.2026 (user): the same on the screener tab – «Обзор рынка» / «Пары» (their visible rows, frozen at the first key press)
+  let blockKeys = false;
+  const scrList = () => (window.psScrPairs ? window.psScrPairs() : []);
+  function refreshKeys() { setVolKeys(blockKeys || scrList().length > 0); }
+  setInterval(refreshKeys, 700);
   window.__psVol = dir => {
-    if (!state || !state.vol || !window.scrOpenPair) return;
-    if (!volNav) { const l = (state.vol.top || []).map(r => r.symbol); if (!l.length) return; volNav = { list: l, i: dir > 0 ? -1 : 0 }; }
+    if (!state || !window.scrOpenPair) return;
+    const sl = scrList(), fromScr = sl.length > 0;
+    if (!volNav || volNav.scr !== fromScr) { const l = fromScr ? sl : ((state.vol && state.vol.top) || []).map(r => r.symbol); if (!l.length) return; volNav = { list: l, i: dir > 0 ? -1 : 0, scr: fromScr }; }
     const n = volNav.list.length; volNav.i = ((volNav.i + dir) % n + n) % n;
-    window.scrOpenPair(volNav.list[volNav.i], { dir: '', note: T('рынок', 'Markt', 'market') });
+    window.scrOpenPair(volNav.list[volNav.i], { dir: '', note: volNav.scr ? T('обзор рынка', 'Marktüberblick', 'market overview') : T('рынок', 'Markt', 'market') });
   };
   let volOpen = false;
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
-    el.hidden = view !== 'home' || !V || !V.n; setVolKeys(!el.hidden && !!(V.top && V.top.length)); if (el.hidden) return;
+    el.hidden = view !== 'home' || !V || !V.n; blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
     const word = V.rel < 0.8 ? T('спокойный – цены двигаются меньше обычного', 'ruhig – weniger Bewegung als sonst', 'calm – less movement than usual') : V.rel > 1.25 ? T('активный – цены двигаются сильнее обычного', 'lebhaft – mehr Bewegung als sonst', 'active – more movement than usual') : T('обычный', 'normal', 'normal');
     const C = V.cfg || { n: 5, dir: true, setup: true, x: 1.5 };
     // thin pointed arrows (21.12.2026, user: no triangles)
