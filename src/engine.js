@@ -366,7 +366,8 @@ class Engine extends EventEmitter {
   // Own OTC candle history for later tests (user, 07.11.2026): closed M1 candles of the scanned OTC pairs, one CSV per UTC day
   // (symbol,time,open,high,low,close,payout). Prices only, no account data. Phone: the fs shim hands this to AndroidApp.recAppend.
   _recordOtc(sym, closed) {
-    if (this.settings.otc_record === false || !/_otc$/i.test(sym)) return;
+    // 24.12.2026 (user): real currency pairs (EURUSD, no _otc) are recorded into the same files, to compare them with their OTC twins (lead/lag, patterns); real_record = false switches this off
+    if (this.settings.otc_record === false || !(/_otc$/i.test(sym) || (this.settings.real_record !== false && /^[A-Z]{6}$/.test(sym)))) return;
     // 28.11.2026 (user): after a restart / reconnect the same candle was written again, sometimes with other prices (another server):
     // 2.6 % of the candles had two versions and made fake spikes in the tests. Start from the last candle already in the files.
     if (!this.otcLast) { this.otcLast = new Map();
