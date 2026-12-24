@@ -1,0 +1,45 @@
+// «Поиск сигнала» (24.12.2026, user): machine-learning model (gradient boosting, 150 small trees) trained on 10 real forex pairs,
+// M1 candles, target = price 5 minutes later. Honest test (trained until 21.07.2026, tested 21.07–09.11.2026 on data it never saw):
+// confidence >= 54 % -> 53.8 % wins (n 30k, ~270 signals/day on 10 pairs), halves 54.6 / 53.0 %. Break-even at 90 % payout = 52.6 %.
+// NOT proven on PocketOption OTC prices. Features must stay identical to the training script (22 features, no time of day).
+const M = require('./mlmodel');
+const NF = 22;
+
+// c = closed M1 candles, oldest first, {time, open, high, low, close}; the last one is the candle the signal is made on.
+function features(c) {
+  const n = c.length; if (n < 120) return null;
+  const at = new Float64Array(n), rsi = new Float64Array(n);
+  let ga = 0, gl = 0;
+  for (let i = 1; i < n; i++) {
+    const tr = Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close));
+    at[i] = i < 15 ? tr : at[i - 1] * 13 / 14 + tr / 14;
+    const d = c[i].close - c[i - 1].close; ga = ga * 13 / 14 + Math.max(d, 0) / 14; gl = gl * 13 / 14 + Math.max(-d, 0) / 14;
+    rsi[i] = gl === 0 ? 100 : 100 - 100 / (1 + ga / gl);
+  }
+  const i = n - 1, a = at[i]; if (!(a > 0)) return null;
+  if (c[i].time - c[i - 60].time !== 3600) return null; // gap in the last hour: the model never saw such data
+  const cl = c[i].close, f = [];
+  for (const k of [1, 2, 3, 5, 10, 20, 40]) f.push((cl - c[i - k].close) / a);
+  for (let j = 0; j < 3; j++) { const q = c[i - j]; f.push((q.close - q.open) / a, (q.high - Math.max(q.open, q.close)) / a, (Math.min(q.open, q.close) - q.low) / a); }
+  let hi = -1e9, lo = 1e9; for (let j = i - 19; j <= i; j++) { hi = Math.max(hi, c[j].high); lo = Math.min(lo, c[j].low); }
+  f.push(hi > lo ? (cl - lo) / (hi - lo) : 0.5);
+  f.push(rsi[i] / 100);
+  let h14 = -1e9, l14 = 1e9; for (let j = i - 13; j <= i; j++) { h14 = Math.max(h14, c[j].high); l14 = Math.min(l14, c[j].low); }
+  f.push(h14 > l14 ? (cl - l14) / (h14 - l14) : 0.5);
+  let s20 = 0, s50 = 0; for (let j = i - 19; j <= i; j++) s20 += c[j].close; for (let j = i - 49; j <= i; j++) s50 += c[j].close;
+  f.push((cl - s20 / 20) / a, (cl - s50 / 50) / a);
+  let sa = 0; for (let j = i - 49; j <= i; j++) sa += at[j]; f.push(a / (sa / 50));
+  return f.slice(0, NF);
+}
+
+const sig = z => 1 / (1 + Math.exp(-z));
+function bin(k, v) { const e = M.edges[k]; let lo = 0, hi = e.length; while (lo < hi) { const m = (lo + hi) >> 1; if (v <= e[m]) hi = m; else lo = m + 1; } return lo; }
+// → probability that the price is higher M.H minutes later (null when the data does not fit)
+function predict(c) {
+  const f = features(c); if (!f) return null;
+  const b = f.map((v, k) => bin(k, Math.max(-5, Math.min(5, (v - M.mu[k]) / M.sd[k]))));
+  let F = 0;
+  for (const t of M.trees) { const x = b[t.k] <= t.b ? t.l : t.r; F += M.lr * (b[x.k] <= x.b ? x.a : x.c); }
+  return sig(F);
+}
+module.exports = { predict, features, EXPIRY: M.H };

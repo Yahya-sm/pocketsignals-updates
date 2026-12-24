@@ -12,6 +12,7 @@ const LAB = require('./lab');
 const SCR = require('./screener'); // screener matrix M1–D1 (01.12.2026)
 const BT = require('./backtest'); // 05.12.2026: backtest core (worker thread on the PC)
 const STAIRS = require('./stairs');
+const MLS = require('./mlsearch'); // 24.12.2026: «Поиск сигнала» – ML model, runs only after the button
 const MTF = require('./mtf'); // 06.12.2026: «Тренд → откат» module (higher TF direction, M1 pullback + turn) // 05.12.2026: staircase finder (screener tab «Лесенка»)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
 // 23.12.2026 (user, after the backtest of all strategies): kept = the ones below; the rest is hidden (no edge on 10 real pairs, 60 days)
@@ -1655,6 +1656,32 @@ class Engine extends EventEmitter {
   }
   // 16.12.2026 (user: where are the big candles, and many of them – trend or sideways): from the candles the scan has
   // anyway. Big = body at least 1.5x the pair's own mean body of the two hours before; counted over the last 15 candles.
+  // 24.12.2026 (user): «Поиск сигнала» – sleeps until the button is pressed, then checks every pair after each closed M1 candle
+  // until one reaches the confidence threshold (ml_thr, default 0.54), shows it and goes back to sleep. Signals only, no trading.
+  mlStart() {
+    this._mlStop(); this._mlSeen = new Map();
+    this.ml = { on: true, since: Date.now(), pairs: 0, best: null, found: null };
+    this._mlT = setInterval(() => { try { this._mlTick(); } catch {} }, 2000); this._mlTick();
+  }
+  mlStop() { this._mlStop(); if (this.ml) this.ml = { ...this.ml, on: false }; }
+  _mlStop() { if (this._mlT) { clearInterval(this._mlT); this._mlT = null; } }
+  mlState() { return this.ml || { on: false, found: null }; }
+  _mlTick() {
+    if (!this.ml || !this.ml.on) return;
+    const thr = Math.max(0.52, Math.min(0.62, Number(this.settings.ml_thr) || 0.54)), nowS = this.poNow() / 1000;
+    let pairs = 0, best = this.ml.best, found = null;
+    for (const a of this.selectedAssets()) {
+      const c = this._freshM1(a.symbol); if (!c || c.length < 120) continue; pairs++;
+      const last = c[c.length - 1].time; if (this._mlSeen.get(a.symbol) === last) continue; this._mlSeen.set(a.symbol, last);
+      if (nowS - last > 125) continue; // only the candle that just closed
+      const p = MLS.predict(c.slice(-300)); if (p == null) continue;
+      const conf = Math.max(p, 1 - p), dir = p >= 0.5 ? 'CALL' : 'PUT';
+      if (!best || best.at !== last || conf > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: last };
+      if (conf >= thr && (!found || conf > found.conf)) found = { symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: MLS.EXPIRY };
+    }
+    this.ml = { ...this.ml, pairs, best, thr: Math.round(thr * 100) };
+    if (found) { this._mlStop(); this.ml = { ...this.ml, on: false, found }; }
+  }
   volState() {
     // 21.12.2026 (user): number of pairs in the block (vol_n, 1-15, default 5) + switches for the direction arrows / «setup» note (UI)
     const cfg = { n: Math.max(1, Math.min(15, Math.round(Number(this.settings.vol_n)) || 5)), dir: this.settings.vol_dir !== false, setup: this.settings.vol_setup !== false, x: Math.max(1, Math.min(6, Math.round((Number(this.settings.vol_x) || 1.5) * 10) / 10)) }; // x = how many times the usual candle counts as big (21.12.2026, user: adjustable)
@@ -1919,7 +1946,7 @@ class Engine extends EventEmitter {
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
-      vol: this.volState(),
+      vol: this.volState(), ml: this.mlState(),
       claudeKeySet: !!this.config.claudeKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.

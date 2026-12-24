@@ -74,6 +74,8 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
       case 'lab_backtest': return engine.labBacktest(msg.id, msg.opt || {});
       case 'clear_mine': engine.clearMine(); return { ok: true };
       case 'scan': engine.scan(); return { ok: true };
+      case 'ml_start': engine.mlStart(); return { ok: true };
+      case 'ml_stop': engine.mlStop(); return { ok: true };
       case 'scrpeek': return { ok: true, peek: engine.scrPeek(String(msg.symbol || '')) };
       default: return { ok: false };
     }

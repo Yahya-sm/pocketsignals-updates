@@ -226,6 +226,34 @@
     window.scrOpenPair(volNav.list[volNav.i], { dir: '', note: volNav.scr ? T('обзор рынка', 'Marktüberblick', 'market overview') : T('рынок', 'Markt', 'market') });
   };
   let volOpen = false;
+  // 24.12.2026 (user): «Поиск сигнала» – sleeps until the button; then searches every pair until a setup is found (engine.mlStart)
+  let mlSeen = 0;
+  function renderMl() {
+    const el = document.getElementById('mlBox'); if (!el) return;
+    el.hidden = view !== 'home'; if (el.hidden) return;
+    const M = (state && state.ml) || { on: false, found: null }, thr = (M.thr || Math.round((Number(state && state.settings && state.settings.ml_thr) || 0.54) * 100));
+    const F = M.found, age = F ? Math.round((Date.now() - F.at) / 1000) : 0;
+    if (F && F.at !== mlSeen) { mlSeen = F.at; if (Date.now() - F.at < 15000) { try { beep(F.dir === 'CALL' ? 'rise' : 'fall'); toast(`${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%`); } catch {} } }
+    const stp = `<span class="zstp"><button data-mlthr="-1">−</button><b>${thr}%</b><button data-mlthr="1">+</button></span>`;
+    let h = `<b>${T('Поиск сигнала', 'Signalsuche', 'Find signal')}</b>`;
+    if (M.on) h += `<small>${T('Ищу сетап по всем парам… проверено пар', 'Suche läuft… geprüfte Paare', 'Searching… pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${T('лучшая сейчас', 'aktuell beste', 'best now')}: ${M.best.name} ${M.best.conf}%` : ''}</small><div class="mlrow"><button type="button" class="chip" data-mlstop="1">${T('Стоп', 'Stopp', 'Stop')}</button></div>`;
+    else {
+      if (F) { const up = F.dir === 'CALL', old = age > 90;
+        h += `<div class="mlres ${up ? 'up' : 'dn'}" ${old ? 'style="opacity:.5"' : ''}><span>${esc(F.name)} ${up ? '▲ CALL' : '▼ PUT'}</span><span>${F.conf}% · ${F.exp} ${T('мин', 'Min', 'min')}</span></div><small>${old ? T('устарел, ищите заново', 'veraltet, neu suchen', 'stale, search again') + ' · ' : ''}${T('найден', 'gefunden', 'found')} ${age} ${T('с назад', 's her', 's ago')}</small>`
+          + `<div class="mlrow"><button type="button" class="chip" data-mlopen="1">${T('Открыть график', 'Chart öffnen', 'Open chart')}</button><button type="button" class="chip" data-mlgo="1">${T('Искать снова', 'Neu suchen', 'Search again')}</button></div>`; }
+      else h += `<div class="mlrow"><button type="button" class="chip" data-mlgo="1">${T('Найти сетап', 'Setup suchen', 'Find setup')}</button></div>`;
+      h += `<div class="mlrow"><small>${T('Порог уверенности', 'Schwelle', 'Confidence')}</small>${stp}</div>`; }
+    h += `<small>${T('Модель обучена на реальных парах (тест: около 54% при пороге 54%), на OTC не проверена. Это не гарантия.', 'Modell auf echten Paaren trainiert (Test ca. 54 %), auf OTC ungeprüft.', 'Model trained on real pairs (test ~54% at 54%), not verified on OTC. No guarantee.')}</small>`;
+    setHtml(el, `<div class="mlb">${h}</div>`);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#mlBox [data-mlgo],#mlBox [data-mlstop],#mlBox [data-mlthr],#mlBox [data-mlopen]'); if (!b) return;
+    if (b.dataset.mlgo) { state.ml = { on: true, pairs: 0, best: null, found: null }; call({ action: 'ml_start' }); }
+    else if (b.dataset.mlstop) { state.ml = { ...(state.ml || {}), on: false }; call({ action: 'ml_stop' }); }
+    else if (b.dataset.mlthr) { const v = Math.min(62, Math.max(52, Math.round(Number((state.ml && state.ml.thr) || Number(state.settings.ml_thr) * 100 || 54)) + Number(b.dataset.mlthr))); state.settings.ml_thr = v / 100; if (state.ml) state.ml = { ...state.ml, thr: v }; call({ action: 'settings', patch: { ml_thr: v / 100 } }); }
+    else if (b.dataset.mlopen) { const F = state.ml && state.ml.found; if (F && window.scrOpenPair) window.scrOpenPair(F.symbol, { dir: F.dir, note: T('поиск сигнала', 'Signalsuche', 'find signal') + ' ' + F.conf + '%', sec: 300, since: F.at }); }
+    renderMl();
+  });
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
     el.hidden = view !== 'home' || !V || !V.n; blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
@@ -329,6 +357,6 @@
   }
 
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { if (view === 'home') { renderCards(); renderVol(); } else { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); if (view === 'home') { renderCards(); renderVol(); } else { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();
