@@ -501,3 +501,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 24.12.2026 (user): migration trio_2412 in engine.js: n_katy (M3), n_stochenv (M1), n_levelstoch (M1) switched on + favourites, once. Big candle is a separate module (unchanged). Released as v1.0.342 (user: release without asking).
 - 24.12.2026 (user): the recorder (_recordOtc) now also writes real currency pairs (symbol without _otc, 6 letters) into the same daily CSV files (setting real_record, default on) – to compare real vs OTC twin (lead/lag, patterns) after a few weeks. Only pairs the app scans (selected pairs) are recorded. Released v1.0.343.
 - 24.12.2026 (user): bottom tab bar lower (button padding 7/8 -> 3/3 px, icon 18 -> 16 px) for more chart space (about 9 px). Released as v1.0.344.
+- 24.12.2026 (user): tab bar: removed the safe-area bottom padding (rim under the labels), button padding 2/1 px. Released as v1.0.345.
