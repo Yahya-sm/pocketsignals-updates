@@ -450,8 +450,9 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (tvPopup != null) { closeTvPopup(); return; } // first close a TradingView sign-in window
-        if (signals.getVisibility() != View.VISIBLE) show(signals);
-        else moveTaskToBack(true); // keep running in the background instead of closing
+        if (signals.getVisibility() != View.VISIBLE) { show(signals); return; }
+        // 24.12.2026 (user): Back first leaves the strategy / module screen of the signal page (it answers true when it did), only then minimise
+        signals.evaluateJavascript("!!(window.__psBack && window.__psBack())", v -> { if (!"true".equals(v)) moveTaskToBack(true); }); // keep running in the background instead of closing
     }
 
     class Bridge {

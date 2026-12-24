@@ -337,6 +337,13 @@
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
   function open(k) { mod = k; view = 'mod'; try { localStorage.setItem('psMod', k); } catch {} apply(); }
+  // 24.12.2026 (user): the phone's Back button leaves a strategy / module screen first (native onBackPressed asks this), then another tab → home
+  window.__psBack = () => {
+    if (window.toggleStratSet) { try { window.toggleStratSet(false); } catch {} }
+    if (view === 'mod') { home(); return true; }
+    const act = document.querySelector('.tab.active'); if (act && act.id !== 'signals') { const b = document.querySelector('#tabs button[data-tab=signals]'); if (b) { b.click(); return true; } }
+    return false;
+  };
   function home() { view = 'home'; mod = null; try { localStorage.removeItem('psMod'); } catch {} showSection('signals'); apply(); }
 
   document.addEventListener('click', e => {

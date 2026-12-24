@@ -45,9 +45,9 @@ main { flex: 1; overflow-y: auto; padding: 12px; }
 .tab { display: none; } .tab.active { display: block; }
 
 /* Bottom navigation */
-#tabs { display: flex; background: #0f1522; border-top: 1px solid var(--line); padding-bottom: 0; } /* 24.12.2026 (user): no extra rim under the labels (was env(safe-area-inset-bottom)) */
-#tabs button { flex: 1; padding: 2px 0 1px; border: 0; background: none; color: var(--muted); font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 1px; position: relative; }
-#tabs button span { font-size: 16px; line-height: 1.1; filter: grayscale(1); opacity: .7; }
+#tabs { display: flex; background: #0f1522; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+#tabs button { flex: 1; padding: 7px 0 8px; border: 0; background: none; color: var(--muted); font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 1px; position: relative; }
+#tabs button span { font-size: 18px; filter: grayscale(1); opacity: .7; }
 #tabs button.active { color: var(--text); }
 #tabs button.active span { filter: none; opacity: 1; }
 #tabs i { position: absolute; top: 4px; left: calc(50% + 8px); font-style: normal; font-size: 10px; font-weight: 700; background: var(--put); color: #fff; border-radius: 9px; padding: 0 5px; }
