@@ -17,7 +17,9 @@ const MTF = require('./mtf'); // 06.12.2026: «Тренд → откат» modul
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
 // 23.12.2026 (user, after the backtest of all strategies): kept = the ones below; the rest is hidden (no edge on 10 real pairs, 60 days)
 const KEEP = ['n_levelstoch', 'n_lsweather', 'n_deeprev', 'n_pin', 'n_katy', 'n_scrma', 'n_zone', 'n_stochenv', 'n_trendpull', 'n_serrev']; // + its copy with market weather filters (14.11.2026)
-const LAB_GONE = ['mini_vip_forex', 'impulse_bot_forex', 'range_bot_forex', 'fractal_bot_forex', 'meanrev_bot_forex', 'overheat_bot_forex', 'smart_money_forex'];
+const LAB_GONE = ['mini_vip_forex', 'impulse_bot_forex', 'range_bot_forex', 'fractal_bot_forex', 'meanrev_bot_forex', 'overheat_bot_forex', 'smart_money_forex',
+  // 24.12.2026 (user): all OTC lab bots removed (Correction Bot on own OTC recordings: 50.2 %; none of them ever fired on real pairs)
+  'mini_vip_otc', 'pro_bot_otc', 'impulse_bot_otc', 'range_bot_otc', 'fractal_bot_otc', 'candle_bot_otc', 'ludo_bot_otc', 'scanner_bot_otc', 'volatility_bot_otc', 'overheat_bot_otc', 'smart_money_otc', 'smart_money_5m_otc', 'neuro_bot_otc', 'trap_bot_otc', 'spring_bot_otc', 'candle_pressure_otc', 'correction_bot_otc', 'double_strike_otc', 'fun_bot_5s_otc'];
 const HIDDEN = strategies.list.filter(k => LAB_GONE.includes(k) || (!KEEP.includes(k) && !LAB.STRAT[k]));
 const RG_DEFAULTS = { rg_adx: 25, rg_slope: 0.08, rg_dist: 2, rg_range_adx: 25, rg_chaos_atr: 2, rg_spike: 3.5, rg_vol: 0.7 };
 const { parseSymbol, tvUrl, tvSymbol } = require('./assets');
