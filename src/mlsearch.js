@@ -60,7 +60,7 @@ function levelCheck(c, dir) {
   const a = []; for (let i = n - 15; i < n; i++) a.push(Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)));
   const atr = a.reduce((x, y) => x + y, 0) / a.length; if (!(atr > 0)) return null;
   const price = c[n - 1].close, sup = [], res = [];
-  for (const sec of [300, 900]) {
+  for (const sec of [60, 300, 900]) {
     const g = []; for (const k of c.slice(0, -1)) { const t = k.time - (k.time % sec), b = g[g.length - 1]; if (b && b.time === t) { b.high = Math.max(b.high, k.high); b.low = Math.min(b.low, k.low); b.close = k.close; b.n++; } else g.push({ time: t, high: k.high, low: k.low, close: k.close, n: 1 }); }
     const f = g.filter(b => b.n >= sec / 60 * 0.8), m = f.length;
     for (let j = Math.max(3, m - 60); j < m - 3; j++) for (const isSup of [true, false]) {
