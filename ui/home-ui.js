@@ -191,7 +191,7 @@
     const el = document.getElementById('favBox'); if (!el || !state || view !== 'mod' || mod !== 'fav') return;
     const pick = favPick || !fav.length;
     const chips = !pick ? '' : favSources().map(g => `<small>${g.title}</small><div class="favchips">${g.list.map(x => `<button type="button" class="chip mini${fav.includes(x.k) ? ' active' : ''}${x.on ? '' : ' favoff'}" data-favk="${esc(x.k)}">${fav.includes(x.k) ? '★ ' : ''}${esc(x.name)}</button>`).join('')}</div>`).join('')
-      + `<p class="favnote">${T('Бледные сейчас выключены в своём разделе – сигналов от них не будет, пока не включите там.', 'Blasse sind in ihrem Modul ausgeschaltet.', 'Faded ones are switched off in their own module.')}</p>`;
+      + `<p class="favnote">${T('Бледные сейчас выключены – при выборе включатся сами.', 'Blasse sind in ihrem Modul ausgeschaltet.', 'Faded ones are switched off in their own module.')}</p>`;
     const items = favItems();
     const rows = items.map(i => `<button type="button" class="favrow" data-favpo="${esc(i.sym)}" data-favdir="${i.dir}"><b class="${i.dir}">${i.dir === 'CALL' ? '▲' : '▼'} ${i.dir}</b><span>${esc(i.name)}<small>${esc(i.src)}${i.extra ? ' · ' + esc(i.extra) : ''}</small></span><em>${i.extra === '⚡' && i.end ? `<b class="rcd favcd" data-cd="${i.end}">${cdText(i.end)}</b>` : i.at ? ago(i.at) : ''}</em></button>`).join('')
       || `<p class="empty">${fav.length ? T('Сейчас по выбранному сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Отметьте выше, что отслеживать', 'Oben auswählen', 'Choose above what to watch')}</p>`;
@@ -199,7 +199,9 @@
   }
   document.addEventListener('click', e => {
     const k = e.target.closest && e.target.closest('[data-favk]');
-    if (k) { const v = k.dataset.favk; fav = fav.includes(v) ? fav.filter(x => x !== v) : [...fav, v]; favPick = true; try { localStorage.setItem('psFav', JSON.stringify(fav)); } catch {} renderFav(); return; }
+    if (k) { const v = k.dataset.favk; const adding = !fav.includes(v); fav = adding ? [...fav, v] : fav.filter(x => x !== v); favPick = true;
+      // 24.12.2026 (user): choosing a switched-off strategy / section in Favourites switches it on everywhere, no trip to its own section
+      if (adding) { try { const mm = v.startsWith('pat:') ? mods().find(x => x.k === 'pat') : mods().find(x => x.k === v); if (mm && !mm.on) toggle(mm.k); } catch {} } try { localStorage.setItem('psFav', JSON.stringify(fav)); } catch {} renderFav(); return; }
     if (e.target.closest && e.target.closest('[data-favpick]')) { favPick = !favPick && !!fav.length; renderFav(); return; }
     const r = e.target.closest && e.target.closest('[data-favpo]');
     if (r && r.classList.contains('volrow')) { const l = ((state.vol && state.vol.top) || []).map(x => x.symbol), i = l.indexOf(r.dataset.favpo); volNav = i >= 0 ? { list: l, i } : null; }
