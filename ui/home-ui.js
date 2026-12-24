@@ -353,8 +353,13 @@
     const sub = e.target.closest('[data-hsub]'); if (sub) { e.preventDefault(); const btn = document.querySelector(`#tabs [data-tab="${sub.dataset.hsub}"]`); if (btn) btn.click(); return; }
   });
   // after app.js switched the section: the bottom bar shows the group, «Главная» = the cards
+  // 24.12.2026 (user, phone): tapping «Главная» while the signals tab is already open shows the PocketOption chart (buy / sell);
+  // from another tab it first goes to the signals home screen. The state before the tap is read in the capture phase.
+  let tabWasActive = false;
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#tabs [data-tab]'); if (b) tabWasActive = b.classList.contains('active'); }, true);
   document.addEventListener('click', e => {
     const b = e.target.closest('#tabs [data-tab]'); if (!b) return;
+    if (b.dataset.tab === 'signals' && tabWasActive && window.AndroidApp && window.AndroidApp.showPocketOption) { try { window.AndroidApp.showPocketOption(); } catch {} return; }
     setTimeout(() => {
       if (b.dataset.tab === 'signals') { home(); return; }
       view = 'home'; apply(); showSection(b.dataset.tab); renderSubnav();
