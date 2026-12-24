@@ -1677,7 +1677,7 @@ class Engine extends EventEmitter {
       if (nowS - last > 125) continue; // only the candle that just closed
       const px = MLS.predictEx(c.slice(-300)); if (!px) continue; const p = px.p;
       const conf = Math.max(p, 1 - p), dir = p >= 0.5 ? 'CALL' : 'PUT';
-      if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last }; } // best of this candle round
+      if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last, why: px.why }; } // best of this candle round
       if (conf >= thr) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why });
     }
     this.ml = { ...this.ml, pairs, best, thr: Math.round(thr * 100) };
