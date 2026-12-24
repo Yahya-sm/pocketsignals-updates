@@ -1677,8 +1677,9 @@ class Engine extends EventEmitter {
   _mlTick() {
     if (!this.ml || !this.ml.on) return;
     const thr = Math.max(0.52, Math.min(0.62, Number(this.settings.ml_thr) || 0.54)), nowS = this.poNow() / 1000;
-    let pairs = 0, best = this.ml.best, found = null; const all = [];
+    let pairs = 0, best = this.ml.best, found = null, tot = 0, real = 0; const all = [];
     for (const a of this.selectedAssets()) {
+      tot++; if (!/_otc$/i.test(a.symbol)) real++;
       if (/_otc$/i.test(a.symbol)) continue; // the model has no edge on OTC (own recordings: 48.5 % at 54 %), so OTC pairs are skipped
       const c = this._freshM1(a.symbol); if (!c || c.length < 120) continue; pairs++;
       const last = c[c.length - 1].time; if (this._mlSeen.get(a.symbol) === last) continue; this._mlSeen.set(a.symbol, last);
@@ -1688,7 +1689,7 @@ class Engine extends EventEmitter {
       if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last, why: px.why }; } // best of this candle round
       if (conf >= thr) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why });
     }
-    this.ml = { ...this.ml, pairs, best, thr: Math.round(thr * 100) };
+    this.ml = { ...this.ml, pairs, tot, real, best, thr: Math.round(thr * 100) };
     if (all.length) { all.sort((x, y) => y.conf - x.conf); found = all[0]; this._mlStop(); this.ml = { ...this.ml, on: false, found, list: all }; } // all pairs that passed, best first
   }
   volState() {
