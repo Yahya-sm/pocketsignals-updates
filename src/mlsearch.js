@@ -49,8 +49,10 @@ function predictEx(c) {
   }
   const contrib = new Array(NF).fill(0), dir = best.p >= 0.5 ? 1 : -1;
   for (const t of M.models[best.h]) { const x = b[t.k] <= t.b ? t.l : t.r, v = M.lr * (b[x.k] <= x.b ? x.a : x.c); if (x.b < 99) { contrib[t.k] += v / 2; contrib[x.k] += v / 2; } else contrib[t.k] += v; }
-  const why = contrib.map((v, k) => ({ k: KEYS[k], v: Math.round(f[k] * 100) / 100, w: v * dir })).filter(x => x.w > 0.01).sort((x, y) => y.w - x.w).slice(0, 4).map(x => ({ k: x.k, v: x.v }));
-  return { p: best.p, h: best.h, why };
+  const all = contrib.map((v, k) => ({ k: KEYS[k], v: Math.round(f[k] * 100) / 100, w: v * dir }));
+  const why = all.filter(x => x.w > 0.01).sort((x, y) => y.w - x.w).slice(0, 6).map(x => ({ k: x.k, v: x.v }));
+  const against = all.filter(x => x.w < -0.01).sort((x, y) => x.w - y.w).slice(0, 5).map(x => ({ k: x.k, v: x.v }));
+  return { p: best.p, h: best.h, why, against };
 }
 function predict(c) { const r = predictEx(c); return r ? r.p : null; }
 // 24.12.2026 (user): a signal is only valid AT a level. Levels = pivots (3 candles each side, last 60 bars) of M5 and M15 built
@@ -68,11 +70,13 @@ function levelCheck(c, dir) {
       for (let k = j - 3; k <= j + 3; k++) if (k !== j && (isSup ? f[k].low <= v : f[k].high >= v)) { piv = false; break; }
       if (!piv) continue; let broken = false;
       for (let k = j + 1; k < m; k++) if (isSup ? f[k].close < v - 0.5 * atr : f[k].close > v + 0.5 * atr) { broken = true; break; }
-      if (!broken) (isSup ? sup : res).push(v);
+      if (!broken) (isSup ? sup : res).push({ v, tf: sec === 60 ? 'M1' : sec === 300 ? 'M5' : 'M15' });
     }
   }
   const call = dir === 'CALL', own = call ? sup : res, other = call ? res : sup;
-  const dOwn = Math.min(...own.map(v => Math.abs(price - v)), Infinity), dOther = Math.min(...other.map(v => Math.abs(price - v)), Infinity);
-  return dOwn <= 0.5 * atr && dOther >= 1.5 * atr;
+  const near = (arr) => arr.reduce((b, l) => Math.abs(price - l.v) < Math.abs(price - b.v) ? l : b, { v: Infinity, tf: '' });
+  const o = near(own), x = near(other), dOwn = Math.abs(price - o.v), dOther = Math.abs(price - x.v);
+  const ok = dOwn <= 0.5 * atr && dOther >= 1.5 * atr;
+  return { ok, lvl: ok ? { tf: o.tf, kind: call ? 'sup' : 'res', v: o.v } : null };
 }
 module.exports = { predict, predictEx, features, levelCheck };

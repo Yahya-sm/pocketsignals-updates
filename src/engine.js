@@ -1687,7 +1687,8 @@ class Engine extends EventEmitter {
       const px = MLS.predictEx(c.slice(-300)); if (!px) continue; const p = px.p;
       const conf = Math.max(p, 1 - p), dir = p >= 0.5 ? 'CALL' : 'PUT';
       if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last, why: px.why }; } // best of this candle round
-      if (conf >= thr && MLS.levelCheck(c, dir) === true) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why });
+      const lc = conf >= thr ? MLS.levelCheck(c, dir) : null;
+      if (lc && lc.ok) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why, against: px.against, lvl: lc.lvl });
     }
     this.ml = { ...this.ml, pairs, tot, real, best, thr: Math.round(thr * 100) };
     if (all.length) { all.sort((x, y) => y.conf - x.conf); found = all[0]; this._mlStop(); this.ml = { ...this.ml, on: false, found, list: all }; } // all pairs that passed, best first
