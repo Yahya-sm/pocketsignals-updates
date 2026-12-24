@@ -53,4 +53,26 @@ function predictEx(c) {
   return { p: best.p, h: best.h, why };
 }
 function predict(c) { const r = predictEx(c); return r ? r.p : null; }
-module.exports = { predict, predictEx, features };
+// 24.12.2026 (user): a signal is only valid AT a level. Levels = pivots (3 candles each side, last 60 bars) of M5 and M15 built
+// from the M1 candles, not yet broken. CALL needs a support within 0.5 ATR(M1) and no resistance closer than 1.5 ATR; PUT mirrored.
+function levelCheck(c, dir) {
+  const n = c.length; if (n < 200) return null;
+  const a = []; for (let i = n - 15; i < n; i++) a.push(Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)));
+  const atr = a.reduce((x, y) => x + y, 0) / a.length; if (!(atr > 0)) return null;
+  const price = c[n - 1].close, sup = [], res = [];
+  for (const sec of [300, 900]) {
+    const g = []; for (const k of c.slice(0, -1)) { const t = k.time - (k.time % sec), b = g[g.length - 1]; if (b && b.time === t) { b.high = Math.max(b.high, k.high); b.low = Math.min(b.low, k.low); b.close = k.close; b.n++; } else g.push({ time: t, high: k.high, low: k.low, close: k.close, n: 1 }); }
+    const f = g.filter(b => b.n >= sec / 60 * 0.8), m = f.length;
+    for (let j = Math.max(3, m - 60); j < m - 3; j++) for (const isSup of [true, false]) {
+      const v = isSup ? f[j].low : f[j].high; let piv = true;
+      for (let k = j - 3; k <= j + 3; k++) if (k !== j && (isSup ? f[k].low <= v : f[k].high >= v)) { piv = false; break; }
+      if (!piv) continue; let broken = false;
+      for (let k = j + 1; k < m; k++) if (isSup ? f[k].close < v - 0.5 * atr : f[k].close > v + 0.5 * atr) { broken = true; break; }
+      if (!broken) (isSup ? sup : res).push(v);
+    }
+  }
+  const call = dir === 'CALL', own = call ? sup : res, other = call ? res : sup;
+  const dOwn = Math.min(...own.map(v => Math.abs(price - v)), Infinity), dOther = Math.min(...other.map(v => Math.abs(price - v)), Infinity);
+  return dOwn <= 0.5 * atr && dOther >= 1.5 * atr;
+}
+module.exports = { predict, predictEx, features, levelCheck };
