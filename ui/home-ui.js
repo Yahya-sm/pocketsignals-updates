@@ -246,7 +246,7 @@
     const mlWhy = x => (x.why || []).map(w => { const n = MLN[w.k]; if (!n) return ''; const v = n[3] === 'p' ? Math.round(w.v * 100) + (w.k === 'rsi' || w.k === 'stoch' ? '' : '%') : n[3] === 'x' ? '×' + w.v.toFixed(1) : (w.v > 0 ? '+' : '') + w.v.toFixed(1) + ' ATR'; return `${T(n[0], n[1], n[2])} ${v}`; }).filter(Boolean).join(' · ');
     const stp = `<span class="zstp"><button data-mlthr="-1">−</button><b>${thr}%</b><button data-mlthr="1">+</button></span>`;
     let h = '';
-    if (M.on && !M.pairs && M.thr) h += `<small>${T('Сейчас нет реальных пар (OTC пропускаются). Ждите открытия рынка.', 'Keine echten Paare (OTC übersprungen).', 'No real pairs right now (OTC is skipped).')}</small>`;
+    if (M.on && !M.pairs && M.thr) h += `<small>${T('Нет пар с достаточной историей свечей. Подождите.', 'Keine echten Paare (OTC übersprungen).', 'No real pairs right now (OTC is skipped).')}</small>`;
     if (M.on && M.tot != null) h += `<small>${T('Выбрано пар', 'Gewählte Paare', 'Selected pairs')}: ${M.tot} · ${T('реальных', 'echte', 'real')}: ${M.real} · ${T('со свежими свечами', 'mit frischen Kerzen', 'with fresh candles')}: ${M.pairs}</small>`;
     if (M.on) h += `<small>${T('Ищу сетап по всем парам… проверено пар', 'Suche läuft… geprüfte Paare', 'Searching… pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${T('лучшая сейчас', 'aktuell beste', 'best now')}: ${esc(M.best.name)} ${M.best.dir === 'CALL' ? '▲' : '▼'} ${M.best.conf}%` : ''}</small>${M.best && mlWhy(M.best) ? `<small>${T('индикаторы', 'Indikatoren', 'indicators')}: ${mlWhy(M.best)}</small>` : ''}<div class="mlrow"><button type="button" class="chip" data-mlstop="1">${T('Стоп', 'Stopp', 'Stop')}</button></div>`;
     else {

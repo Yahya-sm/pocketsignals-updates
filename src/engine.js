@@ -1680,7 +1680,7 @@ class Engine extends EventEmitter {
     let pairs = 0, best = this.ml.best, found = null, tot = 0, real = 0; const all = [];
     for (const a of this.selectedAssets()) {
       tot++; if (!/_otc$/i.test(a.symbol)) real++;
-      if (/_otc$/i.test(a.symbol)) continue; // the model has no edge on OTC (own recordings: 48.5 % at 54 %), so OTC pairs are skipped
+      // 24.12.2026 (user): OTC pairs are searched too (the user decides himself); the level condition applies to them as well
       const c = this._freshM1(a.symbol); if (!c || c.length < 120) continue; pairs++;
       const last = c[c.length - 1].time; if (this._mlSeen.get(a.symbol) === last) continue; this._mlSeen.set(a.symbol, last);
       if (nowS - last > 125) continue; // only the candle that just closed
