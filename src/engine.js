@@ -230,6 +230,11 @@ class Engine extends EventEmitter {
     if (!this.settings.katy_2811) { const s = this.settings;
       s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), 'n_katy'])]; s.strategies = [...new Set([...(s.strategies || []), 'n_katy'])];
       s.strat_tfs = { ...s.strat_tfs }; if (!s.strat_tfs.n_katy) s.strat_tfs.n_katy = ['M1']; s.katy_2811 = true; writeJson(this.settingsFile, s); }
+    // 24.12.2026 (user): the three strategies with the best backtest result are switched on and set to the tested timeframe:
+    // Williams+MACD+fractal (n_katy, M3), Stoch+Envelopes (n_stochenv, M1), Pin bar 1+Stochastic (n_levelstoch, M1). Once.
+    if (!this.settings.trio_2412) { const s = this.settings, trio = { n_katy: ['M3'], n_stochenv: ['M1'], n_levelstoch: ['M1'] };
+      s.strategies = [...new Set([...(s.strategies || []), ...Object.keys(trio)])]; s.favorite_strategies = [...new Set([...(s.favorite_strategies || []), ...Object.keys(trio)])];
+      s.strat_tfs = { ...s.strat_tfs, ...trio }; s.trio_2412 = true; writeJson(this.settingsFile, s); }
     // 27.11.2026 (user): new strategy n_alligator – favourite + switched on, M1.
     if (!this.settings.alligator_2711) {
       const s = this.settings;
