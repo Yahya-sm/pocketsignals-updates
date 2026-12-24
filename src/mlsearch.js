@@ -35,11 +35,22 @@ function features(c) {
 const sig = z => 1 / (1 + Math.exp(-z));
 function bin(k, v) { const e = M.edges[k]; let lo = 0, hi = e.length; while (lo < hi) { const m = (lo + hi) >> 1; if (v <= e[m]) hi = m; else lo = m + 1; } return lo; }
 // → probability that the price is higher M.H minutes later (null when the data does not fit)
-function predict(c) {
+// names of the 22 features (same order as features()); the UI shows them as «which indicators took part»
+const KEYS = ['ret1', 'ret2', 'ret3', 'ret5', 'ret10', 'ret20', 'ret40', 'body0', 'uw0', 'lw0', 'body1', 'uw1', 'lw1', 'body2', 'uw2', 'lw2', 'pos20', 'rsi', 'stoch', 'dSMA20', 'dSMA50', 'atrRel'];
+// 24.12.2026 (user): one model per expiry (M.H = 1 and 5 min); the expiry with the higher confidence is the signal's expiry.
+// Also returns the features that pushed the chosen model (each tree leaf value is shared between its two split features).
+function predictEx(c) {
   const f = features(c); if (!f) return null;
   const b = f.map((v, k) => bin(k, Math.max(-5, Math.min(5, (v - M.mu[k]) / M.sd[k]))));
-  let F = 0;
-  for (const t of M.trees) { const x = b[t.k] <= t.b ? t.l : t.r; F += M.lr * (b[x.k] <= x.b ? x.a : x.c); }
-  return sig(F);
+  let best = null;
+  for (const h of M.H) {
+    let F = 0; for (const t of M.models[h]) { const x = b[t.k] <= t.b ? t.l : t.r; F += M.lr * (b[x.k] <= x.b ? x.a : x.c); }
+    const p = sig(F), conf = Math.max(p, 1 - p); if (!best || conf > best.conf) best = { h, p, conf };
+  }
+  const contrib = new Array(NF).fill(0), dir = best.p >= 0.5 ? 1 : -1;
+  for (const t of M.models[best.h]) { const x = b[t.k] <= t.b ? t.l : t.r, v = M.lr * (b[x.k] <= x.b ? x.a : x.c); if (x.b < 99) { contrib[t.k] += v / 2; contrib[x.k] += v / 2; } else contrib[t.k] += v; }
+  const why = contrib.map((v, k) => ({ k: KEYS[k], v: Math.round(f[k] * 100) / 100, w: v * dir })).filter(x => x.w > 0.01).sort((x, y) => y.w - x.w).slice(0, 4).map(x => ({ k: x.k, v: x.v }));
+  return { p: best.p, h: best.h, why };
 }
-module.exports = { predict, features, EXPIRY: M.H };
+function predict(c) { const r = predictEx(c); return r ? r.p : null; }
+module.exports = { predict, predictEx, features };

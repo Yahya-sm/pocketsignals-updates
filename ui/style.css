@@ -1101,3 +1101,7 @@ body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labW
 .volrow small { text-align: right; }
 .vola { vertical-align: -2px; margin-left: 3px; } .vola.up { color: #22c55e; } .vola.dn { color: #ef4444; }
 .volsu { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
+/* 24.12.2026 (user): spoilers of «Рынок» and «Поиск сигнала» */
+.volbox details > summary, .mlb details > summary { cursor: pointer; list-style: none; } .volbox details > summary::-webkit-details-marker, .mlb details > summary::-webkit-details-marker { display: none; }
+.volbox details > summary::before, .mlb details > summary::before { content: '▸ '; color: var(--muted); } .volbox details[open] > summary::before, .mlb details[open] > summary::before { content: '▾ '; }
+.volbox details > *:not(summary), .mlb details > *:not(summary) { margin-top: 6px; } .mlb details[open] { display: flex; flex-direction: column; gap: 6px; }

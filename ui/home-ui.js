@@ -228,30 +228,40 @@
   let volOpen = false;
   // 24.12.2026 (user): «Поиск сигнала» – sleeps until the button; then searches every pair until a setup is found (engine.mlStart)
   let mlSeen = 0;
+  // 24.12.2026 (user): «Рынок» and «Поиск сигнала» can be folded under a spoiler (the choice is remembered)
+  const spoilGet = k => { try { return (JSON.parse(localStorage.getItem('psSpoil') || '{}'))[k] !== false; } catch { return true; } };
+  const spoilAttr = k => spoilGet(k) ? ' open' : '';
+  document.addEventListener('toggle', e => { const k = e.target && e.target.dataset && e.target.dataset.spoil; if (!k) return; try { const o = JSON.parse(localStorage.getItem('psSpoil') || '{}'); o[k] = e.target.open; localStorage.setItem('psSpoil', JSON.stringify(o)); } catch {} }, true);
   function renderMl() {
     const el = document.getElementById('mlBox'); if (!el) return;
     el.hidden = view !== 'home'; if (el.hidden) return;
     const M = (state && state.ml) || { on: false, found: null }, thr = (M.thr || Math.round((Number(state && state.settings && state.settings.ml_thr) || 0.54) * 100));
     const F = M.found, age = F ? Math.round((Date.now() - F.at) / 1000) : 0;
     if (F && F.at !== mlSeen) { mlSeen = F.at; if (Date.now() - F.at < 15000) { try { beep(F.dir === 'CALL' ? 'rise' : 'fall'); toast(`${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%`); } catch {} } }
+    const MLN = { ret1: ['движение за 1 мин', 'Bewegung 1 Min', 'move 1 min', 'a'], ret2: ['движение за 2 мин', 'Bewegung 2 Min', 'move 2 min', 'a'], ret3: ['движение за 3 мин', 'Bewegung 3 Min', 'move 3 min', 'a'], ret5: ['движение за 5 мин', 'Bewegung 5 Min', 'move 5 min', 'a'], ret10: ['движение за 10 мин', 'Bewegung 10 Min', 'move 10 min', 'a'], ret20: ['движение за 20 мин', 'Bewegung 20 Min', 'move 20 min', 'a'], ret40: ['движение за 40 мин', 'Bewegung 40 Min', 'move 40 min', 'a'],
+      body0: ['тело последней свечи', 'Körper letzte Kerze', 'last candle body', 'a'], uw0: ['верхняя тень последней', 'Oberschatten letzte', 'last upper wick', 'a'], lw0: ['нижняя тень последней', 'Unterschatten letzte', 'last lower wick', 'a'], body1: ['тело предыдущей', 'Körper vorherige', 'previous body', 'a'], uw1: ['верхняя тень предыдущей', 'Oberschatten vorherige', 'previous upper wick', 'a'], lw1: ['нижняя тень предыдущей', 'Unterschatten vorherige', 'previous lower wick', 'a'], body2: ['тело 3-й свечи', 'Körper 3. Kerze', '3rd candle body', 'a'], uw2: ['верхняя тень 3-й', 'Oberschatten 3.', '3rd upper wick', 'a'], lw2: ['нижняя тень 3-й', 'Unterschatten 3.', '3rd lower wick', 'a'],
+      pos20: ['положение в диапазоне 20 свечей', 'Lage in 20-Kerzen-Spanne', 'position in 20-candle range', 'p'], rsi: ['RSI', 'RSI', 'RSI', 'p'], stoch: ['Stochastic', 'Stochastic', 'Stochastic', 'p'], dSMA20: ['цена от MA20', 'Kurs zu MA20', 'price vs MA20', 'a'], dSMA50: ['цена от MA50', 'Kurs zu MA50', 'price vs MA50', 'a'], atrRel: ['волатильность к обычной', 'Volatilität zu üblich', 'volatility vs usual', 'x'] };
+    const mlWhy = x => (x.why || []).map(w => { const n = MLN[w.k]; if (!n) return ''; const v = n[3] === 'p' ? Math.round(w.v * 100) + (w.k === 'rsi' || w.k === 'stoch' ? '' : '%') : n[3] === 'x' ? '×' + w.v.toFixed(1) : (w.v > 0 ? '+' : '') + w.v.toFixed(1) + ' ATR'; return `${T(n[0], n[1], n[2])} ${v}`; }).filter(Boolean).join(' · ');
     const stp = `<span class="zstp"><button data-mlthr="-1">−</button><b>${thr}%</b><button data-mlthr="1">+</button></span>`;
-    let h = `<b>${T('Поиск сигнала', 'Signalsuche', 'Find signal')}</b>`;
+    let h = '';
+    if (M.on && !M.pairs && M.thr) h += `<small>${T('Сейчас нет реальных пар (OTC пропускаются). Ждите открытия рынка.', 'Keine echten Paare (OTC übersprungen).', 'No real pairs right now (OTC is skipped).')}</small>`;
     if (M.on) h += `<small>${T('Ищу сетап по всем парам… проверено пар', 'Suche läuft… geprüfte Paare', 'Searching… pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${T('лучшая сейчас', 'aktuell beste', 'best now')}: ${M.best.name} ${M.best.conf}%` : ''}</small><div class="mlrow"><button type="button" class="chip" data-mlstop="1">${T('Стоп', 'Stopp', 'Stop')}</button></div>`;
     else {
-      if (F) { const up = F.dir === 'CALL', old = age > 90;
-        h += `<div class="mlres ${up ? 'up' : 'dn'}" ${old ? 'style="opacity:.5"' : ''}><span>${esc(F.name)} ${up ? '▲ CALL' : '▼ PUT'}</span><span>${F.conf}% · ${F.exp} ${T('мин', 'Min', 'min')}</span></div><small>${old ? T('устарел, ищите заново', 'veraltet, neu suchen', 'stale, search again') + ' · ' : ''}${T('найден', 'gefunden', 'found')} ${age} ${T('с назад', 's her', 's ago')}</small>`
-          + `<div class="mlrow"><button type="button" class="chip" data-mlopen="1">${T('Открыть график', 'Chart öffnen', 'Open chart')}</button><button type="button" class="chip" data-mlgo="1">${T('Искать снова', 'Neu suchen', 'Search again')}</button></div>`; }
+      if (F) { const old = age > 90, L = (M.list && M.list.length ? M.list : [F]);
+        h += L.map((x, i) => { const up = x.dir === 'CALL'; return `<div class="mlres ${up ? 'up' : 'dn'}" data-mlopen="${i}" ${old ? 'style="opacity:.5"' : ''}><span>${esc(x.name)} ${up ? '▲ CALL' : '▼ PUT'}</span><span>${x.conf}% · ${x.exp} ${T('мин', 'Min', 'min')} ›</span></div>${mlWhy(x) ? `<small>${T('участвовали', 'beteiligt', 'used')}: ${mlWhy(x)}</small>` : ''}`; }).join('')
+          + `<small>${old ? T('устарел, ищите заново', 'veraltet, neu suchen', 'stale, search again') + ' · ' : ''}${T('найдено пар', 'Paare gefunden', 'pairs found')}: ${L.length} · ${age} ${T('с назад', 's her', 's ago')} · ${T('нажмите на пару – откроется график', 'Paar antippen – Chart öffnet', 'tap a pair to open its chart')}</small>`
+          + `<div class="mlrow"><button type="button" class="chip" data-mlgo="1">${T('Искать снова', 'Neu suchen', 'Search again')}</button></div>`; }
       else h += `<div class="mlrow"><button type="button" class="chip" data-mlgo="1">${T('Найти сетап', 'Setup suchen', 'Find setup')}</button></div>`;
       h += `<div class="mlrow"><small>${T('Порог уверенности', 'Schwelle', 'Confidence')}</small>${stp}</div>`; }
-    h += `<small>${T('Модель обучена на реальных парах (тест: около 54% при пороге 54%), на OTC не проверена. Это не гарантия.', 'Modell auf echten Paaren trainiert (Test ca. 54 %), auf OTC ungeprüft.', 'Model trained on real pairs (test ~54% at 54%), not verified on OTC. No guarantee.')}</small>`;
-    setHtml(el, `<div class="mlb">${h}</div>`);
+    h += `<small>${T('Только реальные пары (OTC пропускаются: на OTC модель не работает, проверено на ваших записях – 48,5%). Срок выбирает модель: 1 или 5 мин. Тест на реальных парах при пороге 54%: около 53,5%, окупаемость 52,6%. Это не гарантия.', 'Nur echte Paare (OTC wird übersprungen: dort ohne Vorteil). Laufzeit 1 oder 5 Min vom Modell gewählt. Test ca. 53,5 % bei 54 %.', 'Real pairs only (OTC is skipped: no edge there, 48.5% on your recordings). The model picks 1 or 5 min. Test on real pairs at 54%: ~53.5%, break-even 52.6%. No guarantee.')}</small>`;
+    setHtml(el, `<div class="mlb"><details data-spoil="ml"${spoilAttr('ml')}><summary><b>${T('Поиск сигнала', 'Signalsuche', 'Find signal')}</b>${M.on ? ' …' : F ? ` · ${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%` : ''}</summary>${h}</details></div>`);
   }
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#mlBox [data-mlgo],#mlBox [data-mlstop],#mlBox [data-mlthr],#mlBox [data-mlopen]'); if (!b) return;
     if (b.dataset.mlgo) { state.ml = { on: true, pairs: 0, best: null, found: null }; call({ action: 'ml_start' }); }
     else if (b.dataset.mlstop) { state.ml = { ...(state.ml || {}), on: false }; call({ action: 'ml_stop' }); }
     else if (b.dataset.mlthr) { const v = Math.min(62, Math.max(52, Math.round(Number((state.ml && state.ml.thr) || Number(state.settings.ml_thr) * 100 || 54)) + Number(b.dataset.mlthr))); state.settings.ml_thr = v / 100; if (state.ml) state.ml = { ...state.ml, thr: v }; call({ action: 'settings', patch: { ml_thr: v / 100 } }); }
-    else if (b.dataset.mlopen) { const F = state.ml && state.ml.found; if (F && window.scrOpenPair) window.scrOpenPair(F.symbol, { dir: F.dir, note: T('поиск сигнала', 'Signalsuche', 'find signal') + ' ' + F.conf + '%', sec: 300, since: F.at }); }
+    else if (b.dataset.mlopen) { const Ls = state.ml && (state.ml.list || (state.ml.found ? [state.ml.found] : [])), F = Ls && Ls[Number(b.dataset.mlopen) || 0]; if (F && window.scrOpenPair) window.scrOpenPair(F.symbol, { dir: F.dir, note: T('поиск сигнала', 'Signalsuche', 'find signal') + ' ' + F.conf + '%', sec: 300, since: F.at }); }
     renderMl();
   });
   function renderVol() {
@@ -281,11 +291,11 @@
       ${stp(T('Сколько пар показывать', 'Wie viele Paare', 'How many pairs'), 'vol_n', C.n, 1, 1, 15)}
       ${tgl(T('Фаза рынка: тренд / боковик (стрелка)', 'Marktphase: Trend / seitwärts (Pfeil)', 'Market phase: trend / sideways (arrow)'), 'vol_dir', C.dir)}
       ${tgl(T('Пометка «есть сетап» и его сторона (стрелка)', 'Hinweis „Setup“ und Richtung (Pfeil)', 'Note “setup” and its side (arrow)'), 'vol_setup', C.setup)}</details>`;
-    setHtml(el, `<div class="volbox"><b>${T('Рынок', 'Markt', 'Market')}: ${word}</b><small>${T(`по ${V.n} вашим парам, последние 15 минут`, `${V.n} Paare, letzte 15 Minuten`, `${V.n} of your pairs, last 15 minutes`)}</small>
+    setHtml(el, `<div class="volbox"><details data-spoil="vol"${spoilAttr('vol')}><summary><b>${T('Рынок', 'Markt', 'Market')}: ${word}</b></summary><small>${T(`по ${V.n} вашим парам, последние 15 минут`, `${V.n} Paare, letzte 15 Minuten`, `${V.n} of your pairs, last 15 minutes`)}</small>
       <small class="volh">${T('Где больше всего крупных свечей', 'Die meisten großen Kerzen', 'Most big candles')}</small>${V.top.map(row).join('') || `<small>${T('Сейчас крупных свечей нигде нет', 'Zurzeit nirgends', 'None right now')}</small>`}
       ${volSet}
       ${V.low.length ? `<small class="volh">${T('Мелкие свечи', 'Kleine Kerzen', 'Small candles')}: ${V.low.map(r => esc(r.name)).join(', ')}</small>` : ''}
-      <small class="volnote">${T(`Крупная – в ${String(C.x).replace('.', ',')} раза больше обычной для этой пары (свечи M1). Это не прогноз направления.`, `Groß = ${String(C.x).replace('.', ',')}-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.`, `Big = ${C.x}× the pair’s usual M1 candle. No forecast of direction.`)}</small></div>`);
+      <small class="volnote">${T(`Крупная – в ${String(C.x).replace('.', ',')} раза больше обычной для этой пары (свечи M1). Это не прогноз направления.`, `Groß = ${String(C.x).replace('.', ',')}-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.`, `Big = ${C.x}× the pair’s usual M1 candle. No forecast of direction.`)}</small></details></div>`);
   }
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;

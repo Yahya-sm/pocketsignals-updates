@@ -1669,18 +1669,19 @@ class Engine extends EventEmitter {
   _mlTick() {
     if (!this.ml || !this.ml.on) return;
     const thr = Math.max(0.52, Math.min(0.62, Number(this.settings.ml_thr) || 0.54)), nowS = this.poNow() / 1000;
-    let pairs = 0, best = this.ml.best, found = null;
+    let pairs = 0, best = this.ml.best, found = null; const all = [];
     for (const a of this.selectedAssets()) {
+      if (/_otc$/i.test(a.symbol)) continue; // the model has no edge on OTC (own recordings: 48.5 % at 54 %), so OTC pairs are skipped
       const c = this._freshM1(a.symbol); if (!c || c.length < 120) continue; pairs++;
       const last = c[c.length - 1].time; if (this._mlSeen.get(a.symbol) === last) continue; this._mlSeen.set(a.symbol, last);
       if (nowS - last > 125) continue; // only the candle that just closed
-      const p = MLS.predict(c.slice(-300)); if (p == null) continue;
+      const px = MLS.predictEx(c.slice(-300)); if (!px) continue; const p = px.p;
       const conf = Math.max(p, 1 - p), dir = p >= 0.5 ? 'CALL' : 'PUT';
-      if (!best || best.at !== last || conf > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: last };
-      if (conf >= thr && (!found || conf > found.conf)) found = { symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: MLS.EXPIRY };
+      if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last }; } // best of this candle round
+      if (conf >= thr) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why });
     }
     this.ml = { ...this.ml, pairs, best, thr: Math.round(thr * 100) };
-    if (found) { this._mlStop(); this.ml = { ...this.ml, on: false, found }; }
+    if (all.length) { all.sort((x, y) => y.conf - x.conf); found = all[0]; this._mlStop(); this.ml = { ...this.ml, on: false, found, list: all }; } // all pairs that passed, best first
   }
   volState() {
     // 21.12.2026 (user): number of pairs in the block (vol_n, 1-15, default 5) + switches for the direction arrows / «setup» note (UI)
