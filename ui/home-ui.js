@@ -247,6 +247,7 @@
     const mlWhyL = arr => (arr || []).map(w => { const n = MLN[w.k]; if (!n) return ''; const v = n[3] === 'p' ? Math.round(w.v * 100) + (w.k === 'rsi' || w.k === 'stoch' ? '' : '%') : n[3] === 'x' ? '×' + w.v.toFixed(1) : (w.v > 0 ? '+' : '') + w.v.toFixed(1) + ' ATR'; return `${T(n[0], n[1], n[2])} ${v}`; }).filter(Boolean).join(' · ');
     const mlLvl = x => x.lvl ? `<small>${T('от уровня', 'am Level', 'at level')}: ${x.lvl.tf} ${x.lvl.kind === 'sup' ? T('поддержка', 'Unterstützung', 'support') : T('сопротивление', 'Widerstand', 'resistance')} ${x.lvl.v}</small>` : '';
     const mlAg = x => { const t = mlWhyL(x.against); return t ? `<small>${T('против', 'dagegen', 'against')}: ${t}</small>` : ''; };
+    const lvOn = M.need !== false;
     const stp = `<span class="zstp"><button data-mlthr="-1">−</button><b>${thr}%</b><button data-mlthr="1">+</button></span>`;
     let h = '';
     if (M.on) h += `<small>${T('Ищу сетап по всем парам… проверено пар', 'Suche läuft… geprüfte Paare', 'Searching… pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${T('лучшая сейчас', 'aktuell beste', 'best now')}: ${esc(M.best.name)} ${M.best.dir === 'CALL' ? '▲' : '▼'} ${M.best.conf}% · ${M.best.conf >= (M.thr || 54) ? T('уверенность проходит порог', 'Schwelle erreicht', 'passes the threshold') : T('ниже порога', 'unter Schwelle', 'below threshold')} · ${M.best.lv ? T('у уровня', 'am Level', 'at a level') : T('нет уровня', 'kein Level', 'no level')}` : ''}</small>${M.best && mlWhy(M.best) ? `<small>${T('индикаторы', 'Indikatoren', 'indicators')}: ${mlWhy(M.best)}</small>` : ''}<div class="mlrow"><button type="button" class="chip" data-mlstop="1">${T('Стоп', 'Stopp', 'Stop')}</button></div>`;
@@ -257,14 +258,14 @@
           + `<div class="mlrow"><button type="button" class="chip" data-mlgo="1">${T('Искать снова', 'Neu suchen', 'Search again')}</button></div>`; }
       else h += `<div class="mlrow"><button type="button" class="chip" data-mlgo="1">${T('Найти сетап', 'Setup suchen', 'Find setup')}</button></div>`;
       h += `<div class="mlrow"><small>${T('Порог уверенности', 'Schwelle', 'Confidence')}</small>${stp}</div>`;
-      h += `<div class="mlrow"><small>${T('Только у уровня', 'Nur am Level', 'Only at a level')}</small><button type="button" class="chip mini${state.settings.ml_level !== false ? ' active' : ''}" data-mllvl="1">${state.settings.ml_level !== false ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></div>`; }
+      h += `<div class="mlrow"><small>${T('Только у уровня', 'Nur am Level', 'Only at a level')}</small><button type="button" class="chip mini${lvOn ? ' active' : ''}" data-mllvl="1">${lvOn ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></div>`; }
     setHtml(el, `<div class="mlb"><details data-spoil="ml"${spoilAttr('ml')}><summary><b>${T('Поиск сигнала', 'Signalsuche', 'Find signal')}</b>${M.on ? ' …' : F ? ` · ${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%` : ''}</summary>${h}</details></div>`);
   }
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#mlBox [data-mlgo],#mlBox [data-mlstop],#mlBox [data-mlthr],#mlBox [data-mlopen],#mlBox [data-mllvl]'); if (!b) return;
     if (b.dataset.mlgo) { state.ml = { on: true, pairs: 0, best: null, found: null }; call({ action: 'ml_start' }); }
     else if (b.dataset.mlstop) { state.ml = { ...(state.ml || {}), on: false }; call({ action: 'ml_stop' }); }
-    else if (b.dataset.mllvl) { const v = state.settings.ml_level === false; state.settings.ml_level = v; call({ action: 'settings', patch: { ml_level: v } }); }
+    else if (b.dataset.mllvl) { const v = !(state.ml && state.ml.need !== false); state.ml = { ...(state.ml || {}), need: v }; call({ action: 'settings', patch: { ml_level: v } }); }
     else if (b.dataset.mlthr) { const v = Math.min(62, Math.max(52, Math.round(Number((state.ml && state.ml.thr) || Number(state.settings.ml_thr) * 100 || 54)) + Number(b.dataset.mlthr))); state.settings.ml_thr = v / 100; if (state.ml) state.ml = { ...state.ml, thr: v }; call({ action: 'settings', patch: { ml_thr: v / 100 } }); }
     else if (b.dataset.mlopen) { const Ls = state.ml && (state.ml.list || (state.ml.found ? [state.ml.found] : [])), F = Ls && Ls[Number(b.dataset.mlopen) || 0]; if (F && window.scrOpenPair) window.scrOpenPair(F.symbol, { dir: F.dir, note: T('поиск сигнала', 'Signalsuche', 'find signal') + ' ' + F.conf + '%', sec: 300, since: F.at }); }
     renderMl();

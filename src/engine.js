@@ -1673,7 +1673,8 @@ class Engine extends EventEmitter {
   }
   mlStop() { this._mlStop(); if (this.ml) this.ml = { ...this.ml, on: false }; }
   _mlStop() { if (this._mlT) { clearInterval(this._mlT); this._mlT = null; } }
-  mlState() { return this.ml || { on: false, found: null }; }
+  // need / thr always come from the settings (the snapshot's settings object is a whitelist, so the UI reads them from here)
+  mlState() { return { ...(this.ml || { on: false, found: null }), need: this.settings.ml_level !== false, thr: Math.round(Math.max(0.52, Math.min(0.62, Number(this.settings.ml_thr) || 0.54)) * 100) }; }
   _mlTick() {
     if (!this.ml || !this.ml.on) return;
     const thr = Math.max(0.52, Math.min(0.62, Number(this.settings.ml_thr) || 0.54)), nowS = this.poNow() / 1000;
