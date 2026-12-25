@@ -126,19 +126,19 @@
   }
   function favItems() {
     const out = [], now = Date.now(), has = k => fav.includes(k);
-    const add = (src, sym, name, dir, at, extra, end) => out.push({ end: end || 0, src, sym, name, dir: dir === 'up' || dir === 'CALL' || dir > 0 ? 'CALL' : 'PUT', at: at || 0, extra: extra || '' });
+    const add = (src, sym, name, dir, at, extra, end, k, ki) => out.push({ end: end || 0, src, sym, name, dir: dir === 'up' || dir === 'CALL' || dir > 0 ? 'CALL' : 'PUT', at: at || 0, extra: extra || '', k: k || null, ki: ki >= 0 ? ki : -1 });
     const P = state.patRadar || {};
-    for (const p of P.on !== false ? P.list || [] : []) if (has('pat:' + p.id)) add(LANG === 'ru' ? p.ru : p.en, p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
-    if (has('sold')) for (const p of (P.sold || {}).list || []) add(T('Три солдата', 'Drei Soldaten', 'Three soldiers'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
-    if (has('bigc')) for (const p of (P.bigc || {}).list || []) add(T('Большая свеча', 'Große Kerze', 'Big candle'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60);
+    for (const p of P.on !== false ? P.list || [] : []) if (has('pat:' + p.id)) add(LANG === 'ru' ? p.ru : p.en, p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60, p.k, p.ki);
+    if (has('sold')) for (const p of (P.sold || {}).list || []) add(T('Три солдата', 'Drei Soldaten', 'Three soldiers'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60, p.k, p.ki);
+    if (has('bigc')) for (const p of (P.bigc || {}).list || []) add(T('Большая свеча', 'Große Kerze', 'Big candle'), p.symbol, p.name, p.dir, p.pre ? now : (p.at || 0) * 1000, p.pre ? '⚡' : '', p.pre ? p.at : p.at + (p.tf || 1) * 60, p.k, p.ki);
     const R = state.radar || {};
-    if (has('radar') && R.on !== false) for (const p of R.list || []) if (p.dir) add(T('Радар', 'Radar', 'Radar'), p.symbol, p.name, p.dir, (p.since || 0) * 1000, p.early ? '⚡' : '', p.early ? p.last + 60 : 0);
+    if (has('radar') && R.on !== false) for (const p of R.list || []) if (p.dir) add(T('Радар', 'Radar', 'Radar'), p.symbol, p.name, p.dir, (p.since || 0) * 1000, p.early ? '⚡' : '', p.early ? p.last + 60 : 0, p.k, p.ki);
     const S = state.screener || {};
     if (has('scr') && S.on) for (const f of S.fresh || []) add(T('Скринер', 'Screener', 'Screener'), f.symbol, f.name, f.dir, f.at || f.t);
     if (has('stairs') && S.stairsOn) for (const r of (S.stairs || {}).rows || []) add(T('Лесенка', 'Treppe', 'Stairs'), r.symbol, r.name, r.dir, 0);
     const M = state.mtf || {};
     if (has('mtf') && M.on) for (const e of M.log || []) if (now - e.t < 180000) add(T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), e.symbol, e.name, e.dir, e.t, `${e.score}/10`, e.t / 1000 + 60);
-    for (const g of state.signals || []) if (!g.result && has('strat:' + g.strategy)) add(nameOf('strat:' + g.strategy), g.symbol, g.name, g.dir, g.created, '', (g.created || 0) / 1000 + (g.expiry || 60));
+    for (const g of state.signals || []) if (!g.result && has('strat:' + g.strategy)) { const mk = g.m1 && Array.isArray(g.m1.k) ? g.m1.k.slice(-20).map(q => [q[1], q[2], q[3], q[4]]) : null; add(nameOf('strat:' + g.strategy), g.symbol, g.name, g.dir, g.created, '', (g.created || 0) / 1000 + (g.expiry || 60), mk, mk ? mk.length - 1 : -1); }
     return out.filter(i => !i.end || i.end * 1000 > now).sort((a, b) => b.at - a.at).slice(0, 60);
   }
   // 14.12.2026 (user): the screen of the strategy «Три солдата» – its settings and its signals only
@@ -187,13 +187,14 @@
   });
   document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.soldset) soldOpen = e.target.open; if (e.target.dataset && e.target.dataset.bigset) bigOpen = e.target.open; if (e.target.dataset && e.target.dataset.volset) volOpen = e.target.open; }, true);
 
+  const favOpen = new Set(); // rows whose chart is unfolded (survives redraws)
   function renderFav() {
     const el = document.getElementById('favBox'); if (!el || !state || view !== 'mod' || mod !== 'fav') return;
     const pick = favPick || !fav.length;
     const chips = !pick ? '' : favSources().map(g => `<small>${g.title}</small><div class="favchips">${g.list.map(x => `<button type="button" class="chip mini${fav.includes(x.k) ? ' active' : ''}${x.on ? '' : ' favoff'}" data-favk="${esc(x.k)}">${fav.includes(x.k) ? '★ ' : ''}${esc(x.name)}</button>`).join('')}</div>`).join('')
       + `<p class="favnote">${T('Бледные сейчас выключены – при выборе включатся сами.', 'Blasse sind in ihrem Modul ausgeschaltet.', 'Faded ones are switched off in their own module.')}</p>`;
     const items = favItems();
-    const rows = items.map(i => `<button type="button" class="favrow" data-favpo="${esc(i.sym)}" data-favdir="${i.dir}"><b class="${i.dir}">${i.dir === 'CALL' ? '▲' : '▼'} ${i.dir}</b><span>${esc(i.name)}<small>${esc(i.src)}${i.extra ? ' · ' + esc(i.extra) : ''}</small></span><em>${i.extra === '⚡' && i.end ? `<b class="rcd favcd" data-cd="${i.end}">${cdText(i.end)}</b>` : i.at ? ago(i.at) : ''}</em></button>`).join('')
+    const rows = items.map(i => { const fk = i.sym + '|' + i.src, ch = i.k && i.ki >= 0 && typeof patChart === 'function' ? patChart({ k: i.k, ki: i.ki, dir: i.dir === 'CALL' ? 'up' : 'down' }) : '', op = favOpen.has(fk); return `<div class="favitem"><div class="favln"><button type="button" class="favrow" data-favpo="${esc(i.sym)}" data-favdir="${i.dir}"><b class="${i.dir}">${i.dir === 'CALL' ? '▲' : '▼'} ${i.dir}</b><span>${esc(i.name)}<small>${esc(i.src)}${i.extra ? ' · ' + esc(i.extra) : ''}</small></span><em>${i.extra === '⚡' && i.end ? `<b class="rcd favcd" data-cd="${i.end}">${cdText(i.end)}</b>` : i.at ? ago(i.at) : ''}</em></button>${ch ? `<button type="button" class="favchev${op ? ' on' : ''}" data-favchev="${esc(fk)}" title="${T('График', 'Chart', 'Chart')}">▾</button>` : ''}</div>${ch && op ? `<div class="favchart">${ch}</div>` : ''}</div>`; }).join('')
       || `<p class="empty">${fav.length ? T('Сейчас по выбранному сигналов нет', 'Zurzeit keine Signale', 'No signals right now') : T('Отметьте выше, что отслеживать', 'Oben auswählen', 'Choose above what to watch')}</p>`;
     setHtml(el, `<button type="button" class="chip mini" data-favpick="1">⚙ ${pick && fav.length ? T('Готово', 'Fertig', 'Done') : T('Выбрать', 'Auswählen', 'Choose')} (${fav.length})</button>${chips}<div class="favlist">${rows}</div>`);
   }
@@ -203,6 +204,7 @@
       // 24.12.2026 (user): choosing a switched-off strategy / section in Favourites switches it on everywhere, no trip to its own section
       if (adding) { try { const mm = v.startsWith('pat:') ? mods().find(x => x.k === 'pat') : mods().find(x => x.k === v); if (mm && !mm.on) toggle(mm.k); } catch {} } try { localStorage.setItem('psFav', JSON.stringify(fav)); } catch {} renderFav(); return; }
     if (e.target.closest && e.target.closest('[data-favpick]')) { favPick = !favPick && !!fav.length; renderFav(); return; }
+    const cv = e.target.closest && e.target.closest('[data-favchev]'); if (cv) { const k = cv.dataset.favchev; favOpen.has(k) ? favOpen.delete(k) : favOpen.add(k); renderFav(); return; }
     const r = e.target.closest && e.target.closest('[data-favpo]');
     if (r && r.classList.contains('volrow')) { const l = ((state.vol && state.vol.top) || []).map(x => x.symbol), i = l.indexOf(r.dataset.favpo); volNav = i >= 0 ? { list: l, i } : null; }
     if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: mod === 'bigc' ? T('большая свеча', 'große Kerze', 'big candle') : mod === 'sold' ? T('три солдата', 'drei Soldaten', 'three soldiers') : T('избранное', 'Favorit', 'favourite'), sec: 60 });
