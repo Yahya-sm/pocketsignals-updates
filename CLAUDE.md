@@ -524,3 +524,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 25.12.2026 (user: too huge): search buttons smaller (auto width, min 150 px, height 40 px, font 14). Released as v1.0.363 after the user said «выпускай».
 - 25.12.2026 (user: still too big on the phone): search buttons 34 px high, padding 6/16, font 13, no min width. Released as v1.0.363 after the user said «выпускай».
 - 25.12.2026: REVERTED the 1-minute-only change of the search (the user never asked for it – he only asked whether the 5-minute expiry is confirmed; expiry may differ). Both models (1 and 5 min) are back.
+- 25.12.2026 (user: set no expiry at all): the search result rows no longer show an expiry (no «N мин»); the engine still computes it internally. Released as v1.0.364 after the user said «просто выпусти».
