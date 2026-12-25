@@ -1686,11 +1686,11 @@ class Engine extends EventEmitter {
       if (nowS - last > 125) continue; // only the candle that just closed
       const px = MLS.predictEx(c.slice(-300)); if (!px) continue; const p = px.p;
       const conf = Math.max(p, 1 - p), dir = p >= 0.5 ? 'CALL' : 'PUT';
-      if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last, why: px.why }; } // best of this candle round
-      const lc = conf >= thr ? MLS.levelCheck(c, dir) : null;
-      if (lc && lc.ok) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why, against: px.against, lvl: lc.lvl });
+      const lc = MLS.levelCheck(c, dir), needLv = this.settings.ml_level !== false; // 24.12.2026: «require a level» can be switched off in the block
+      if (!best || best.at !== last || conf > best.conf) { const cp = Math.round(conf * 1000) / 10; if (!best || best.at !== last || cp > best.conf) best = { symbol: a.symbol, name: a.name, dir, conf: cp, at: last, why: px.why, against: px.against, lv: !!(lc && lc.ok), lvl: lc && lc.lvl }; } // best of this candle round
+      if (conf >= thr && (!needLv || (lc && lc.ok))) all.push({ symbol: a.symbol, name: a.name, dir, conf: Math.round(conf * 1000) / 10, at: Date.now(), exp: px.h, why: px.why, against: px.against, lvl: lc.lvl });
     }
-    this.ml = { ...this.ml, pairs, tot, real, best, thr: Math.round(thr * 100) };
+    this.ml = { ...this.ml, pairs, tot, real, best, thr: Math.round(thr * 100), need: this.settings.ml_level !== false };
     if (all.length) { all.sort((x, y) => y.conf - x.conf); found = all[0]; this._mlStop(); this.ml = { ...this.ml, on: false, found, list: all }; } // all pairs that passed, best first
   }
   volState() {
