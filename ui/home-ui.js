@@ -114,7 +114,7 @@
     }
     return out;
   }
-  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : (mods().find(m => m.k === k) || { name: '' }).name;
+  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : k === 'ml' ? T('Поиск сигнала', 'Signalsuche', 'Find signal') : (mods().find(m => m.k === k) || { name: '' }).name;
 
   // Everything that can be a favourite: the modules, every pattern on its own, every strategy.
   function favSources() {
@@ -236,10 +236,11 @@
   document.addEventListener('toggle', e => { const k = e.target && e.target.dataset && e.target.dataset.spoil; if (!k) return; try { const o = JSON.parse(localStorage.getItem('psSpoil') || '{}'); o[k] = e.target.open; localStorage.setItem('psSpoil', JSON.stringify(o)); } catch {} }, true);
   function renderMl() {
     const el = document.getElementById('mlBox'); if (!el) return;
-    el.hidden = view !== 'home'; if (el.hidden) return;
+    const onMl = view === 'mod' && mod === 'ml'; el.hidden = !onMl; // 25.12.2026 (user): the search is a screen of its own
     const M = (state && state.ml) || { on: false, found: null }, thr = (M.thr || Math.round((Number(state && state.settings && state.settings.ml_thr) || 0.54) * 1000) / 10);
     const F = M.found, age = F ? Math.round((Date.now() - F.at) / 1000) : 0;
     if (F && F.at !== mlSeen) { mlSeen = F.at; if (Date.now() - F.at < 15000) { try { beep(F.dir === 'CALL' ? 'rise' : 'fall'); toast(`${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%`); } catch {} } }
+    if (!onMl) return;
     const MLN = { ret1: ['движение за 1 мин', 'Bewegung 1 Min', 'move 1 min', 'a'], ret2: ['движение за 2 мин', 'Bewegung 2 Min', 'move 2 min', 'a'], ret3: ['движение за 3 мин', 'Bewegung 3 Min', 'move 3 min', 'a'], ret5: ['движение за 5 мин', 'Bewegung 5 Min', 'move 5 min', 'a'], ret10: ['движение за 10 мин', 'Bewegung 10 Min', 'move 10 min', 'a'], ret20: ['движение за 20 мин', 'Bewegung 20 Min', 'move 20 min', 'a'], ret40: ['движение за 40 мин', 'Bewegung 40 Min', 'move 40 min', 'a'],
       body0: ['тело последней свечи', 'Körper letzte Kerze', 'last candle body', 'a'], uw0: ['верхняя тень последней', 'Oberschatten letzte', 'last upper wick', 'a'], lw0: ['нижняя тень последней', 'Unterschatten letzte', 'last lower wick', 'a'], body1: ['тело предыдущей', 'Körper vorherige', 'previous body', 'a'], uw1: ['верхняя тень предыдущей', 'Oberschatten vorherige', 'previous upper wick', 'a'], lw1: ['нижняя тень предыдущей', 'Unterschatten vorherige', 'previous lower wick', 'a'], body2: ['тело 3-й свечи', 'Körper 3. Kerze', '3rd candle body', 'a'], uw2: ['верхняя тень 3-й', 'Oberschatten 3.', '3rd upper wick', 'a'], lw2: ['нижняя тень 3-й', 'Unterschatten 3.', '3rd lower wick', 'a'],
       pos20: ['положение в диапазоне 20 свечей', 'Lage in 20-Kerzen-Spanne', 'position in 20-candle range', 'p'], rsi: ['RSI', 'RSI', 'RSI', 'p'], stoch: ['Stochastic', 'Stochastic', 'Stochastic', 'p'], dSMA20: ['цена от MA20', 'Kurs zu MA20', 'price vs MA20', 'a'], dSMA50: ['цена от MA50', 'Kurs zu MA50', 'price vs MA50', 'a'], atrRel: ['волатильность к обычной', 'Volatilität zu üblich', 'volatility vs usual', 'x'] };
@@ -259,7 +260,7 @@
       else h += `<div class="mlrow"><button type="button" class="chip" data-mlgo="1">${T('Найти сетап', 'Setup suchen', 'Find setup')}</button></div>`;
       h += `<div class="mlrow"><small>${T('Порог уверенности', 'Schwelle', 'Confidence')}</small>${stp}</div>`;
       h += `<div class="mlrow"><small>${T('Только у уровня', 'Nur am Level', 'Only at a level')}</small><button type="button" class="chip mini${lvOn ? ' active' : ''}" data-mllvl="1">${lvOn ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></div>`; }
-    setHtml(el, `<div class="mlb"><details data-spoil="ml"${spoilAttr('ml')}><summary><b>${T('Поиск сигнала', 'Signalsuche', 'Find signal')}</b>${M.on ? ' …' : F ? ` · ${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%` : ''}</summary>${h}</details></div>`);
+    setHtml(el, `<div class="mlb"><details data-spoil="ml"${onMl ? ' open' : spoilAttr('ml')}><summary><b>${T('Поиск сигнала', 'Signalsuche', 'Find signal')}</b>${M.on ? ' …' : F ? ` · ${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%` : ''}</summary>${h}</details></div>`);
   }
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('#mlBox [data-mlgo],#mlBox [data-mlstop],#mlBox [data-mlthr],#mlBox [data-mlopen],#mlBox [data-mllvl]'); if (!b) return;
@@ -306,8 +307,9 @@
   function renderCards() {
     const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
     const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
+    const MLs = state.ml || {}, MF = MLs.found, mlCard = `<button type="button" class="hcard${MF ? ' hot' : MLs.on ? '' : ' cold'}" data-hmod="ml"><span class="hh"><i>⌖</i><b>${esc(nameOf('ml'))}</b></span><small>${MLs.on ? T('ищу…', 'suche…', 'searching…') : MF ? T('найдено', 'gefunden', 'found') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${esc(MF ? `${MF.name} ${MF.dir === 'CALL' ? '▲' : '▼'} ${MF.conf}%` : ' ')}</small></button>`;
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
-    setHtml(el, favCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+    setHtml(el, favCard + mlCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : ''));
   }
@@ -320,7 +322,7 @@
       ${mod.startsWith('strat:') || mod === 'stairs' || mod === 'sold' || mod === 'bigc' ? (() => { const on = mod === 'bigc' ? !!(state.patRadar && state.patRadar.bigc && state.patRadar.bigc.on) : mod === 'sold' ? !!(state.patRadar && state.patRadar.sold && state.patRadar.sold.on) : mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
-      ${mod === 'fav' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
+      ${mod === 'fav' || mod === 'ml' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
   }
   function showSection(id) {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === id));
@@ -330,7 +332,7 @@
   function apply() {
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
-    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc', 'ml'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
     if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
       try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}
@@ -339,7 +341,7 @@
       showSection('screener');
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
-    renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
+    renderBar(); renderCards(); renderVol(); renderMl(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
     try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
