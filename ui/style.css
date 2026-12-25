@@ -1116,7 +1116,7 @@ body.v-mod.m-ml #stats { display: flex !important; }
 body.m-ml #labTop, body.m-ml #claudeBox, body.m-ml #homeCards, body.m-ml #favBox, body.m-ml #soldBox, body.m-ml #bigBox, body.m-ml #volBox, body.m-ml #radar, body.m-ml #mtfBox,
 body.m-ml #live, body.m-ml #liveEmpty, body.m-ml #labWait, body.m-ml #labNoSig, body.m-ml #labSide, body.m-ml .dirrow, body.m-ml #newPill, body.m-ml #selBox, body.m-ml #watchBox, body.m-ml #loginBox { display: none !important; }
 /* 25.12.2026 (user): the search buttons look like real buttons – bright, full width, easy to hit on the phone */
-#mlBox .mlrow > .chip[data-mlgo], #mlBox .mlrow > .chip[data-mlstop] { display: block; width: 100%; min-height: 52px; padding: 14px 16px; border: 0; border-radius: 14px; font-size: 17px; font-weight: 800; letter-spacing: .2px; cursor: pointer; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+#mlBox .mlrow > .chip[data-mlgo], #mlBox .mlrow > .chip[data-mlstop] { display: inline-block; width: auto; min-width: 0; min-height: 34px; padding: 6px 16px; border: 0; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 #mlBox .mlrow > .chip[data-mlgo] { background: linear-gradient(180deg, #4f9bff, #2b6fe0); }
 #mlBox .mlrow > .chip[data-mlstop] { background: linear-gradient(180deg, #ef5a5a, #c93a3a); }
 #mlBox .mlrow > .chip[data-mlgo]:active, #mlBox .mlrow > .chip[data-mlstop]:active { transform: translateY(1px); filter: brightness(.92); }
