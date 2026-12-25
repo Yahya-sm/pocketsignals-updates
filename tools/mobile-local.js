@@ -21,6 +21,7 @@ window.LocalEngine = {
         return { ok: engine.openOnPocketOption(symbol, msg.tf), symbol, name: asset ? asset.name : symbol };
       }
       case 'tfdirs': return { ok: true, tfd: engine.tfDirs(msg.symbol), name: (engine.assets.get(msg.symbol) || {}).name };
+      case 'favCandles': return { ok: true, k: engine.favCandles(msg.symbol) };
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };

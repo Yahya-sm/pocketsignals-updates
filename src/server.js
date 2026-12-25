@@ -58,6 +58,7 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
         if (!fromDesktop || !engine.po.ssid) return { ok: false };
         return { ok: true, code: engine.po.ssid };
       case 'login': if (onOpenPO && fromDesktop) onOpenPO(null, null); return { ok: true }; // open the PocketOption window to log in
+      case 'favCandles': return { ok: true, k: engine.favCandles(msg.symbol) };
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };

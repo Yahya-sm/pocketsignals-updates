@@ -1128,3 +1128,4 @@ body.m-ml #live, body.m-ml #liveEmpty, body.m-ml #labWait, body.m-ml #labNoSig, 
 .favchev { flex: 0 0 34px; border: 1px solid rgba(128,128,128,.25); border-radius: 10px; background: transparent; color: inherit; font-size: 15px; opacity: .75; padding: 0; }
 .favchev.on { background: rgba(127,127,127,.15); opacity: 1; }
 .favchart { margin-top: 4px; } .favchart .pchart { display: block; width: 100%; height: 100px; background: rgba(127,127,127,.06); border-radius: 8px; }
+.favtfs { display: flex; gap: 4px; margin-bottom: 4px; } .favtfs button { flex: 1; padding: 4px 0; font-size: 12px; border: 1px solid rgba(128,128,128,.25); border-radius: 8px; background: transparent; color: inherit; } .favtfs button.on { background: rgba(79,155,255,.25); border-color: rgba(79,155,255,.6); font-weight: 700; }

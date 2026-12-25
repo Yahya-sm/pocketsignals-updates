@@ -1553,6 +1553,7 @@ class Engine extends EventEmitter {
 
   // 22.11.2026 (user: patterns must be fresh on M1): the stored candles come from the history, which ends ~5 min before now;
   // the newest closed minutes are rebuilt from the live prices here (like the strategies get them). Null = no fresh data.
+  favCandles(sym) { const c = this._freshM1(sym) || this.candles.get(sym); return c ? c.slice(-320).map(q => [q.time, q.open, q.high, q.low, q.close]) : []; } // 25.12.2026: M1 for the favourites chart (TF choice)
   _freshM1(sym) {
     const base = this.candles.get(sym); if (!base || !base.length) return null;
     const nowS = this.poNow() / 1000, nowMin = Math.floor(nowS / 60) * 60;
