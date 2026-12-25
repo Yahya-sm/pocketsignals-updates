@@ -1105,3 +1105,7 @@ body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labW
 .volbox details > summary, .mlb details > summary { cursor: pointer; list-style: none; } .volbox details > summary::-webkit-details-marker, .mlb details > summary::-webkit-details-marker { display: none; }
 .volbox details > summary::before, .mlb details > summary::before { content: '▸ '; color: var(--muted); } .volbox details[open] > summary::before, .mlb details[open] > summary::before { content: '▾ '; }
 .volbox details > *:not(summary), .mlb details > *:not(summary) { margin-top: 6px; } .mlb details[open] { display: flex; flex-direction: column; gap: 6px; }
+/* 25.12.2026: threshold stepper of the signal search (-1 / -0.1 / +0.1 / +1) */
+#mlBox .zstp { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--card); }
+#mlBox .zstp button { min-width: 34px; height: 28px; border: 0; background: transparent; color: var(--text); font-size: 12px; font-weight: 700; padding: 0 6px; cursor: pointer; }
+#mlBox .zstp b { min-width: 50px; text-align: center; color: var(--text); font-size: 13px; }

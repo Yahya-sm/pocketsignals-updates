@@ -56,7 +56,8 @@ const newer = (a, b) => { // is version a newer than b?
 async function checkOnline(repo, current, ext = '.signalupdate') {
   if (!repo) return { ok: false, error: 'update_norepo' };
   try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=15`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'PocketSignals' } });
+    // 25.12.2026 (user: «проверка …» hangs forever): a request that gets no answer is cut after 20 s
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=15`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'PocketSignals' }, signal: AbortSignal.timeout(20000) });
     if (r.status === 404) return { ok: true, current, latest: null, available: false };
     if (!r.ok) return { ok: false, error: 'update_offline', detail: 'GitHub ' + r.status };
     const rel = (await r.json()).find(x => !x.draft && (x.assets || []).some(a => a.name.endsWith(ext)));
@@ -72,7 +73,7 @@ async function checkOnline(repo, current, ext = '.signalupdate') {
 // Downloads the release's update file and applies it.
 async function installOnline(url, appDir) {
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'PocketSignals' }, redirect: 'follow' });
+    const r = await fetch(url, { headers: { 'User-Agent': 'PocketSignals' }, redirect: 'follow', signal: AbortSignal.timeout(120000) });
     if (!r.ok) return { ok: false, error: 'update_offline', detail: 'Download ' + r.status };
     const file = path.join(os.tmpdir(), `pocketsignals-${Date.now()}.signalupdate`);
     fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));

@@ -237,7 +237,7 @@
   function renderMl() {
     const el = document.getElementById('mlBox'); if (!el) return;
     el.hidden = view !== 'home'; if (el.hidden) return;
-    const M = (state && state.ml) || { on: false, found: null }, thr = (M.thr || Math.round((Number(state && state.settings && state.settings.ml_thr) || 0.54) * 100));
+    const M = (state && state.ml) || { on: false, found: null }, thr = (M.thr || Math.round((Number(state && state.settings && state.settings.ml_thr) || 0.54) * 1000) / 10);
     const F = M.found, age = F ? Math.round((Date.now() - F.at) / 1000) : 0;
     if (F && F.at !== mlSeen) { mlSeen = F.at; if (Date.now() - F.at < 15000) { try { beep(F.dir === 'CALL' ? 'rise' : 'fall'); toast(`${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%`); } catch {} } }
     const MLN = { ret1: ['движение за 1 мин', 'Bewegung 1 Min', 'move 1 min', 'a'], ret2: ['движение за 2 мин', 'Bewegung 2 Min', 'move 2 min', 'a'], ret3: ['движение за 3 мин', 'Bewegung 3 Min', 'move 3 min', 'a'], ret5: ['движение за 5 мин', 'Bewegung 5 Min', 'move 5 min', 'a'], ret10: ['движение за 10 мин', 'Bewegung 10 Min', 'move 10 min', 'a'], ret20: ['движение за 20 мин', 'Bewegung 20 Min', 'move 20 min', 'a'], ret40: ['движение за 40 мин', 'Bewegung 40 Min', 'move 40 min', 'a'],
@@ -248,7 +248,7 @@
     const mlLvl = x => x.lvl ? `<small>${T('от уровня', 'am Level', 'at level')}: ${x.lvl.tf} ${x.lvl.kind === 'sup' ? T('поддержка', 'Unterstützung', 'support') : T('сопротивление', 'Widerstand', 'resistance')} ${x.lvl.v}</small>` : '';
     const mlAg = x => { const t = mlWhyL(x.against); return t ? `<small>${T('против', 'dagegen', 'against')}: ${t}</small>` : ''; };
     const lvOn = M.need !== false;
-    const stp = `<span class="zstp"><button data-mlthr="-1">−</button><b>${thr}%</b><button data-mlthr="1">+</button></span>`;
+    const stp = `<span class="zstp"><button data-mlthr="-1">−1</button><button data-mlthr="-0.1">−0.1</button><b>${Number(thr).toFixed(1)}%</b><button data-mlthr="0.1">+0.1</button><button data-mlthr="1">+1</button></span>`;
     let h = '';
     if (M.on) h += `<small>${T('Ищу сетап по всем парам… проверено пар', 'Suche läuft… geprüfte Paare', 'Searching… pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${T('лучшая сейчас', 'aktuell beste', 'best now')}: ${esc(M.best.name)} ${M.best.dir === 'CALL' ? '▲' : '▼'} ${M.best.conf}% · ${M.best.conf >= (M.thr || 54) ? T('уверенность проходит порог', 'Schwelle erreicht', 'passes the threshold') : T('ниже порога', 'unter Schwelle', 'below threshold')} · ${M.best.lv ? T('у уровня', 'am Level', 'at a level') : T('нет уровня', 'kein Level', 'no level')}` : ''}</small>${M.best && mlWhy(M.best) ? `<small>${T('индикаторы', 'Indikatoren', 'indicators')}: ${mlWhy(M.best)}</small>` : ''}<div class="mlrow"><button type="button" class="chip" data-mlstop="1">${T('Стоп', 'Stopp', 'Stop')}</button></div>`;
     else {
@@ -266,7 +266,7 @@
     if (b.dataset.mlgo) { state.ml = { on: true, pairs: 0, best: null, found: null }; call({ action: 'ml_start' }); }
     else if (b.dataset.mlstop) { state.ml = { ...(state.ml || {}), on: false }; call({ action: 'ml_stop' }); }
     else if (b.dataset.mllvl) { const v = !(state.ml && state.ml.need !== false); state.ml = { ...(state.ml || {}), need: v }; call({ action: 'settings', patch: { ml_level: v } }); }
-    else if (b.dataset.mlthr) { const v = Math.min(62, Math.max(52, Math.round(Number((state.ml && state.ml.thr) || Number(state.settings.ml_thr) * 100 || 54)) + Number(b.dataset.mlthr))); state.settings.ml_thr = v / 100; if (state.ml) state.ml = { ...state.ml, thr: v }; call({ action: 'settings', patch: { ml_thr: v / 100 } }); }
+    else if (b.dataset.mlthr) { const v = Math.round(Math.min(62, Math.max(50.5, Number((state.ml && state.ml.thr) || Number(state.settings.ml_thr) * 100 || 54) + Number(b.dataset.mlthr))) * 10) / 10; state.settings.ml_thr = v / 100; if (state.ml) state.ml = { ...state.ml, thr: v }; call({ action: 'settings', patch: { ml_thr: v / 100 } }); }
     else if (b.dataset.mlopen) { const Ls = state.ml && (state.ml.list || (state.ml.found ? [state.ml.found] : [])), F = Ls && Ls[Number(b.dataset.mlopen) || 0]; if (F && window.scrOpenPair) window.scrOpenPair(F.symbol, { dir: F.dir, note: T('поиск сигнала', 'Signalsuche', 'find signal') + ' ' + F.conf + '%', sec: 300, since: F.at }); }
     renderMl();
   });
