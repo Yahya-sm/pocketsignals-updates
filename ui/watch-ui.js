@@ -6,7 +6,7 @@
   const L = () => (typeof LANG !== 'undefined' ? LANG : 'ru');
   const T = (r, d, e) => L() === 'de' ? d : L() === 'en' ? e : r;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const cfg = { n: 4, tf: 1, pin: [], ind: ['ema'], sonar: true };
+  const cfg = { n: 4, tf: 1, pin: [], ind: ['ema'], sonar: true, snd: false, lv: true };
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('psObs') || '{}')); } catch {}
   const save = () => { try { localStorage.setItem('psObs', JSON.stringify(cfg)); } catch {} };
   let rows = [], series = {}, shown = [], big = null, picked = [], menuOpen = false, busy = false, lastHtml = '', popSym = null, restAll = false, miniOpen = [];
@@ -41,7 +41,9 @@
     const W = 300, N = o.cnt, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
     const panels = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).slice(0, o.maxPn), ov = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'ov'));
     const HP = 34, Hm = o.h, H = Hm + panels.length * (HP + 4), P = 6, cw = (W - 4) / n;
-    let lo = Infinity, hi = -Infinity; for (const x of vis) { lo = Math.min(lo, x[3]); hi = Math.max(hi, x[2]); } const sp = hi - lo || hi * 1e-4 || 1; lo -= sp * 0.05; hi += sp * 0.05;
+    let lo = Infinity, hi = -Infinity; for (const x of vis) { lo = Math.min(lo, x[3]); hi = Math.max(hi, x[2]); } let sp = hi - lo || hi * 1e-4 || 1; const LV = []; // leg levels (start / extreme / break) from the sonar row – only when they are close to the visible range
+    if (o.lv) for (const [v, k] of [[o.lv.start, 'st'], [o.lv.ext, 'ex'], [o.lv.brk, 'br']]) if (v > 0 && v > lo - sp * 0.6 && v < hi + sp * 0.6) LV.push([v, k]);
+    for (const [v] of LV) { lo = Math.min(lo, v); hi = Math.max(hi, v); } sp = hi - lo || sp; lo -= sp * 0.05; hi += sp * 0.05;
     const y = v => P + (hi - v) / (hi - lo) * (Hm - 2 * P), X = i => 2 + i * cw + cw / 2, cl = all.map(x => x[4]);
     let s = ''; for (let g = 1; g < 5; g++) s += `<line x1="0" x2="${W}" y1="${(Hm / 5 * g).toFixed(1)}" y2="${(Hm / 5 * g).toFixed(1)}" stroke="rgba(127,127,127,.14)"/>`;
     vis.forEach((x, i) => { const up = x[4] >= x[1], col = up ? '#26c281' : '#ef5361', t = y(Math.max(x[1], x[4])), bh = Math.max(1, y(Math.min(x[1], x[4])) - t);
@@ -51,6 +53,8 @@
     if (ov.includes('sma')) s += polyline(sl(sma(cl, 50)), xi, y, '#f0b429');
     if (ov.includes('bb')) { const B = bb(cl, 20); s += polyline(sl(B.u), xi, y, '#9aa6b8', 1) + polyline(sl(B.l), xi, y, '#9aa6b8', 1) + polyline(sl(B.m), xi, y, '#6b7685'); }
     if (ov.includes('st')) { const S = supertrend(all, 10, 3), ln = sl(S.line), dr = sl(S.dir); s += polyline(ln.map((v, i) => dr[i] === 1 ? v : null), xi, y, '#26c281') + polyline(ln.map((v, i) => dr[i] === -1 ? v : null), xi, y, '#ef5361'); }
+    for (const [v, k] of LV) { const yy = y(v).toFixed(1), col = k === 'br' ? '#f0b429' : k === 'ex' ? (o.lv.dir === 'up' ? '#3ddc97' : '#ff6b7a') : '#8a94a6', lab = k === 'br' ? 'слом' : k === 'ex' ? (o.lv.dir === 'up' ? 'макс' : 'мин') : 'старт';
+      s += `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="${col}" stroke-width="1" stroke-dasharray="${k === 'st' ? '1 4' : '5 3'}" opacity=".85"/><text x="3" y="${(+yy - 2).toFixed(1)}" font-size="8" fill="${col}">${lab}</text>`; }
     const lc = vis[n - 1][4], lcol = lc >= vis[n - 1][1] ? '#26c281' : '#ef5361';
     s += `<line x1="0" x2="${W}" y1="${y(lc).toFixed(1)}" y2="${y(lc).toFixed(1)}" stroke="${lcol}" stroke-dasharray="2 3"/>`;
     if (o.sig) { const up = o.sig === 'up', ay = up ? y(vis[n - 1][3]) + 4 : y(vis[n - 1][2]) - 4, ac = up ? '#3ddc97' : '#ff6b7a', lx = X(n - 1); s += `<path d="M${lx.toFixed(1)} ${ay.toFixed(1)} l-6 ${up ? 9 : -9} h12 z" fill="${ac}"/>`; }
@@ -83,11 +87,17 @@
       out.push(r.symbol); }
     return out.slice(0, n);
   }
+  // sound for a NEW leg (confirmed / running) on any pair; first poll only remembers, nothing sounds
+  let seen = null, aCtx = null;
+  function beep(up) { try { aCtx = aCtx || new (window.AudioContext || window.webkitAudioContext)(); const t = aCtx.currentTime;
+    [up ? [660, 880] : [660, 440]].forEach(fr => fr.forEach((f, i) => { const o = aCtx.createOscillator(), g = aCtx.createGain(); o.frequency.value = f; o.connect(g); g.connect(aCtx.destination); g.gain.setValueAtTime(0.0001, t + i * 0.16); g.gain.exponentialRampToValueAtTime(0.18, t + i * 0.16 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.16 + 0.15); o.start(t + i * 0.16); o.stop(t + i * 0.16 + 0.16); })); } catch {} }
+  function ping() { const now = {}; let hit = null; for (const r of rows) { if (!r.pings || !['confirmed', 'running'].includes(r.state)) continue; const k = r.dir + ':' + r.start; now[r.symbol] = k; if (seen && seen[r.symbol] !== k) hit = hit || r; }
+    seen = now; if (hit && cfg.snd) beep(hit.dir === 'up'); }
   async function poll() {
     if (busy || !document.body.classList.contains('m-obs') || typeof call !== 'function') return; busy = true;
     try {
       const feed = window.__obsFeed; let r = feed ? feed() : await call({ action: 'watch', syms: [...new Set(shown.concat(big ? [big] : [], miniOpen))].slice(0, 12), tf: cfg.tf });
-      if (!r || !r.ok) { busy = false; return; } rows = r.rows || []; series = r.series || {};
+      if (!r || !r.ok) { busy = false; return; } rows = r.rows || []; series = r.series || {}; ping();
       const ns = pickShown(); const need = ns.some(s => !series[s]); shown = ns;
       if (need && !feed) { const r2 = await call({ action: 'watch', syms: shown, tf: cfg.tf }); if (r2 && r2.ok) series = r2.series || {}; }
       if (miniOpen.some(s => !series[s]) && !feed) { const r3 = await call({ action: 'watch', syms: [...new Set(shown.concat(miniOpen))].slice(0, 12), tf: cfg.tf }); if (r3 && r3.ok) series = r3.series || {}; }
@@ -98,10 +108,22 @@
 
   // ---------- html ----------
   function cdTxt() { const s = 60 - Math.floor((Date.now() / 1000 + ((typeof state !== 'undefined' && state && state.skew) || 0)) % 60); return `0:${String(s).padStart(2, '0')}`; }
+  // Wide window (PC, maximised): the charts fill the free height instead of leaving an empty strip below.
+  // Chart height in viewBox units (viewBox is 300 wide): free height of a cell * 300 / chart width, minus the indicator panels.
+  function fitH(mode, panels) {
+    const W = window.innerWidth, Hh = window.innerHeight; if (W < 860 || Hh < 560) return 0;
+    const sonarW = W >= 1400 ? 400 : 330, availH = Hh - 330, gw = W - 24 - sonarW - 10;
+    let cols, rows, cw, ch;
+    if (mode === 'b') { cols = 1; rows = 1; cw = gw - 190 - 10; ch = availH - 12; }
+    else if (mode === 's') return 0;
+    else { cols = cfg.n === 6 ? 3 : 2; rows = cfg.n === 2 ? 1 : 2; cw = (gw - (cols - 1) * 6) / cols; ch = (availH - (rows - 1) * 6) / rows; }
+    const px = ch - 40 - panels * 40, wpx = cw - 8 - 52; if (px < 90 || wpx < 120) return 0;
+    return Math.max(110, Math.min(520, Math.round(px * 300 / wpx)));
+  }
   function cell(sym, mode) { // mode: 'g' grid, 'b' big, 's' side
     const r = rows.find(x => x.symbol === sym), q = series[sym]; if (!r) return '';
     const sig = sigOf(r), isBig = mode === 'b', cnt = isBig ? 70 : mode === 's' ? 28 : cfg.n <= 4 ? 38 : 44;
-    const ch = q && q.length > 3 ? chart(q, { cnt, h: isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150, ind: cfg.ind, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig }) : { svg: '', scale: [] };
+    const ch = q && q.length > 3 ? chart(q, { cnt, h: fitH(mode, isBig ? Math.min(3, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length) : mode === 's' ? 0 : Math.min(cfg.n <= 4 ? 2 : 1, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length)) || (isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150), ind: cfg.ind, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig, lv: cfg.lv && mode !== 's' && r.pings && r.start ? { start: r.start, ext: r.ext, brk: r.brk, dir: r.dir } : null }) : { svg: '', scale: [] };
     const up = r.ch5 >= 0, pn = cfg.pin.includes(sym);
     return `<div class="oc ${mode}${sig ? ' sig' + (sig === 'up' ? 'u' : 'd') : ''}${popSym === sym ? ' pop' : ''}" data-osym="${esc(sym)}">
       <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? (r.price ? fmt(r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
@@ -130,6 +152,7 @@
     const el = document.getElementById('obsBox'); if (!el || !document.body.classList.contains('m-obs')) return;
     if (Date.now() < touchUntil) { lastHtml = ''; return; }
     const bar = `<div class="obs-top"><div class="oseg">${[2, 4, 6].map(n => `<button type="button" class="${cfg.n === n ? 'on' : ''}" data-on="${n}">${n}</button>`).join('')}</div><div class="oseg">${TFS.map(t => `<button type="button" class="${cfg.tf === t ? 'on' : ''}" data-otf="${t}">M${t}</button>`).join('')}</div>
+      <button type="button" class="obtn${cfg.snd ? ' on' : ''}" data-osnd="1" title="${T('Звук при новом сигнале', 'Ton bei neuem Signal', 'Sound on new signal')}">${cfg.snd ? '🔔' : '🔕'}</button><button type="button" class="obtn${cfg.lv ? ' on' : ''}" data-olv="1" title="${T('Уровни: старт, максимум, слом', 'Level: Start, Extrem, Bruch', 'Levels: start, extreme, break')}">≡</button>
       <button type="button" class="obtn wide${menuOpen ? ' on' : ''}" data-omenu="1">${T('Индикаторы', 'Indikatoren', 'Indicators')} ${cfg.ind.length ? cfg.ind.length : ''} ▾</button></div>
       ${menuOpen ? `<div class="omenu">${INDS.map(([k, nm, ty]) => `<label><input type="checkbox" data-oind="${k}"${cfg.ind.includes(k) ? ' checked' : ''}> ${nm}<small>${ty === 'ov' ? T('на графике', 'im Chart', 'on chart') : T('под графиком', 'unter dem Chart', 'below')}</small></label>`).join('')}<small class="onote">${T('Объёма у PocketOption нет – индикаторов по объёму (MFI, Volume Profile) нет.', 'PocketOption hat kein Volumen.', 'PocketOption has no volume.')}</small></div>` : ''}`;
     let g;
@@ -149,6 +172,8 @@
     let b;
     if ((b = q('[data-on]'))) { cfg.n = +b.dataset.on; save(); picked = picked.slice(0, cfg.n); shown = pickShown(); lastHtml = ''; return render(); }
     if ((b = q('[data-otf]'))) { cfg.tf = +b.dataset.otf; save(); series = {}; lastHtml = ''; render(); return poll(); }
+    if (q('[data-osnd]')) { cfg.snd = !cfg.snd; save(); if (cfg.snd) beep(true); lastHtml = ''; return render(); }
+    if (q('[data-olv]')) { cfg.lv = !cfg.lv; save(); lastHtml = ''; return render(); }
     if (q('[data-omenu]')) { menuOpen = !menuOpen; lastHtml = ''; return render(); }
     if ((b = q('[data-oind]'))) { const k = b.dataset.oind; cfg.ind = cfg.ind.includes(k) ? cfg.ind.filter(x => x !== k) : [...cfg.ind, k]; save(); lastHtml = ''; return render(); }
     if ((b = q('[data-opin]'))) { const s = b.dataset.opin; cfg.pin = cfg.pin.includes(s) ? cfg.pin.filter(x => x !== s) : [...cfg.pin, s]; save(); lastHtml = ''; return render(); }
@@ -162,5 +187,6 @@
   setInterval(() => document.querySelectorAll('#obsBox .ocd').forEach(x => { x.textContent = cdTxt(); }), 1000);
   setInterval(poll, 2000);
   new MutationObserver(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); poll(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); } }, 150); });
   window.obsRender = render;
 })();
