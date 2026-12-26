@@ -126,7 +126,7 @@
     const ch = q && q.length > 3 ? chart(q, { cnt, h: fitH(mode, isBig ? Math.min(3, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length) : mode === 's' ? 0 : Math.min(cfg.n <= 4 ? 2 : 1, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length)) || (isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150), ind: cfg.ind, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig, lv: cfg.lv && mode !== 's' && r.pings && r.start ? { start: r.start, ext: r.ext, brk: r.brk, dir: r.dir } : null }) : { svg: '', scale: [] };
     const up = r.ch5 >= 0, pn = cfg.pin.includes(sym);
     return `<div class="oc ${mode}${sig ? ' sig' + (sig === 'up' ? 'u' : 'd') : ''}${popSym === sym ? ' pop' : ''}" data-osym="${esc(sym)}">
-      <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? (r.price ? fmt(r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
+      <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? ((q && q.length ? q[q.length - 1][4] : r.price) ? fmt(q && q.length ? q[q.length - 1][4] : r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
         <button type="button" class="obtn${pn ? ' on' : ''}" data-opin="${esc(sym)}" title="${T('Закрепить', 'Anheften', 'Pin')}">${pn ? '★' : '☆'}</button><button type="button" class="obtn" data-opo="${esc(sym)}" data-odir="${sig === 'down' ? 'PUT' : 'CALL'}" title="${T('Открыть график PocketOption', 'PocketOption öffnen', 'Open PocketOption')}">↗</button>${isBig ? `<button type="button" class="obtn" data-oclose="1" title="${T('Свернуть', 'Zuklappen', 'Collapse')}">×</button>` : ''}</div>
       ${sig && mode !== 's' ? `<button type="button" class="obadge ${sig === 'up' ? 'u' : 'd'}" data-opo="${esc(sym)}" data-odir="${sig === 'up' ? 'CALL' : 'PUT'}">${sig === 'up' ? 'CALL' : 'PUT'}${isBig ? ' · ' + stLabel(r.state) + (r.pings > 1 ? ' #' + r.pings : '') : ''} · <span class="ocd">${cdTxt()}</span> ›</button>` : ''}
       ${sig && isBig ? `<button type="button" class="otrade ${sig === 'up' ? 'u' : 'd'}" data-opo="${esc(sym)}" data-odir="${sig === 'up' ? 'CALL' : 'PUT'}">${T('Открыть PocketOption', 'PocketOption öffnen', 'Open PocketOption')} · ${sig === 'up' ? 'CALL' : 'PUT'}</button>` : ''}
@@ -185,7 +185,7 @@
     if ((b = q('.oc[data-osym]'))) { const s = b.dataset.osym; big = big === s ? null : s; popSym = big; lastHtml = ''; if (big && !series[s]) poll(); return render(); }
   });
   setInterval(() => document.querySelectorAll('#obsBox .ocd').forEach(x => { x.textContent = cdTxt(); }), 1000);
-  setInterval(poll, 2000);
+  setInterval(poll, 1000);
   new MutationObserver(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); poll(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); } }, 150); });
   window.obsRender = render;

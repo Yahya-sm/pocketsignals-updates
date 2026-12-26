@@ -1192,3 +1192,11 @@ button.obadge { border: 0; cursor: pointer; font-family: inherit; } button.obadg
 .osm { padding: 2px 4px 6px; background: rgba(127,127,127,.06); border-bottom: 1px solid #1a2230; } .osm svg { display: block; width: 100%; height: auto; }
 .osh + .onote { display: block; font-size: 10px; opacity: .6; margin: 0 0 4px; } .ost { cursor: pointer; }
 @media (min-width: 860px) { body.m-obs { max-width: none; } }
+/* 26.12.2026: wide window – use the whole screen, sonar stretches to the chart height */
+@media (min-width: 860px) {
+  body.m-obs, body.m-obs main, body.m-obs #obsBox { max-width: none; width: 100%; }
+  .obs-sonar { max-height: calc(100vh - 330px); min-height: 360px; }
+  .obs-main > :first-child { min-width: 0; }
+}
+@media (min-width: 1400px) { .obs-sonar { width: 400px; } }
+body.m-obs main > section.tab { max-width: none; } body.m-obs .labgrid { display: block; } body.m-obs .labmain { width: 100%; }

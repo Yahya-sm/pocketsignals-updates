@@ -1580,7 +1580,8 @@ class Engine extends EventEmitter {
   }
   // M1 candles of a pair aggregated to tf minutes: [time, o, h, l, c], last `cnt`.
   watchSeries(sym, tf, cnt) {
-    const c = this._freshM1(sym) || this.candles.get(sym); if (!c) return [];
+    // 26.12.2026 (user): the charts must be LIVE – the still-forming candle is included (built from the live prices), so it moves with every tick
+    const base = this.candles.get(sym); let c = base && base.length ? this._withLive(sym, base, 60) : null; if (!c || !c.length) c = this._freshM1(sym) || base; if (!c) return [];
     const sec = Math.max(1, +tf || 1) * 60, out = [];
     for (const k of c) { const b = Math.floor(k.time / sec) * sec, q = out[out.length - 1]; if (q && q[0] === b) { q[2] = Math.max(q[2], k.high); q[3] = Math.min(q[3], k.low); q[4] = k.close; } else out.push([b, k.open, k.high, k.low, k.close]); }
     return out.slice(-(cnt || 100));

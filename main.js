@@ -319,7 +319,8 @@ app.whenReady().then(async () => {
     if (cmd === 'close') win.close();
     if (cmd === 'full') { // 26.12.2026 (user): whole-screen window (work area) and back; not on top while big, so PocketOption can be reached
       if (fullPrev) { win.setBounds(fullPrev.b); win.setAlwaysOnTop(fullPrev.top, 'screen-saver'); fullPrev = null; }
-      else { fullPrev = { b: win.getBounds(), top: win.isAlwaysOnTop() }; win.setAlwaysOnTop(false); win.setBounds(screen.getDisplayMatching(fullPrev.b).workArea); }
+      else { fullPrev = { b: win.getBounds(), top: win.isAlwaysOnTop() }; const wa = screen.getDisplayMatching(fullPrev.b).workArea; win.setAlwaysOnTop(false); win.setResizable(true); win.setMinimumSize(320, 480);
+        win.setBounds(wa); setTimeout(() => { if (win && fullPrev) win.setBounds(wa); }, 200); } // second call: Windows sometimes ignores the first one on a transparent window
     }
     if (cmd === 'pin') { const on = !win.isAlwaysOnTop(); win.setAlwaysOnTop(on, 'screen-saver'); win.webContents.send('pinned', on); }
     if (cmd === 'opacity') { const o = win.getOpacity(); win.setOpacity(o > 0.9 ? 0.85 : o > 0.7 ? 0.65 : 1); }
