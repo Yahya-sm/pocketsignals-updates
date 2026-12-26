@@ -106,7 +106,8 @@
     return `<div class="oc ${mode}${sig ? ' sig' + (sig === 'up' ? 'u' : 'd') : ''}${popSym === sym ? ' pop' : ''}" data-osym="${esc(sym)}">
       <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? (r.price ? fmt(r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
         <button type="button" class="obtn${pn ? ' on' : ''}" data-opin="${esc(sym)}" title="${T('Закрепить', 'Anheften', 'Pin')}">${pn ? '★' : '☆'}</button><button type="button" class="obtn" data-opo="${esc(sym)}" data-odir="${sig === 'down' ? 'PUT' : 'CALL'}" title="${T('Открыть график PocketOption', 'PocketOption öffnen', 'Open PocketOption')}">↗</button>${isBig ? `<button type="button" class="obtn" data-oclose="1" title="${T('Свернуть', 'Zuklappen', 'Collapse')}">×</button>` : ''}</div>
-      ${sig && mode !== 's' ? `<div class="obadge ${sig === 'up' ? 'u' : 'd'}">${sig === 'up' ? 'CALL' : 'PUT'}${isBig ? ' · ' + stLabel(r.state) + (r.pings > 1 ? ' #' + r.pings : '') : ''} · <span class="ocd">${cdTxt()}</span></div>` : ''}
+      ${sig && mode !== 's' ? `<button type="button" class="obadge ${sig === 'up' ? 'u' : 'd'}" data-opo="${esc(sym)}" data-odir="${sig === 'up' ? 'CALL' : 'PUT'}">${sig === 'up' ? 'CALL' : 'PUT'}${isBig ? ' · ' + stLabel(r.state) + (r.pings > 1 ? ' #' + r.pings : '') : ''} · <span class="ocd">${cdTxt()}</span> ›</button>` : ''}
+      ${sig && isBig ? `<button type="button" class="otrade ${sig === 'up' ? 'u' : 'd'}" data-opo="${esc(sym)}" data-odir="${sig === 'up' ? 'CALL' : 'PUT'}">${T('Открыть PocketOption', 'PocketOption öffnen', 'Open PocketOption')} · ${sig === 'up' ? 'CALL' : 'PUT'}</button>` : ''}
       <div class="ocb"><div class="ocv">${ch.svg || `<p class="empty">${T('нет свечей', 'keine Kerzen', 'no candles')}</p>`}</div>${mode === 's' ? '' : `<div class="osc">${(ch.scale || []).map(v => `<span>${v}</span>`).join('')}</div>`}</div>
       ${ch.pLab && mode !== 's' ? `<div class="opl">${esc(ch.pLab)}</div>` : ''}</div>`;
   }
@@ -120,8 +121,13 @@
       <div class="osg dn"><span>${T('Падение', 'Fall', 'Falling')}</span><span>${dns.length}</span></div>${dns.map(srow).join('') || `<p class="empty">${T('пока нет', 'noch keine', 'none yet')}</p>`}
       <div class="osg"><button type="button" class="orest" data-orest="1">${restAll ? '▾' : '▸'} ${T('Спокойные', 'Ruhig', 'Quiet')} ${rest.length}</button></div>${restAll ? rest.slice(0, 40).map(srow).join('') : ''}</div>`;
   }
+  let touchUntil = 0; // a redraw between finger-down and finger-up would swallow the tap
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('#obsBox')) touchUntil = Date.now() + 5000; }, true);
+  document.addEventListener('pointerup', () => { touchUntil = Date.now() + 400; }, true);
+  document.addEventListener('pointercancel', () => { touchUntil = 0; }, true);
   function render() {
     const el = document.getElementById('obsBox'); if (!el || !document.body.classList.contains('m-obs')) return;
+    if (Date.now() < touchUntil) { lastHtml = ''; return; }
     const bar = `<div class="obs-top"><div class="oseg">${[2, 4, 6].map(n => `<button type="button" class="${cfg.n === n ? 'on' : ''}" data-on="${n}">${n}</button>`).join('')}</div><div class="oseg">${TFS.map(t => `<button type="button" class="${cfg.tf === t ? 'on' : ''}" data-otf="${t}">M${t}</button>`).join('')}</div>
       <button type="button" class="obtn wide${menuOpen ? ' on' : ''}" data-omenu="1">${T('Индикаторы', 'Indikatoren', 'Indicators')} ${cfg.ind.length ? cfg.ind.length : ''} ▾</button></div>
       ${menuOpen ? `<div class="omenu">${INDS.map(([k, nm, ty]) => `<label><input type="checkbox" data-oind="${k}"${cfg.ind.includes(k) ? ' checked' : ''}> ${nm}<small>${ty === 'ov' ? T('на графике', 'im Chart', 'on chart') : T('под графиком', 'unter dem Chart', 'below')}</small></label>`).join('')}<small class="onote">${T('Объёма у PocketOption нет – индикаторов по объёму (MFI, Volume Profile) нет.', 'PocketOption hat kein Volumen.', 'PocketOption has no volume.')}</small></div>` : ''}`;
@@ -137,6 +143,7 @@
   function useSym(sym) { if (!shown.includes(sym)) { picked = [sym, ...picked.filter(s => s !== sym)].slice(0, cfg.n); shown = pickShown(); } }
   document.addEventListener('click', e => {
     const box = e.target.closest && e.target.closest('#obsBox'); if (!box) return;
+    touchUntil = 0;
     const q = s => e.target.closest(s);
     let b;
     if ((b = q('[data-on]'))) { cfg.n = +b.dataset.on; save(); picked = picked.slice(0, cfg.n); shown = pickShown(); lastHtml = ''; return render(); }
