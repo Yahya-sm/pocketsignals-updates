@@ -188,9 +188,13 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   for (const m of [1, 2, 3, 5, 10, 15, 30]) { const sec = m * 60, cs = []; for (const k2 of c) { const t = Math.floor(k2[0] / sec), l = cs[cs.length - 1]; if (l && l.t === t) { l.h = Math.max(l.h, k2[1]); l.l = Math.min(l.l, k2[2]); } else cs.push({ t, h: k2[1], l: k2[2] }); }
     const K = Math.min(K0, cs.length - 1); if (K < 6) continue; const P = [], Y = [];
     for (let j2 = 0; j2 < K; j2++) { const cd = cs[cs.length - 1 - j2], rn = runs[runs.length - 1 - j2]; P.push(cd.h, cd.l); Y.push(rn.t, rn.b); }
-    const n2 = P.length, mp = P.reduce((p, q) => p + q, 0) / n2, my = Y.reduce((p, q) => p + q, 0) / n2; let sxy = 0, sxx = 0; for (let i2 = 0; i2 < n2; i2++) { sxy += (P[i2] - mp) * (Y[i2] - my); sxx += (P[i2] - mp) ** 2; }
-    if (sxx <= 0) continue; const b = sxy / sxx, a = my - b * mp; let ss = 0; for (let i2 = 0; i2 < n2; i2++) ss += (a + b * P[i2] - Y[i2]) ** 2;
-    if (b >= 0 || Math.abs(b) * (Math.max(...P) - Math.min(...P)) < 25 * k) continue; fits.push({ m, K, a, b, rms: Math.sqrt(ss / n2) }); }
+    // least squares; while it does not fit, drop the worst point (a trade marker / label of the page can touch one candle), up to 30 % of the points
+    let pts = P.map((p2, i2) => [p2, Y[i2]]), a = 0, b = 0, rms = 1e9, bad = false;
+    for (let it = 0; it < 12; it++) { const n2 = pts.length, mp = pts.reduce((p2, q) => p2 + q[0], 0) / n2, my = pts.reduce((p2, q) => p2 + q[1], 0) / n2; let sxy = 0, sxx = 0; for (const q of pts) { sxy += (q[0] - mp) * (q[1] - my); sxx += (q[0] - mp) ** 2; }
+      if (sxx <= 0) { bad = true; break; } b = sxy / sxx; a = my - b * mp; const res = pts.map(q => Math.abs(a + b * q[0] - q[1])); rms = Math.sqrt(res.reduce((p2, q) => p2 + q * q, 0) / n2);
+      if (rms <= 2.2 * k || pts.length <= Math.ceil(P.length * 0.7)) break; pts.splice(res.indexOf(Math.max(...res)), 1); }
+    if (bad) continue;
+    if (b >= 0 || Math.abs(b) * (Math.max(...P) - Math.min(...P)) < 25 * k) continue; fits.push({ m, K, a, b, rms }); }
   if (!fits.length) return { err: 'nofit runs=' + runs.length };
   fits.sort((p, q) => p.rms - q.rms); const best = fits[0];
   if (best.rms > 2.2 * k) return { err: 'scatter', fits: fits.slice(0, 4), runs: runs.length };
