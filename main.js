@@ -158,8 +158,8 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   // 1) the current-price box in the right axis strip (bluish block, ≥ 55 % of the strip wide)
   const x0 = Math.floor(W - 70 * k), x1 = Math.floor(W - 6 * k), rows = [];
   for (let y = 0; y < H; y++) { let n = 0, t = 0; for (let x = x0; x < x1; x += 2) { t++; const [r, g, b] = px(x, y); if (b > g && g > r && b - r > 45 && b > 120 && b < 210 && r > 40 && r < 120) n++; } if (n > t * 0.55) rows.push(y); }
-  const grp = []; for (const y of rows) { const g = grp[grp.length - 1]; if (g && y - g[1] <= 1) g[1] = y; else grp.push([y, y]); }
-  const boxes = grp.filter(g => g[1] - g[0] + 1 >= 10 * k * 0.7 && g[1] - g[0] + 1 <= 40 * k); if (boxes.length !== 1) return { err: 'box ' + boxes.length };
+  const grp = []; for (const y of rows) { const g = grp[grp.length - 1]; if (g && y - g[1] <= Math.max(2, Math.round(6 * k))) g[1] = y; // the digits inside the box break its rows else grp.push([y, y]); }
+  const boxes = grp.filter(g => g[1] - g[0] + 1 >= 10 * k * 0.7 && g[1] - g[0] + 1 <= 40 * k); if (boxes.length !== 1) return { err: 'box ' + JSON.stringify(grp) };
   const yc = (boxes[0][0] + boxes[0][1]) / 2;
   // 2) highest / lowest candle pixel (green / red) in the plot, without the page's own icons and our plaque / button
   const yLim = Math.min(H - 1, panelTop != null ? Math.floor((panelTop - cv[1]) * k) : Math.floor(H - 30 * k)), xLim = Math.floor(W - 72 * k);
