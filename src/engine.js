@@ -661,7 +661,7 @@ class Engine extends EventEmitter {
       const c1 = this.candles.get(sym); if (!c1 || c1.length < 30) return null;
       const m1 = this._withLive(sym, c1, 60), px = m1[m1.length - 1].close, out = [];
       for (const m of [1, 2, 3, 5, 15]) {
-        let c = m === 15 ? this._scrCandles(sym, 15) : I.resample(m1, m, false); if (m === 1) c = m1.slice(0, -1);
+        let c = m === 15 ? this._scrCandles(sym, 15) : I.resample(m1, m, false); if (m === 15 && (!c || c.length < 12)) c = I.resample(m1, 15, false); if (m === 1) c = m1.slice(0, -1);
         if (!c || c.length < 12) continue; c = c.slice(-60);
         let res = null, sup = null;
         for (let j = 3; j < c.length - 3; j++) for (const hi of [true, false]) {

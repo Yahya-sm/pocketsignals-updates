@@ -140,10 +140,16 @@ let poEvalM = 0; setInterval(() => { try { if (!poWin || poWin.isDestroyed()) re
 // current price gives its pixel row, the highest and lowest candle pixels give the visible high / low; the engine's own M1 candles say
 // which price they are (the window of N candles whose high / low fit those three rows). Not sure → nothing is drawn.
 const LV_Q = `(()=>{const c=document.querySelector('canvas.plot'),cur=document.querySelector('.current-symbol'),r=e=>{if(!e)return null;const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height];};
-if(!document.getElementById('__psLvB')){const b=document.createElement('div');b.id='__psLvB';b.title='Уровни M1–M15 на графике';b.style.cssText='position:fixed;left:84px;top:14px;z-index:2147483647;padding:4px 9px;border-radius:8px;font:700 12px sans-serif;cursor:pointer;user-select:none;background:#2c3646;color:#fff;opacity:.9;box-shadow:0 2px 8px #0006';
-const sync=()=>{const on=localStorage.getItem('__psLvOn')==='1';b.textContent='≡ уровни '+(on?'вкл':'выкл');b.style.background=on?'#2563eb':'#2c3646';};b.onclick=()=>{localStorage.setItem('__psLvOn',localStorage.getItem('__psLvOn')==='1'?'0':'1');sync();if(localStorage.getItem('__psLvOn')!=='1'){const o=document.getElementById('__psLv');if(o)o.remove();}};sync();document.body.appendChild(b);}
+if(!document.getElementById('__psLvB')){const b=document.createElement('div');b.id='__psLvB';b.style.cssText='position:fixed;left:84px;top:14px;z-index:2147483647;display:flex;gap:4px;font:700 12px sans-serif;user-select:none;box-shadow:0 2px 8px #0006;border-radius:8px';
+const TFS=['M1','M2','M3','M5','M15'],COL={M1:'#cbd5e1',M2:'#38bdf8',M3:'#a78bfa',M5:'#fbbf24',M15:'#c084fc'};
+const getTf=()=>{try{return JSON.parse(localStorage.getItem('__psLvTf')||'["M5","M15"]');}catch(e){return ['M5','M15'];}};
+const m=document.createElement('span');m.style.cssText='padding:4px 9px;border-radius:8px;cursor:pointer;color:#fff;opacity:.95';b.appendChild(m);
+const chips=TFS.map(t=>{const e=document.createElement('span');e.textContent=t;e.style.cssText='padding:4px 7px;border-radius:8px;cursor:pointer;opacity:.95';e.onclick=()=>{const a=getTf();localStorage.setItem('__psLvTf',JSON.stringify(a.includes(t)?a.filter(x=>x!==t):[...a,t]));sync();};b.appendChild(e);return [t,e];});
+const sync=()=>{const on=localStorage.getItem('__psLvOn')==='1',a=getTf();m.textContent='≡ уровни '+(on?'вкл':'выкл');m.style.background=on?'#2563eb':'#2c3646';chips.forEach(([t,e])=>{const x=a.includes(t);e.style.background=x?COL[t]:'#2c3646';e.style.color=x?'#111':'#9aa6b8';e.style.display=on?'':'none';});};
+m.onclick=()=>{localStorage.setItem('__psLvOn',localStorage.getItem('__psLvOn')==='1'?'0':'1');sync();if(localStorage.getItem('__psLvOn')!=='1'){const o=document.getElementById('__psLv');if(o)o.remove();}};sync();document.body.appendChild(b);}
 const pt=document.querySelector('.remove-chart-settings-container');
-return {on:localStorage.getItem('__psLvOn')==='1',sym:cur?cur.textContent.trim():'',cv:r(c),panel:pt?r(pt)[1]:null,mark:r(document.getElementById('__psMark')),btn:r(document.getElementById('__psLvB'))};})()`;
+let tfs;try{tfs=JSON.parse(localStorage.getItem('__psLvTf')||'["M5","M15"]');}catch(e){tfs=['M5','M15'];}
+return {tfs,on:localStorage.getItem('__psLvOn')==='1',sym:cur?cur.textContent.trim():'',cv:r(c),panel:pt?r(pt)[1]:null,mark:r(document.getElementById('__psMark')),btn:r(document.getElementById('__psLvB'))};})()`;
 function lvDrawScript(lines, rightX) {
   return `(()=>{let h=document.getElementById('__psLv');const L=${JSON.stringify(lines)};if(!L.length){if(h)h.remove();return;}
 if(!h){h=document.createElement('div');h.id='__psLv';h.style.cssText='position:fixed;left:0;top:0;width:0;height:0;z-index:2147483000;pointer-events:none';document.body.appendChild(h);}
@@ -191,7 +197,7 @@ setInterval(async () => {
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal.json'), JSON.stringify({ t: Date.now(), sym, q: { cv: q.cv, panel: q.panel }, cal, data: { px: data.px, lv: data.lv } })); } catch {}
     if (!cal || cal.err) { if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
     const ppp = (cal.yb - cal.yt) / (cal.H - cal.L), lines = [];
-    for (const l of data.lv) { const y = cal.yt + (cal.H - l.p) * ppp; if (y < 0 || y > cal.yb + 4) continue;
+    for (const l of data.lv) { if (!(q.tfs || []).includes(l.tf)) continue; const y = cal.yt + (cal.H - l.p) * ppp; if (y < 0 || y > cal.yb + 4) continue;
       lines.push({ y: q.cv[1] + y / cal.k, c: LV_COL[l.tf] || '#fff', t: `${l.tf} ${l.k === 'R' ? 'сопр.' : 'подд.'} ${l.p.toFixed(l.p > 50 ? 3 : 5)}` }); }
     lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
   } catch {} finally { lvBusy = false; } }, 2000);
