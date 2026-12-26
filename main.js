@@ -172,8 +172,8 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   const mk = (masks || []).filter(Boolean).map(m => [(m[0] - cv[0]) * k - 4, (m[1] - cv[1]) * k - 4, (m[0] - cv[0] + m[2]) * k + 4, (m[1] - cv[1] + m[3]) * k + 4]);
   let yt = 1e9, yb = -1, n = 0; const colN = new Int32Array(W), fl = new Uint8Array(W * H), rowN = new Int32Array(H);
   for (let y = 0; y < yLim; y++) for (let x = 0; x < xLim; x++) {
-    if (x < 345 * k && y < 118 * k) continue; if (mk.some(m => x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3])) continue;
-    const [r, g, b] = px(x, y); if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { fl[y * W + x] = 1; rowN[y]++; } }
+    if (x < 345 * k && y < 118 * k) continue; if (mk.length && mk.some(m => x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3])) continue;
+    const i = (y * W + x) * 4, b = bm[i], g = bm[i + 1], r = bm[i + 2]; if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { fl[y * W + x] = 1; rowN[y]++; } }
   // a candle never fills a long stretch of one row: those rows are the user's own horizontal lines / levels, not candles
   for (let y = 0; y < yLim; y++) { if (rowN[y] > xLim * 0.3) continue; for (let x = 0; x < xLim; x++) if (fl[y * W + x]) { n++; colN[x]++; if (y < yt) yt = y; if (y > yb) yb = y; } }
   if (n < 30 || yb - yt < 40 * k) return { err: 'candles ' + n };
@@ -220,7 +220,7 @@ setInterval(async () => {
     { const g = []; for (const l of lines) { const m = g.find(z => Math.abs(z.y - l.y) < 4 && z.k === l.k); if (m) { m.tfs.push(l.tf); m.c = l.c; m.p = l.p; } else g.push({ y: l.y, k: l.k, tfs: [l.tf], c: l.c, p: l.p }); }   // the same peak on several timeframes = one line with all their names
       lines.length = 0; for (const z of g) lines.push({ y: z.y, c: z.c, t: `${z.tfs.join('+')} ${z.k === 'R' ? 'сопр.' : 'подд.'} ${z.p.toFixed(z.p > 50 ? 3 : 5)}` }); }
     lvLastOk = Date.now(); lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
-  } catch {} finally { lvBusy = false; } }, 2000);
+  } catch {} finally { lvBusy = false; } }, 1000);
 let poProbed = false; setInterval(() => { if (!poProbed && poWin && !poWin.isDestroyed() && /cabinet/.test(poWin.webContents.getURL())) { poProbed = true; setTimeout(probePO, 6000); } }, 3000);
 poWin.webContents.on('dom-ready', () => { poWin.webContents.executeJavaScript(NOTOAST).catch(() => {}); });
 poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); if (!poM1Done && engine.settings.po_start_m1 !== false) { poM1Done = true; poWin.webContents.executeJavaScript(M1_SCRIPT).catch(() => {}); } } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
