@@ -114,7 +114,7 @@
     }
     return out;
   }
-  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : k === 'ml' ? T('Поиск сигнала', 'Signalsuche', 'Find signal') : (mods().find(m => m.k === k) || { name: '' }).name;
+  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : k === 'ml' ? T('Поиск сигнала', 'Signalsuche', 'Find signal') : k === 'obs' ? T('Наблюдение', 'Beobachtung', 'Watch') : (mods().find(m => m.k === k) || { name: '' }).name;
 
   // Everything that can be a favourite: the modules, every pattern on its own, every strategy.
   function favSources() {
@@ -314,7 +314,8 @@
     const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
     const MLs = state.ml || {}, MF = MLs.found, mlCard = `<button type="button" class="hcard${MF ? ' hot' : MLs.on ? '' : ' cold'}" data-hmod="ml"><span class="hh"><i>⌖</i><b>${esc(nameOf('ml'))}</b></span><small>${MLs.on ? T('ищу…', 'suche…', 'searching…') : MF ? T('найдено', 'gefunden', 'found') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${esc(MF ? `${MF.name} ${MF.dir === 'CALL' ? '▲' : '▼'} ${MF.conf}%` : ' ')}</small></button>`;
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
-    setHtml(el, favCard + mlCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+    const obsCard = `<button type="button" class="hcard" data-hmod="obs"><span class="hh"><i>▦</i><b>${esc(nameOf('obs'))}</b></span><small>${T('сонар и графики пар', 'Sonar und Charts', 'sonar and pair charts')}</small><small class="hl2">${T('2 / 4 / 6 графиков', '2 / 4 / 6 Charts', '2 / 4 / 6 charts')}</small></button>`;
+    setHtml(el, obsCard + favCard + mlCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : ''));
   }
@@ -327,7 +328,7 @@
       ${mod.startsWith('strat:') || mod === 'stairs' || mod === 'sold' || mod === 'bigc' ? (() => { const on = mod === 'bigc' ? !!(state.patRadar && state.patRadar.bigc && state.patRadar.bigc.on) : mod === 'sold' ? !!(state.patRadar && state.patRadar.sold && state.patRadar.sold.on) : mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
-      ${mod === 'fav' || mod === 'ml' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
+      ${mod === 'fav' || mod === 'ml' || mod === 'obs' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
   }
   function showSection(id) {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === id));
@@ -337,7 +338,7 @@
   function apply() {
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
-    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc', 'ml'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc', 'ml', 'obs'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
     if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
       try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}

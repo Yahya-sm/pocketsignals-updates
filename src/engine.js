@@ -1553,6 +1553,38 @@ class Engine extends EventEmitter {
 
   // 22.11.2026 (user: patterns must be fresh on M1): the stored candles come from the history, which ends ~5 min before now;
   // the newest closed minutes are rebuilt from the live prices here (like the strategies get them). Null = no fresh data.
+  // 26.12.2026 (user): «Наблюдение» (sonar-like screen). One row per pair: a «ping» = an M1 candle whose body is >= 1.2 x the usual
+  // candle range; a «leg» = pings in one direction (the last 30 candles); state by how much of the leg's move was given back.
+  watchRows() {
+    if (this._wr && Date.now() - this._wr.at < 2000) return this._wr.v;
+    const rows = [], X = 1.2, LOOK = 30;
+    for (const a of this.selectedAssets()) {
+      const c = this._freshM1(a.symbol); if (!c || c.length < 80) continue;
+      const n = c.length, p = c[n - 1].close; if (!(p > 0)) continue;
+      const base = c.slice(-130, -10), avg = base.reduce((t, k) => t + k.high - k.low, 0) / base.length; if (!(avg > 0)) continue;
+      const ch = m => { const o = c[n - 1 - m]; return o && o.close > 0 ? +(100 * (p - o.close) / o.close).toFixed(3) : 0; };
+      const body = k => Math.abs(k.close - k.open) / avg, col = k => k.close > k.open ? 1 : k.close < k.open ? -1 : 0;
+      let d = 0, pings = [];
+      for (let i = n - LOOK; i < n; i++) { const k = c[i]; if (body(k) >= X) { const kd = col(k); if (kd !== d) { d = kd; pings = [i]; } else pings.push(i); } }
+      let state = 'idle', given = 0, start = 0, ext = 0, brk = 0, ago = 0;
+      if (d && pings.length) {
+        const f = pings[0]; start = c[f].open; ext = d > 0 ? Math.max(...c.slice(f).map(k => k.high)) : Math.min(...c.slice(f).map(k => k.low));
+        const mv = (ext - start) * d; given = mv > 0 ? Math.max(0, Math.min(1, (ext - p) * d / mv)) : 0; brk = ext - d * 0.6 * mv; ago = n - 1 - f;
+        const lk = c[n - 1];
+        state = given >= 0.6 ? 'broken' : given >= 0.35 ? 'fading' : (col(lk) === -d && body(lk) >= 0.5 && pings[pings.length - 1] < n - 1) ? 'pullback' : pings.length >= 2 ? 'running' : 'confirmed';
+      } else { const m5 = c.slice(-5); if (m5.reduce((t, k) => t + body(k), 0) / 5 >= 0.8) { state = 'heating'; d = p > c[n - 6].close ? 1 : -1; } }
+      rows.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, price: p, ch5: ch(5), ch15: ch(15), ch60: ch(60), atr: this.radarAtr(c), size: +body(c[n - 1]).toFixed(1),
+        dir: d > 0 ? 'up' : d < 0 ? 'down' : '', state, pings: pings.length, ago, given: +given.toFixed(2), start, ext, brk, spark: c.slice(-30).map(k => k.close) });
+    }
+    const v = { rows, at: Date.now() }; this._wr = { at: Date.now(), v }; return v;
+  }
+  // M1 candles of a pair aggregated to tf minutes: [time, o, h, l, c], last `cnt`.
+  watchSeries(sym, tf, cnt) {
+    const c = this._freshM1(sym) || this.candles.get(sym); if (!c) return [];
+    const sec = Math.max(1, +tf || 1) * 60, out = [];
+    for (const k of c) { const b = Math.floor(k.time / sec) * sec, q = out[out.length - 1]; if (q && q[0] === b) { q[2] = Math.max(q[2], k.high); q[3] = Math.min(q[3], k.low); q[4] = k.close; } else out.push([b, k.open, k.high, k.low, k.close]); }
+    return out.slice(-(cnt || 100));
+  }
   favCandles(sym) { const c = this._freshM1(sym) || this.candles.get(sym); return c ? c.slice(-320).map(q => [q.time, q.open, q.high, q.low, q.close]) : []; } // 25.12.2026: M1 for the favourites chart (TF choice)
   _freshM1(sym) {
     const base = this.candles.get(sym); if (!base || !base.length) return null;

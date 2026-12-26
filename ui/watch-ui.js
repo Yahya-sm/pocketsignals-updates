@@ -1,0 +1,157 @@
+// 26.12.2026 (user): «Наблюдение» – a sonar list of all pairs (growth / fall, state of the move) and a grid of 2 / 4 / 6 live charts.
+// A tap on a chart enlarges it, the others shrink into a side column (no reload); a tap on a small one swaps them.
+// Data: engine action «watch» (rows of the sonar + candles of the shown pairs at the chosen timeframe).
+(function () {
+  'use strict';
+  const L = () => (typeof LANG !== 'undefined' ? LANG : 'ru');
+  const T = (r, d, e) => L() === 'de' ? d : L() === 'en' ? e : r;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cfg = { n: 4, tf: 1, pin: [], ind: ['ema'], sonar: true };
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('psObs') || '{}')); } catch {}
+  const save = () => { try { localStorage.setItem('psObs', JSON.stringify(cfg)); } catch {} };
+  let rows = [], series = {}, shown = [], big = null, picked = [], menuOpen = false, busy = false, lastHtml = '', popSym = null, restAll = false;
+  const TFS = [1, 3, 5, 15];
+  const INDS = [['ema', 'EMA 20', 'ov'], ['sma', 'SMA 50', 'ov'], ['bb', 'Bollinger 20', 'ov'], ['st', 'Supertrend', 'ov'], ['rsi', 'RSI 14', 'pn'], ['macd', 'MACD', 'pn'], ['stoch', 'Stochastic', 'pn'], ['cci', 'CCI 20', 'pn'], ['atr', 'ATR 14', 'pn']];
+  const STATE = { confirmed: ['Подтверждено', 'Bestätigt', 'Confirmed', 4], running: ['Идёт', 'Läuft', 'Running', 5], pullback: ['Откат', 'Rücksetzer', 'Pullback', 3], heating: ['Разгон', 'Anlauf', 'Heating', 2.5], fading: ['Затухает', 'Lässt nach', 'Fading', 2], broken: ['Сломано', 'Gebrochen', 'Broken', 1], idle: ['—', '—', '—', 0] };
+  const stLabel = s => { const x = STATE[s] || STATE.idle; return T(x[0], x[1], x[2]); };
+  const stW = s => (STATE[s] || STATE.idle)[3];
+  const fmt = p => p >= 100 ? p.toFixed(3) : p >= 10 ? p.toFixed(4) : p.toFixed(5);
+  const sgn = v => (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+
+  // ---------- indicators (plain candle maths, no volume) ----------
+  const sma = (a, n) => a.map((_, i) => i < n - 1 ? null : a.slice(i - n + 1, i + 1).reduce((x, y) => x + y, 0) / n);
+  function ema(a, n) { const k = 2 / (n + 1); let e = null; return a.map((v, i) => { if (i < n - 1) return null; e = e === null ? a.slice(0, n).reduce((x, y) => x + y, 0) / n : v * k + e * (1 - k); return e; }); }
+  function rsi(c, n) { const o = c.map(() => null); if (c.length <= n) return o; let g = 0, l = 0; for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; } g /= n; l /= n; o[n] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+    for (let i = n + 1; i < c.length; i++) { const d = c[i] - c[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l); } return o; }
+  function macd(c) { const a = ema(c, 12), b = ema(c, 26), m = c.map((_, i) => a[i] != null && b[i] != null ? a[i] - b[i] : null), f = m.findIndex(x => x != null), sg = c.map(() => null);
+    if (f >= 0) ema(m.slice(f), 9).forEach((v, i) => { sg[f + i] = v; }); return { m, s: sg, h: m.map((v, i) => v != null && sg[i] != null ? v - sg[i] : null) }; }
+  function bb(c, n) { const m = sma(c, n); return { m, u: m.map((v, i) => v == null ? null : v + 2 * Math.sqrt(c.slice(i - n + 1, i + 1).reduce((x, y) => x + (y - v) * (y - v), 0) / n)), l: m.map((v, i) => v == null ? null : v - 2 * Math.sqrt(c.slice(i - n + 1, i + 1).reduce((x, y) => x + (y - v) * (y - v), 0) / n)) }; }
+  function stoch(q, n) { const k = q.map((_, i) => { if (i < n - 1) return null; const w = q.slice(i - n + 1, i + 1), hh = Math.max(...w.map(x => x[2])), ll = Math.min(...w.map(x => x[3])); return hh === ll ? 50 : 100 * (q[i][4] - ll) / (hh - ll); });
+    return { k, d: k.map((_, i) => i < n + 1 || k.slice(i - 2, i + 1).some(x => x == null) ? null : (k[i] + k[i - 1] + k[i - 2]) / 3) }; }
+  function cci(q, n) { const tp = q.map(x => (x[2] + x[3] + x[4]) / 3), m = sma(tp, n); return tp.map((v, i) => { if (m[i] == null) return null; const md = tp.slice(i - n + 1, i + 1).reduce((x, y) => x + Math.abs(y - m[i]), 0) / n; return md ? (v - m[i]) / (0.015 * md) : 0; }); }
+  function atrArr(q, n) { const tr = q.map((x, i) => i ? Math.max(x[2] - x[3], Math.abs(x[2] - q[i - 1][4]), Math.abs(x[3] - q[i - 1][4])) : x[2] - x[3]), o = q.map(() => null); if (q.length <= n) return o; let a = tr.slice(1, n + 1).reduce((x, y) => x + y, 0) / n; o[n] = a; for (let i = n + 1; i < q.length; i++) { a = (a * (n - 1) + tr[i]) / n; o[i] = a; } return o; }
+  function supertrend(q, n, mult) { const a = atrArr(q, n), line = q.map(() => null), dir = q.map(() => 0); let fu = 0, fl = 0, d = 1;
+    for (let i = 0; i < q.length; i++) { if (a[i] == null) continue; const hl = (q[i][2] + q[i][3]) / 2, bu = hl + mult * a[i], bl = hl - mult * a[i];
+      if (!fu) { fu = bu; fl = bl; } else { fu = (bu < fu || q[i - 1][4] > fu) ? bu : fu; fl = (bl > fl || q[i - 1][4] < fl) ? bl : fl; }
+      if (d === 1 && q[i][4] < fl) d = -1; else if (d === -1 && q[i][4] > fu) d = 1; line[i] = d === 1 ? fl : fu; dir[i] = d; } return { line, dir }; }
+
+  // ---------- chart ----------
+  const polyline = (v, x, y, col, dash) => { let s = '', p = []; v.forEach((a, i) => { if (a == null) { if (p.length > 1) s += `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="1.2"${dash ? ' stroke-dasharray="3 2"' : ''}/>`; p = []; } else p.push(`${x(i).toFixed(1)},${y(a).toFixed(1)}`); }); if (p.length > 1) s += `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="1.2"${dash ? ' stroke-dasharray="3 2"' : ''}/>`; return s; };
+  function chart(q, o) {
+    const W = 300, N = o.cnt, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
+    const panels = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).slice(0, o.maxPn), ov = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'ov'));
+    const HP = 34, Hm = o.h, H = Hm + panels.length * (HP + 4), P = 6, cw = (W - 4) / n;
+    let lo = Infinity, hi = -Infinity; for (const x of vis) { lo = Math.min(lo, x[3]); hi = Math.max(hi, x[2]); } const sp = hi - lo || hi * 1e-4 || 1; lo -= sp * 0.05; hi += sp * 0.05;
+    const y = v => P + (hi - v) / (hi - lo) * (Hm - 2 * P), X = i => 2 + i * cw + cw / 2, cl = all.map(x => x[4]);
+    let s = ''; for (let g = 1; g < 5; g++) s += `<line x1="0" x2="${W}" y1="${(Hm / 5 * g).toFixed(1)}" y2="${(Hm / 5 * g).toFixed(1)}" stroke="rgba(127,127,127,.14)"/>`;
+    vis.forEach((x, i) => { const up = x[4] >= x[1], col = up ? '#26c281' : '#ef5361', t = y(Math.max(x[1], x[4])), bh = Math.max(1, y(Math.min(x[1], x[4])) - t);
+      s += `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${y(x[2]).toFixed(1)}" y2="${y(x[3]).toFixed(1)}" stroke="${col}"/><rect x="${(X(i) - cw * 0.34).toFixed(1)}" y="${t.toFixed(1)}" width="${(cw * 0.68).toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}"/>`; });
+    const sl = a => a.slice(off), xi = i => X(i);
+    if (ov.includes('ema')) s += polyline(sl(ema(cl, 20)), xi, y, '#4f9bff');
+    if (ov.includes('sma')) s += polyline(sl(sma(cl, 50)), xi, y, '#f0b429');
+    if (ov.includes('bb')) { const B = bb(cl, 20); s += polyline(sl(B.u), xi, y, '#9aa6b8', 1) + polyline(sl(B.l), xi, y, '#9aa6b8', 1) + polyline(sl(B.m), xi, y, '#6b7685'); }
+    if (ov.includes('st')) { const S = supertrend(all, 10, 3), ln = sl(S.line), dr = sl(S.dir); s += polyline(ln.map((v, i) => dr[i] === 1 ? v : null), xi, y, '#26c281') + polyline(ln.map((v, i) => dr[i] === -1 ? v : null), xi, y, '#ef5361'); }
+    const lc = vis[n - 1][4], lcol = lc >= vis[n - 1][1] ? '#26c281' : '#ef5361';
+    s += `<line x1="0" x2="${W}" y1="${y(lc).toFixed(1)}" y2="${y(lc).toFixed(1)}" stroke="${lcol}" stroke-dasharray="2 3"/>`;
+    if (o.sig) { const up = o.sig === 'up', ay = up ? y(vis[n - 1][3]) + 4 : y(vis[n - 1][2]) - 4, ac = up ? '#3ddc97' : '#ff6b7a', lx = X(n - 1); s += `<path d="M${lx.toFixed(1)} ${ay.toFixed(1)} l-6 ${up ? 9 : -9} h12 z" fill="${ac}"/>`; }
+    panels.forEach((k, pi) => { const y0 = Hm + 4 + pi * (HP + 4); const pr = (a, mn, mx, col, ln) => polyline(sl(a), xi, v => y0 + 3 + (mx - Math.max(mn, Math.min(mx, v))) / (mx - mn) * (HP - 6), col, ln);
+      s += `<rect x="0" y="${y0}" width="${W}" height="${HP}" fill="rgba(127,127,127,.07)"/>`;
+      if (k === 'rsi') s += `<line x1="0" x2="${W}" y1="${y0 + 3 + 0.3 * (HP - 6)}" y2="${y0 + 3 + 0.3 * (HP - 6)}" stroke="rgba(127,127,127,.3)" stroke-dasharray="2 3"/><line x1="0" x2="${W}" y1="${y0 + 3 + 0.7 * (HP - 6)}" y2="${y0 + 3 + 0.7 * (HP - 6)}" stroke="rgba(127,127,127,.3)" stroke-dasharray="2 3"/>` + pr(rsi(cl, 14), 0, 100, '#b388ff');
+      else if (k === 'macd') { const M = macd(cl), hv = sl(M.h).filter(v => v != null), mx = Math.max(1e-12, ...sl(M.m).filter(v => v != null).map(Math.abs), ...hv.map(Math.abs)); const yy = v => y0 + HP / 2 - v / mx * (HP / 2 - 3);
+        sl(M.h).forEach((v, i) => { if (v != null) s += `<rect x="${(X(i) - cw * 0.3).toFixed(1)}" y="${Math.min(yy(v), y0 + HP / 2).toFixed(1)}" width="${(cw * 0.6).toFixed(1)}" height="${Math.max(0.6, Math.abs(yy(v) - (y0 + HP / 2))).toFixed(1)}" fill="${v >= 0 ? '#26c281' : '#ef5361'}" opacity=".7"/>`; });
+        s += polyline(sl(M.m), xi, yy, '#4f9bff') + polyline(sl(M.s), xi, yy, '#f0b429'); }
+      else if (k === 'stoch') { const S = stoch(all, 14); s += pr(S.k, 0, 100, '#4f9bff') + pr(S.d, 0, 100, '#f0b429'); }
+      else if (k === 'cci') s += pr(cci(all, 20), -200, 200, '#b388ff');
+      else if (k === 'atr') { const A = sl(atrArr(all, 14)), v = A.filter(z => z != null), mn = Math.min(...v), mx = Math.max(...v); s += v.length ? pr(A, mn, mx === mn ? mn + 1e-9 : mx, '#f0b429') : ''; } });
+    const scale = []; for (let g = 0; g <= 4; g++) scale.push(fmt(hi - (hi - lo) * g / 4));
+    const pLab = panels.map(k => (INDS.find(x => x[0] === k) || [])[1]).join(' · ');
+    return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${s}</svg>`, scale, last: lc, pLab };
+  }
+
+  // ---------- state of the grid ----------
+  function sigOf(r) { return r && r.dir && ['confirmed', 'running', 'pullback'].includes(r.state) ? r.dir : ''; }
+  function pickShown() {
+    const n = cfg.n, by = {}; rows.forEach(r => { by[r.symbol] = r; });
+    const want = [...picked, ...cfg.pin].filter((s, i, a) => by[s] && a.indexOf(s) === i).slice(0, n);
+    const cand = rows.filter(r => !want.includes(r.symbol)).sort((a, b) => stW(b.state) - stW(a.state) || b.pings - a.pings || b.size - a.size || b.atr - a.atr);
+    let out = shown.filter(s => by[s] && want.includes(s));
+    for (const s of shown) if (!out.includes(s) && by[s] && stW(by[s].state) >= 2 && out.length < n) out.push(s);
+    for (const s of want) if (!out.includes(s)) out.push(s);
+    out = out.filter((x, i) => out.indexOf(x) === i).slice(0, n);
+    for (const r of cand) { if (out.includes(r.symbol)) continue; if (out.length >= n) { // replace the weakest unpinned chart when a clearly stronger pair appears
+        let wi = -1, ww = 99; out.forEach((s, i) => { if (want.includes(s)) return; const w = stW(by[s].state); if (w < ww) { ww = w; wi = i; } });
+        if (wi >= 0 && stW(r.state) >= 4 && ww <= 1) out[wi] = r.symbol; continue; }
+      out.push(r.symbol); }
+    return out.slice(0, n);
+  }
+  async function poll() {
+    if (busy || !document.body.classList.contains('m-obs') || typeof call !== 'function') return; busy = true;
+    try {
+      const feed = window.__obsFeed; let r = feed ? feed() : await call({ action: 'watch', syms: shown.concat(big && !shown.includes(big) ? [big] : []), tf: cfg.tf });
+      if (!r || !r.ok) { busy = false; return; } rows = r.rows || []; series = r.series || {};
+      const ns = pickShown(); const need = ns.some(s => !series[s]); shown = ns;
+      if (need && !feed) { const r2 = await call({ action: 'watch', syms: shown, tf: cfg.tf }); if (r2 && r2.ok) series = r2.series || {}; }
+      if (big && !shown.includes(big)) big = null;
+    } catch (e) { console.error(e); }
+    busy = false; render();
+  }
+
+  // ---------- html ----------
+  function cdTxt() { const s = 60 - Math.floor((Date.now() / 1000 + ((typeof state !== 'undefined' && state && state.skew) || 0)) % 60); return `0:${String(s).padStart(2, '0')}`; }
+  function cell(sym, mode) { // mode: 'g' grid, 'b' big, 's' side
+    const r = rows.find(x => x.symbol === sym), q = series[sym]; if (!r) return '';
+    const sig = sigOf(r), isBig = mode === 'b', cnt = isBig ? 70 : mode === 's' ? 28 : cfg.n <= 4 ? 38 : 44;
+    const ch = q && q.length > 3 ? chart(q, { cnt, h: isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150, ind: cfg.ind, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig }) : { svg: '', scale: [] };
+    const up = r.ch5 >= 0, pn = cfg.pin.includes(sym);
+    return `<div class="oc ${mode}${sig ? ' sig' + (sig === 'up' ? 'u' : 'd') : ''}${popSym === sym ? ' pop' : ''}" data-osym="${esc(sym)}">
+      <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? (r.price ? fmt(r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
+        <button type="button" class="obtn${pn ? ' on' : ''}" data-opin="${esc(sym)}" title="${T('Закрепить', 'Anheften', 'Pin')}">${pn ? '★' : '☆'}</button><button type="button" class="obtn" data-opo="${esc(sym)}" data-odir="${sig === 'down' ? 'PUT' : 'CALL'}" title="${T('Открыть график PocketOption', 'PocketOption öffnen', 'Open PocketOption')}">↗</button>${isBig ? `<button type="button" class="obtn" data-oclose="1" title="${T('Свернуть', 'Zuklappen', 'Collapse')}">×</button>` : ''}</div>
+      ${sig && mode !== 's' ? `<div class="obadge ${sig === 'up' ? 'u' : 'd'}">${sig === 'up' ? 'CALL' : 'PUT'}${isBig ? ' · ' + stLabel(r.state) + (r.pings > 1 ? ' #' + r.pings : '') : ''} · <span class="ocd">${cdTxt()}</span></div>` : ''}
+      <div class="ocb"><div class="ocv">${ch.svg || `<p class="empty">${T('нет свечей', 'keine Kerzen', 'no candles')}</p>`}</div>${mode === 's' ? '' : `<div class="osc">${(ch.scale || []).map(v => `<span>${v}</span>`).join('')}</div>`}</div>
+      ${ch.pLab && mode !== 's' ? `<div class="opl">${esc(ch.pLab)}</div>` : ''}</div>`;
+  }
+  function spark(v, up) { if (!v || v.length < 3) return ''; const mn = Math.min(...v), mx = Math.max(...v), sp = mx - mn || 1; return `<svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${v.map((a, i) => (i / (v.length - 1) * 60).toFixed(1) + ',' + (16 - (a - mn) / sp * 14).toFixed(1)).join(' ')}" fill="none" stroke="${up ? '#26c281' : '#ef5361'}" stroke-width="1.4"/></svg>`; }
+  function srow(r) { return `<div class="osr${shown.includes(r.symbol) ? ' on' : ''}" data-osrow="${esc(r.symbol)}"><span class="osn">${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</span><span class="osa ${r.dir === 'up' ? 'u' : r.dir === 'down' ? 'd' : ''}">${r.dir === 'up' ? '▲' : r.dir === 'down' ? '▼' : '•'}</span><span class="osv ${r.ch5 >= 0 ? 'u' : 'd'}">${sgn(r.ch5)}</span><span class="ost s-${r.state}">${stLabel(r.state)}${r.pings > 1 ? ' #' + r.pings : ''}</span><span class="osp">${spark(r.spark, r.ch15 >= 0)}</span></div>`; }
+  function sonar() {
+    const act = rows.filter(r => r.state !== 'idle'), ups = act.filter(r => r.dir === 'up').sort((a, b) => stW(b.state) - stW(a.state) || b.size - a.size), dns = act.filter(r => r.dir === 'down').sort((a, b) => stW(b.state) - stW(a.state) || b.size - a.size);
+    const rest = rows.filter(r => r.state === 'idle').sort((a, b) => b.atr - a.atr), tot = ups.length + dns.length, pu = tot ? Math.round(100 * ups.length / tot) : 50;
+    return `<div class="obs-sonar"><div class="osh"><b>${T('Сонар', 'Sonar', 'Sonar')}</b><span class="u">▲ ${ups.length}</span><i class="osbar"><s style="width:${pu}%"></s></i><span class="d">${dns.length} ▼</span></div>
+      <div class="osg up"><span>${T('Рост', 'Anstieg', 'Rising')}</span><span>${ups.length}</span></div>${ups.map(srow).join('') || `<p class="empty">${T('пока нет', 'noch keine', 'none yet')}</p>`}
+      <div class="osg dn"><span>${T('Падение', 'Fall', 'Falling')}</span><span>${dns.length}</span></div>${dns.map(srow).join('') || `<p class="empty">${T('пока нет', 'noch keine', 'none yet')}</p>`}
+      <div class="osg"><button type="button" class="orest" data-orest="1">${restAll ? '▾' : '▸'} ${T('Спокойные', 'Ruhig', 'Quiet')} ${rest.length}</button></div>${restAll ? rest.slice(0, 40).map(srow).join('') : ''}</div>`;
+  }
+  function render() {
+    const el = document.getElementById('obsBox'); if (!el || !document.body.classList.contains('m-obs')) return;
+    const bar = `<div class="obs-top"><div class="oseg">${[2, 4, 6].map(n => `<button type="button" class="${cfg.n === n ? 'on' : ''}" data-on="${n}">${n}</button>`).join('')}</div><div class="oseg">${TFS.map(t => `<button type="button" class="${cfg.tf === t ? 'on' : ''}" data-otf="${t}">M${t}</button>`).join('')}</div>
+      <button type="button" class="obtn wide${menuOpen ? ' on' : ''}" data-omenu="1">${T('Индикаторы', 'Indikatoren', 'Indicators')} ${cfg.ind.length ? cfg.ind.length : ''} ▾</button></div>
+      ${menuOpen ? `<div class="omenu">${INDS.map(([k, nm, ty]) => `<label><input type="checkbox" data-oind="${k}"${cfg.ind.includes(k) ? ' checked' : ''}> ${nm}<small>${ty === 'ov' ? T('на графике', 'im Chart', 'on chart') : T('под графиком', 'unter dem Chart', 'below')}</small></label>`).join('')}<small class="onote">${T('Объёма у PocketOption нет – индикаторов по объёму (MFI, Volume Profile) нет.', 'PocketOption hat kein Volumen.', 'PocketOption has no volume.')}</small></div>` : ''}`;
+    let g;
+    if (big && shown.includes(big)) g = `<div class="obs-exp"><div class="obs-big">${cell(big, 'b')}</div><div class="obs-side">${shown.filter(s => s !== big).map(s => cell(s, 's')).join('')}</div></div>`;
+    else g = `<div class="obs-grid n${cfg.n}">${shown.map(s => cell(s, 'g')).join('') || `<p class="empty">${T('Жду данные по парам…', 'Warte auf Daten…', 'Waiting for pair data…')}</p>`}</div>`;
+    const html = `${bar}<div class="obs-main">${g}${sonar()}</div>`; popSym = null;
+    if (html === lastHtml) return; lastHtml = html;
+    const keep = [...el.querySelectorAll('.obs-sonar')].map(x => x.scrollTop); el.innerHTML = html; el.querySelectorAll('.obs-sonar').forEach((x, i) => { if (keep[i] != null) x.scrollTop = keep[i]; });
+  }
+
+  // ---------- events ----------
+  function useSym(sym) { if (!shown.includes(sym)) { picked = [sym, ...picked.filter(s => s !== sym)].slice(0, cfg.n); shown = pickShown(); } }
+  document.addEventListener('click', e => {
+    const box = e.target.closest && e.target.closest('#obsBox'); if (!box) return;
+    const q = s => e.target.closest(s);
+    let b;
+    if ((b = q('[data-on]'))) { cfg.n = +b.dataset.on; save(); picked = picked.slice(0, cfg.n); shown = pickShown(); lastHtml = ''; return render(); }
+    if ((b = q('[data-otf]'))) { cfg.tf = +b.dataset.otf; save(); series = {}; lastHtml = ''; render(); return poll(); }
+    if (q('[data-omenu]')) { menuOpen = !menuOpen; lastHtml = ''; return render(); }
+    if ((b = q('[data-oind]'))) { const k = b.dataset.oind; cfg.ind = cfg.ind.includes(k) ? cfg.ind.filter(x => x !== k) : [...cfg.ind, k]; save(); lastHtml = ''; return render(); }
+    if ((b = q('[data-opin]'))) { const s = b.dataset.opin; cfg.pin = cfg.pin.includes(s) ? cfg.pin.filter(x => x !== s) : [...cfg.pin, s]; save(); lastHtml = ''; return render(); }
+    if ((b = q('[data-opo]'))) { const s = b.dataset.opo, r = rows.find(x => x.symbol === s); if (window.scrOpenPair) window.scrOpenPair(s, { dir: b.dataset.odir, note: r ? stLabel(r.state) : T('наблюдение', 'Beobachtung', 'watch'), sec: 60 }); return; }
+    if (q('[data-oclose]')) { big = null; lastHtml = ''; return render(); }
+    if (q('[data-orest]')) { restAll = !restAll; lastHtml = ''; return render(); }
+    if ((b = q('[data-osrow]'))) { const s = b.dataset.osrow; useSym(s); big = s; popSym = s; lastHtml = ''; poll(); return render(); }
+    if ((b = q('.oc[data-osym]'))) { const s = b.dataset.osym; big = big === s ? null : s; popSym = big; lastHtml = ''; if (big && !series[s]) poll(); return render(); }
+  });
+  setInterval(() => document.querySelectorAll('#obsBox .ocd').forEach(x => { x.textContent = cdTxt(); }), 1000);
+  setInterval(poll, 2000);
+  new MutationObserver(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); poll(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  window.obsRender = render;
+})();
