@@ -671,7 +671,7 @@ class Engine extends EventEmitter {
           if (!ok) continue; if (hi && v > px && (res == null || v < res)) res = v; if (!hi && v < px && (sup == null || v > sup)) sup = v; }
         if (res != null) out.push({ tf: 'M' + m, k: 'R', p: res }); if (sup != null) out.push({ tf: 'M' + m, k: 'S', p: sup });
       }
-      return { px, c: m1.slice(-240).map(k => [k.time, k.high, k.low, k.close]), lv: out };
+      return { px, c: m1.slice(-2500).map(k => [k.time, k.high, k.low, k.close]), lv: out };
     } catch { return null; }
   }
 

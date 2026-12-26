@@ -170,18 +170,28 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   // 2) highest / lowest candle pixel (green / red) in the plot, without the page's own icons and our plaque / button
   const yLim = Math.min(H - 1, panelTop != null ? Math.floor((panelTop - cv[1]) * k) : Math.floor(H - 30 * k)), xLim = Math.floor(W - 72 * k);
   const mk = (masks || []).filter(Boolean).map(m => [(m[0] - cv[0]) * k - 4, (m[1] - cv[1]) * k - 4, (m[0] - cv[0] + m[2]) * k + 4, (m[1] - cv[1] + m[3]) * k + 4]);
-  let yt = 1e9, yb = -1, n = 0;
+  let yt = 1e9, yb = -1, n = 0; const colN = new Int32Array(W);
   for (let y = 0; y < yLim; y++) for (let x = 0; x < xLim; x++) {
     if (x < 345 * k && y < 118 * k) continue; if (mk.some(m => x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3])) continue;
-    const [r, g, b] = px(x, y); if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { n++; if (y < yt) yt = y; if (y > yb) yb = y; } }
+    const [r, g, b] = px(x, y); if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { n++; colN[x]++; if (y < yt) yt = y; if (y > yb) yb = y; } }
   if (n < 30 || yb - yt < 40 * k) return { err: 'candles ' + n };
-  // 3) which N engine candles have exactly this high / low relative to the price row
-  const c = data.c, pc = data.px, fm = (yc - yt) / (yb - yt); let best = null;
+  // 3) how many candles are on the screen: runs of candle columns = candles; spacing = median distance between their centres
+  const ctr = []; for (let x = 0; x < xLim; x++) if (colN[x] > 0) { let x2 = x; while (x2 + 1 < xLim && colN[x2 + 1] > 0) x2++; ctr.push((x + x2) / 2); x = x2; }
+  if (ctr.length < 8) return { err: 'runs ' + ctr.length };
+  const dd = []; for (let i = 1; i < ctr.length; i++) dd.push(ctr[i] - ctr[i - 1]); dd.sort((p, q) => p - q);
+  const sp = dd[Math.floor(dd.length / 2)]; if (!(sp >= 3 * k * 0.5)) return { err: 'spacing ' + sp };
+  const nPix = Math.round((ctr[ctr.length - 1] - ctr[0]) / sp) + 1, c = data.c, pc = data.px, fm = (yc - yt) / (yb - yt);
   if (!(fm >= -0.02 && fm <= 1.02)) return { err: 'fm ' + fm.toFixed(3) };
-  for (let N = 8; N <= Math.min(240, c.length); N++) { let Hh = -1e18, Ll = 1e18; for (let i = c.length - N; i < c.length; i++) { if (c[i][1] > Hh) Hh = c[i][1]; if (c[i][2] < Ll) Ll = c[i][2]; }
-    if (Hh <= Ll) continue; const e = Math.abs((Hh - pc) / (Hh - Ll) - fm); if (!best || e < best.e - 1e-9) best = { N, H: Hh, L: Ll, e }; }
-  if (!best || best.e > 0.025) return { err: 'fit ' + (best ? best.e.toFixed(3) : '-') };
-  return { k, yt, yb, yc, H: best.H, L: best.L, N: best.N, e: best.e, n };
+  // 4) which timeframe / which window of candles has a high and low that put the price row where it is (every candidate that fits is kept)
+  const fits = [];
+  for (const m of [1, 2, 3, 5, 10, 15, 30]) { const sec = m * 60, cs = []; for (const k2 of c) { const t = Math.floor(k2[0] / sec), l = cs[cs.length - 1]; if (l && l.t === t) { l.h = Math.max(l.h, k2[1]); l.l = Math.min(l.l, k2[2]); } else cs.push({ t, h: k2[1], l: k2[2] }); }
+    for (let N = Math.max(8, nPix - 2); N <= nPix + 2 && N <= cs.length; N++) { let Hh = -1e18, Ll = 1e18; for (let i = cs.length - N; i < cs.length; i++) { if (cs[i].h > Hh) Hh = cs[i].h; if (cs[i].l < Ll) Ll = cs[i].l; }
+      if (Hh <= Ll) continue; const e = Math.abs((Hh - pc) / (Hh - Ll) - fm); if (e < 0.02) fits.push({ m, N, H: Hh, L: Ll, e }); } }
+  if (!fits.length) return { err: 'nofit nPix=' + nPix };
+  fits.sort((p, q) => p.e - q.e); const best = fits[0];
+  const same = fits.filter(f => Math.abs(f.H - best.H) < 1e-9 && Math.abs(f.L - best.L) < 1e-9).length, spread = fits.filter(f => f.e < best.e + 0.004 && (Math.abs(f.H - best.H) > (best.H - best.L) * 0.02 || Math.abs(f.L - best.L) > (best.H - best.L) * 0.02));
+  if (spread.length) return { err: 'ambiguous', fits: fits.slice(0, 6), nPix };
+  return { k, yt, yb, yc, H: best.H, L: best.L, N: best.N, tf: best.m, nPix, e: best.e, n };
 }
 let lvBusy = false, lvShown = false;
 setInterval(async () => {
