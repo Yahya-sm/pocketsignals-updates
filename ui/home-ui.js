@@ -38,7 +38,7 @@
       try { localStorage.setItem('psOffStrats', JSON.stringify(offStr)); } catch {}
       state.settings.strategies = [...list]; call({ action: 'settings', patch: { strategies: [...list] } });
     } else {
-      const f = { bigc: 'big_on', sold: 'sold_on', radar: 'radar_on', pat: 'pat_on', scr: 'scr_on', stairs: 'stair_on', mtf: 'mtf_on' }[k]; if (!f) return;
+      const f = { bigc: 'big_on', sold: 'sold_on', radar: 'radar_on', pat: 'pat_on', scr: 'scr_on', stairs: 'stair_on', mtf: 'mtf_on', ext: 'ext_on' }[k]; if (!f) return;
       // screener and stairs: always send both, so switching one never takes the other along
       const S0 = state.screener || {}, both = { scr_on: !!S0.on, stair_on: !!S0.stairsOn };
       if (f === 'scr_on' || f === 'stair_on') both[f] = on;
@@ -48,6 +48,7 @@
       if (f === 'big_on' && state.patRadar) state.patRadar = { ...state.patRadar, bigc: { ...state.patRadar.bigc, on, list: [] } };
       if (f === 'sold_on' && state.patRadar) state.patRadar = { ...state.patRadar, sold: { ...state.patRadar.sold, on, list: [] } };
       if (f === 'mtf_on' && state.mtf) state.mtf = { ...state.mtf, on };
+      if (f === 'ext_on' && state.ext) state.ext = { ...state.ext, on };
       if (f === 'scr_on' || f === 'stair_on') state.screener = { ...S0, on: both.scr_on, stairsOn: both.stair_on, rows: S0.rows || [], matrix: S0.matrix || [], list: S0.list || [], tfs: S0.tfs || [], pairs: S0.pairs || [], fresh: S0.fresh || [], stairs: both.stair_on ? S0.stairs : { tf: 'M1', rows: [] } };
     }
     if (on) call({ action: 'scan' });
@@ -102,6 +103,9 @@
       out.splice(4, 0, { k: 'mtf', ic: '⤴', name: T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), on: !!M.on, n: M.on ? ready : 0,
         l1: !M.on ? off : `S${M.strict} · ${trend} ${T('в тренде', 'im Trend', 'trending')} · ${ready} ${T('готовы', 'bereit', 'ready')}`,
         l2: L ? `${L.name} ${L.dir === 'CALL' ? '▲' : '▼'} ${L.score}/10 · ${ago(L.t)}` : '' }); }
+    { const X = state.ext || {}, L = (X.log || [])[0], fresh = (X.log || []).filter(e => Date.now() - e.t < (e.tf || 1) * 60000).length;
+      out.splice(5, 0, { k: 'ext', ic: '↩', name: T('Разворот от экстремума', 'Umkehr vom Extrem', 'Extreme reversal'), on: !!X.on, n: X.on ? fresh : 0,
+        l1: !X.on ? off : `M${X.tf} · ${T('глубина', 'Tiefe', 'depth')} ${(X.P || {}).depth} ATR`, l2: L ? `${L.name} ${L.dir === 'CALL' ? '▲' : '▼'} · ${ago(L.t)}` : '' }); }
     const act = s.strategies || [];
     for (const k of [...act, ...offStr.filter(x => !act.includes(x) && (s.allStrategies || []).some(m => m.key === x))]) {
       const on = act.includes(k);
@@ -138,6 +142,8 @@
     if (has('stairs') && S.stairsOn) for (const r of (S.stairs || {}).rows || []) add(T('Лесенка', 'Treppe', 'Stairs'), r.symbol, r.name, r.dir, 0);
     const M = state.mtf || {};
     if (has('mtf') && M.on) for (const e of M.log || []) if (now - e.t < 180000) add(T('Тренд → откат', 'Trend → Rücksetzer', 'Trend → pullback'), e.symbol, e.name, e.dir, e.t, `${e.score}/10`, e.t / 1000 + 60);
+    const X2 = state.ext || {};
+    if (has('ext') && X2.on) for (const e of X2.log || []) if (now - e.t < (e.tf || 1) * 60000) add(T('Разворот', 'Umkehr', 'Reversal'), e.symbol, e.name, e.dir, e.t, `M${e.tf}`, e.t / 1000 + (e.tf || 1) * 60);
     for (const g of state.signals || []) if (!g.result && has('strat:' + g.strategy)) { const mk = g.m1 && Array.isArray(g.m1.k) ? g.m1.k.slice(-20).map(q => [q[1], q[2], q[3], q[4]]) : null; add(nameOf('strat:' + g.strategy), g.symbol, g.name, g.dir, g.created, '', (g.created || 0) / 1000 + (g.expiry || 60), mk, mk ? mk.length - 1 : -1); }
     return out.filter(i => !i.end || i.end * 1000 > now).sort((a, b) => b.at - a.at).slice(0, 60);
   }
@@ -342,7 +348,7 @@
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
     b.classList.toggle('wide', isWide() && !(view === 'mod' && (kind === 'scr' || kind === 'stairs')));
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
-    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc', 'ml', 'obs'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
+    ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'ext', 'fav', 'sold', 'bigc', 'ml', 'obs'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
     if (view === 'mod' && (kind === 'radar' || kind === 'pat')) {
       try { radarTab = kind === 'pat' ? 'pat' : 'pairs'; radarOpen = true; localStorage.setItem('radarTab', radarTab); localStorage.setItem('radarOpen', '1'); } catch {}
@@ -352,7 +358,7 @@
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
     renderBar(); renderCards(); renderVol(); renderMl(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
-    try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); } catch {}
+    try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); if (window.extRender) window.extRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
   function open(k) { mod = k; view = 'mod'; try { localStorage.setItem('psMod', k); } catch {} apply(); }

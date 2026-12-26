@@ -13,6 +13,7 @@ const SCR = require('./screener'); // screener matrix M1–D1 (01.12.2026)
 const BT = require('./backtest'); // 05.12.2026: backtest core (worker thread on the PC)
 const STAIRS = require('./stairs');
 const MLS = require('./mlsearch'); // 24.12.2026: «Поиск сигнала» – ML model, runs only after the button
+const EXT = require('./ext'); // 27.12.2026: «Разворот от экстремума»
 const MTF = require('./mtf'); // 06.12.2026: «Тренд → откат» module (higher TF direction, M1 pullback + turn) // 05.12.2026: staircase finder (screener tab «Лесенка»)
 // 13.11.2026 (Strategy Lab, user): only "Pin bar + Stochastic" stays from the old strategies; the rest is hidden (code stays).
 // 23.12.2026 (user, after the backtest of all strategies): kept = the ones below; the rest is hidden (no edge on 10 real pairs, 60 days)
@@ -435,6 +436,7 @@ class Engine extends EventEmitter {
     // 02.12.2026 (user): «День» screen – D1 and H1 history of every pair
     if (this.stairsOn() && +this.settings.stair_tf === 15) for (const a of list) need.push([a.symbol, 15]);
     if (this.settings.day_on) for (const a of list) { need.push([a.symbol, 1440]); need.push([a.symbol, 60]); }
+    if (this.settings.ext_on && [5, 15].includes(this.extTf())) for (const a of list) need.push([a.symbol, this.extTf()]); // 27.12.2026: broker history for the reversal module
     if (this.settings.mtf_on) { const tfs = this._mtfTfs(); for (const a of list) for (const m of tfs) need.push([a.symbol, m]); } // 07.12.2026: «Тренд → откат» – every switched-on TF
     if (this.settings.scr_on && this.settings.scr_al !== false) { const al = this._scrAlCfg(); for (const a of list) for (const m of al.tfs) if (m > 1 && !(pair && a.symbol === pair.symbol) && m !== tfm) need.push([a.symbol, m]); }
     const REF = { 5: 60, 15: 60, 30: 120, 60: 180, 240: 300, 1440: 600 };
@@ -598,6 +600,42 @@ class Engine extends EventEmitter {
       e['r' + n] = mv > 0 ? 'WIN' : mv < 0 ? 'LOSS' : 'DRAW'; e['p' + n] = px; M.dirty = true;
     }
     if (M.dirty && now - M.savedAt > 10000) { M.dirty = false; M.savedAt = now; try { writeJson(path.join(DATA, 'mtf_log.json'), M.log); } catch {} }
+  }
+  // ---------- 27.12.2026 (user): «Разворот от экстремума» (src/ext.js, backtest tools/research-ext.js) ----------
+  // Price went deep down / far up to the extreme of the last n candles of the chosen timeframe and the last closed candle turned.
+  // Signals go to data/ext_log.json with the result after 1, 2 and 3 candles of that timeframe (live M1 price vs the signal close).
+  extOn() { return !!this.settings.ext_on; }
+  extTf() { const v = Number(this.settings.ext_tf); return [1, 2, 3, 5, 15].includes(v) ? v : 5; }
+  extState() {
+    const s = this.settings, tf = this.extTf(), P = EXT.params({ n: s.ext_n, depth: s.ext_depth, confirm: s.ext_confirm, rsi: s.ext_rsi, fresh: s.ext_fresh });
+    const E = this._ext = this._ext || { log: readJson(path.join(DATA, 'ext_log.json'), []), tickAt: 0, savedAt: 0, dirty: false, seen: new Set(), err: null };
+    if (this.extOn() && Date.now() - E.tickAt >= 3000) { try { this._extTick(P, tf); E.err = null; } catch (e) { E.err = String(e && e.message || e); } }
+    const st = n => { const v = E.log.map(e => e['r' + n]).filter(r => r === 'WIN' || r === 'LOSS'); return { w: v.filter(r => r === 'WIN').length, n: v.length }; };
+    return { on: this.extOn(), tf, P, pay: +s.ext_pay || 0, alert: s.ext_alert !== false, auto: !!s.ext_auto, err: E.err, log: E.log.slice(-40).reverse(), stats: [1, 2, 3].map(st) };
+  }
+  _extTick(P, tf) {
+    const E = this._ext, now = Date.now(), nowS = this.poNow() / 1000, sec = tf * 60, pay = +this.settings.ext_pay || 0; E.tickAt = now;
+    const need = P.n + 22;
+    for (const a of this.selectedAssets()) {
+      if (pay && !(a.payout >= pay)) continue;
+      const m1 = this._scrCandles(a.symbol, 1); if (!m1 || m1.length < 5) continue;
+      let c = tf === 1 ? m1 : this._scrCandles(a.symbol, tf); if (!c || c.length < need) c = tf === 1 ? m1 : I.resample(m1, tf, true);
+      c = c.filter(k => k.time + sec <= nowS + 1); if (c.length < need) continue;
+      if (nowS - (c[c.length - 1].time + sec) > sec) continue; // stale: the newest closed candle is more than one candle old
+      const r = EXT.detect(c, P); if (!r) continue;
+      const id = a.symbol + '|' + tf + '|' + r.time; if (E.seen.has(id)) continue; E.seen.add(id); if (E.seen.size > 3000) E.seen.clear();
+      E.log.push({ id, t: now, symbol: a.symbol, name: a.name, payout: a.payout, dir: r.dir > 0 ? 'CALL' : 'PUT', price: r.price, tf, depth: r.depth, bars: r.bars, r1: null, r2: null, r3: null });
+      if (E.log.length > 1000) E.log = E.log.slice(-1000); E.dirty = true;
+      try { this.po._log(`↩ Разворот: ${a.name} ${r.dir > 0 ? 'CALL' : 'PUT'} · M${tf} · глубина ${r.depth} ATR`); } catch {}
+    }
+    for (const e of E.log) for (const n of [1, 2, 3]) {
+      const due = e.t + n * (e.tf || 1) * 60000; if (e['r' + n] || now < due) continue;
+      const m = this._scrCandles(e.symbol, 1);
+      if (!m || !m.length) { if (now > due + 120000) { e['r' + n] = 'N/A'; E.dirty = true; } continue; }
+      const px = m[m.length - 1].close, mv = (px - e.price) * (e.dir === 'CALL' ? 1 : -1);
+      e['r' + n] = mv > 0 ? 'WIN' : mv < 0 ? 'LOSS' : 'DRAW'; e['p' + n] = px; E.dirty = true;
+    }
+    if (E.dirty && now - E.savedAt > 10000) { E.dirty = false; E.savedAt = now; try { writeJson(path.join(DATA, 'ext_log.json'), E.log); } catch {} }
   }
   stairsOn() { const v = this.settings.stair_on; return v == null ? !!this.settings.scr_on : !!v; } // before 10.12.2026 one switch for both
   screenerState() {
@@ -1442,6 +1480,7 @@ class Engine extends EventEmitter {
       bigc: { big_tf: 1, big_x: 2, big_early: 0 },
       scr: { scr_tf: 'M1', scr_thr: 80, scr_adx: 0, scr_adx_max: 0, scr_pay: 0, scr_off: [], scr_w_trend: null, scr_w_mom: null, scr_w_vol: null, scr_vol: null },
       stairs: { stair_tf: 1, stair_n: 1, stair_k: 2, stair_ret: 80, stair_even: 30, stair_r2: 40, stair_cmin: 0, stair_cmax: 0 },
+      ext: { ext_tf: 5, ext_n: 30, ext_depth: 4, ext_confirm: 'strong', ext_rsi: 30, ext_pay: 0 },
       mtf: { mtf_strict: 3, mtf_tfs: [15, 5], mtf_strong: false, mtf_adx: 0, mtf_adx1: 0, mtf_sep: null, mtf_pay: 0 },
     }[k];
     if (!P) return;
@@ -2018,7 +2057,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),

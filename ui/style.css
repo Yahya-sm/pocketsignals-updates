@@ -1053,7 +1053,7 @@ body.v-mod #claudeBox { display: none; }
 /* 13.12.2026: «Избранное» */
 #favBox { display: none; }
 body.m-fav #favBox { display: block; }
-body.m-fav #radar, body.m-fav #live, body.m-fav #liveEmpty, body.m-fav #labWait, body.m-fav #labNoSig, body.m-fav #labSide, body.m-fav .dirrow, body.m-fav #newPill, body.m-fav #selBox, body.m-fav #mtfBox, body.m-fav #watchBox { display: none !important; }
+body.m-fav #radar, body.m-fav #live, body.m-fav #liveEmpty, body.m-fav #labWait, body.m-fav #labNoSig, body.m-fav #labSide, body.m-fav .dirrow, body.m-fav #newPill, body.m-fav #selBox, body.m-fav #mtfBox, body.m-fav #extBox, body.m-fav #watchBox { display: none !important; }
 #favBox small { display: block; opacity: .65; margin-top: 8px; }
 .favchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .favchips .favoff { opacity: .45; }
@@ -1069,7 +1069,7 @@ body.m-fav #radar, body.m-fav #live, body.m-fav #liveEmpty, body.m-fav #labWait,
 /* 14.12.2026: «Три солдата» as its own strategy */
 #soldBox { display: none; }
 body.m-sold #soldBox { display: block; }
-body.m-sold #radar, body.m-sold #live, body.m-sold #liveEmpty, body.m-sold #labWait, body.m-sold #labNoSig, body.m-sold #labSide, body.m-sold .dirrow, body.m-sold #newPill, body.m-sold #selBox, body.m-sold #mtfBox, body.m-sold #watchBox { display: none !important; }
+body.m-sold #radar, body.m-sold #live, body.m-sold #liveEmpty, body.m-sold #labWait, body.m-sold #labNoSig, body.m-sold #labSide, body.m-sold .dirrow, body.m-sold #newPill, body.m-sold #selBox, body.m-sold #mtfBox, body.m-sold #extBox, body.m-sold #watchBox { display: none !important; }
 .soldrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; }
 .favrow span small { display: block; opacity: .65; }
 
@@ -1085,7 +1085,7 @@ body.m-radar .pradar .rrow small b.rcd { font-size: 15px; color: #facc15; }
 /* 16.12.2026 (user): strategy «Большая свеча» – same screen as «Три солдата» */
 #bigBox { display: none; }
 body.m-bigc #bigBox { display: block; }
-body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labWait, body.m-bigc #labNoSig, body.m-bigc #labSide, body.m-bigc .dirrow, body.m-bigc #newPill, body.m-bigc #selBox, body.m-bigc #mtfBox, body.m-bigc #watchBox { display: none !important; }
+body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labWait, body.m-bigc #labNoSig, body.m-bigc #labSide, body.m-bigc .dirrow, body.m-bigc #newPill, body.m-bigc #selBox, body.m-bigc #mtfBox, body.m-bigc #extBox, body.m-bigc #watchBox { display: none !important; }
 
 /* 16.12.2026 (user): market volatility block under the home cards */
 #volBox[hidden] { display: none; }
@@ -1113,7 +1113,7 @@ body.m-bigc #radar, body.m-bigc #live, body.m-bigc #liveEmpty, body.m-bigc #labW
 #mlBox { display: none; }
 body.m-ml #mlBox { display: block; }
 body.v-mod.m-ml #stats { display: flex !important; }
-body.m-ml #labTop, body.m-ml #claudeBox, body.m-ml #homeCards, body.m-ml #favBox, body.m-ml #soldBox, body.m-ml #bigBox, body.m-ml #volBox, body.m-ml #radar, body.m-ml #mtfBox,
+body.m-ml #labTop, body.m-ml #claudeBox, body.m-ml #homeCards, body.m-ml #favBox, body.m-ml #soldBox, body.m-ml #bigBox, body.m-ml #volBox, body.m-ml #radar, body.m-ml #mtfBox, body.m-ml #extBox,
 body.m-ml #live, body.m-ml #liveEmpty, body.m-ml #labWait, body.m-ml #labNoSig, body.m-ml #labSide, body.m-ml .dirrow, body.m-ml #newPill, body.m-ml #selBox, body.m-ml #watchBox, body.m-ml #loginBox { display: none !important; }
 /* 25.12.2026 (user): the search buttons look like real buttons – bright, full width, easy to hit on the phone */
 #mlBox .mlrow > .chip[data-mlgo], #mlBox .mlrow > .chip[data-mlstop] { display: inline-block; width: auto; min-width: 0; min-height: 34px; padding: 6px 16px; border: 0; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
@@ -1134,7 +1134,7 @@ body.m-ml #live, body.m-ml #liveEmpty, body.m-ml #labWait, body.m-ml #labNoSig, 
 #obsBox { display: none; }
 body.m-obs #obsBox { display: block; }
 body.v-mod.m-obs #stats { display: flex !important; }
-body.m-obs #labTop, body.m-obs #claudeBox, body.m-obs #homeCards, body.m-obs #favBox, body.m-obs #soldBox, body.m-obs #bigBox, body.m-obs #volBox, body.m-obs #mlBox, body.m-obs #radar, body.m-obs #mtfBox,
+body.m-obs #labTop, body.m-obs #claudeBox, body.m-obs #homeCards, body.m-obs #favBox, body.m-obs #soldBox, body.m-obs #bigBox, body.m-obs #volBox, body.m-obs #mlBox, body.m-obs #radar, body.m-obs #mtfBox, body.m-obs #extBox,
 body.m-obs #live, body.m-obs #liveEmpty, body.m-obs #labWait, body.m-obs #labNoSig, body.m-obs #labSide, body.m-obs .dirrow, body.m-obs #newPill, body.m-obs #selBox, body.m-obs #watchBox, body.m-obs #loginBox { display: none !important; }
 #obsBox .u { color: #26c281; } #obsBox .d { color: #ef5361; }
 .obs-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
@@ -1225,3 +1225,26 @@ body.wide.m-obs #obsBox, body.wide.m-obs .obs-main { width: 100%; }
 #obsCross .h { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgba(200,210,225,.55); }
 #obsCross .v { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(200,210,225,.35); }
 #obsCross b { position: absolute; right: 0; font-size: 10px; padding: 1px 4px; background: #2c3646; color: #fff; border-radius: 3px; }
+
+/* 27.12.2026: «Разворот от экстремума» (ext-ui.js), same look as «Тренд → откат» */
+#extBox { display: none; }
+body.m-ext #extBox { display: block; }
+body.m-ext #radar, body.m-ext #live, body.m-ext #liveEmpty, body.m-ext #labWait, body.m-ext #labNoSig, body.m-ext #labSide, body.m-ext .dirrow, body.m-ext #newPill { display: none !important; }
+#extBox .ztfb { padding: 4px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 12px; cursor: pointer; }
+#extBox .ztfb.on { background: var(--accent); color: #0D1117; }
+#extBox .zstp { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--card); }
+#extBox .zstp button { width: 28px; height: 28px; border: 0; background: transparent; color: var(--text); font-size: 16px; font-weight: 700; padding: 0; cursor: pointer; }
+#extBox .zstp b { min-width: 92px; text-align: center; color: var(--text); font-size: 12px; }
+#extBox .zsmd summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+#extBox .zu { color: var(--call); } #extBox .zd { color: #e74c3c; } #extBox .z0 { color: var(--muted); opacity: .6; }
+#extBox .marr { display: flex; gap: 6px; } #extBox .mtf { font-style: normal; font-weight: 700; }
+#extBox .mst.ms2.dn { color: #e74c3c; border-color: #e74c3c; }
+#extBox .mtop { gap: 4px; }
+#extBox .zstp { border-radius: 7px; }
+#extBox .zstp button { width: 17px; height: 22px; font-size: 13px; }
+#extBox .zstp b { min-width: 0; padding: 0 3px; font-size: 11px; }
+#extBox .ztfb { padding: 2px 5px; font-size: 11px; border-radius: 6px; }
+#extBox .mtfg { display: inline-flex; gap: 2px; align-items: center; }
+#extBox .madx i { font-style: normal; font-size: 10px; color: var(--muted); margin-right: 1px; }
+#extBox .chip.mini { padding: 2px 5px; font-size: 12px; min-height: 0; }
+#extBox .mage { color: var(--text); font-weight: 600; }
