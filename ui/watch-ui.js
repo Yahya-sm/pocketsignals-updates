@@ -40,11 +40,11 @@
   function chart(q, o) {
     const W = Math.round(o.W || 300), N = o.cnt, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
     const panels = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).slice(0, o.maxPn), ov = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'ov'));
-    const HP = 34, Hm = Math.round(o.h), H = Hm + panels.length * (HP + 4), P = 6, cw = (W - 4) / n;
+    const HP = 34, Hm = Math.round(o.h), H = Hm + panels.length * (HP + 4), P = 6, SL = Math.max(n, N), cw = (W - 4) / SL; // fixed slot width: few candles are NOT stretched, they sit at the right edge
     let lo = Infinity, hi = -Infinity; for (const x of vis) { lo = Math.min(lo, x[3]); hi = Math.max(hi, x[2]); } let sp = hi - lo || hi * 1e-4 || 1; const LV = []; // leg levels (start / extreme / break) from the sonar row – only when they are close to the visible range
     if (o.lv) for (const [v, k] of [[o.lv.start, 'st'], [o.lv.ext, 'ex'], [o.lv.brk, 'br']]) if (v > 0 && v > lo - sp * 0.6 && v < hi + sp * 0.6) LV.push([v, k]);
     for (const [v] of LV) { lo = Math.min(lo, v); hi = Math.max(hi, v); } sp = hi - lo || sp; lo -= sp * 0.05; hi += sp * 0.05;
-    const y = v => P + (hi - v) / (hi - lo) * (Hm - 2 * P), X = i => 2 + i * cw + cw / 2, cl = all.map(x => x[4]);
+    const y = v => P + (hi - v) / (hi - lo) * (Hm - 2 * P), X = i => 2 + (SL - n + i) * cw + cw / 2, cl = all.map(x => x[4]);
     let s = ''; for (let g = 1; g < 5; g++) s += `<line x1="0" x2="${W}" y1="${(Hm / 5 * g).toFixed(1)}" y2="${(Hm / 5 * g).toFixed(1)}" stroke="rgba(127,127,127,.14)"/>`;
     vis.forEach((x, i) => { const up = x[4] >= x[1], col = up ? '#26c281' : '#ef5361', t = y(Math.max(x[1], x[4])), bh = Math.max(1, y(Math.min(x[1], x[4])) - t);
       const bw = Math.max(1, Math.round(cw * 0.7)), bx = Math.round(X(i) - bw / 2), wx = bx + bw / 2; // whole pixels: sharp candles at any size
