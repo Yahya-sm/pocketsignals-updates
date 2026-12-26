@@ -215,7 +215,9 @@ setInterval(async () => {
     if (!cal || cal.err) { if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
     const lines = [];
     for (const l of data.lv) { if (!(q.tfs || []).includes(l.tf)) continue; const y = cal.a + cal.b * l.p; if (y < 0 || y > cal.yMax) continue;
-      lines.push({ y: q.cv[1] + y / cal.k, c: LV_COL[l.tf] || '#fff', t: `${l.tf} ${l.k === 'R' ? 'сопр.' : 'подд.'} ${l.p.toFixed(l.p > 50 ? 3 : 5)}` }); }
+      lines.push({ y: q.cv[1] + y / cal.k, c: LV_COL[l.tf] || '#fff', tf: l.tf, k: l.k, p: l.p }); }
+    { const g = []; for (const l of lines) { const m = g.find(z => Math.abs(z.y - l.y) < 4 && z.k === l.k); if (m) { m.tfs.push(l.tf); m.c = l.c; m.p = l.p; } else g.push({ y: l.y, k: l.k, tfs: [l.tf], c: l.c, p: l.p }); }   // the same peak on several timeframes = one line with all their names
+      lines.length = 0; for (const z of g) lines.push({ y: z.y, c: z.c, t: `${z.tfs.join('+')} ${z.k === 'R' ? 'сопр.' : 'подд.'} ${z.p.toFixed(z.p > 50 ? 3 : 5)}` }); }
     lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
   } catch {} finally { lvBusy = false; } }, 2000);
 let poProbed = false; setInterval(() => { if (!poProbed && poWin && !poWin.isDestroyed() && /cabinet/.test(poWin.webContents.getURL())) { poProbed = true; setTimeout(probePO, 6000); } }, 3000);
