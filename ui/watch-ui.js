@@ -74,10 +74,9 @@
     const n = cfg.n, by = {}; rows.forEach(r => { by[r.symbol] = r; });
     const want = [...picked, ...cfg.pin].filter((s, i, a) => by[s] && a.indexOf(s) === i).slice(0, n);
     const cand = rows.filter(r => !want.includes(r.symbol)).sort((a, b) => stW(b.state) - stW(a.state) || b.pings - a.pings || b.size - a.size || b.atr - a.atr);
-    let out = shown.filter(s => by[s] && want.includes(s));
+    let out = want.slice(); // the pairs the user picked / pinned come first, so a full grid can no longer cut a tapped pair off
     for (const s of shown) if (!out.includes(s) && by[s] && stW(by[s].state) >= 2 && out.length < n) out.push(s);
-    for (const s of want) if (!out.includes(s)) out.push(s);
-    out = out.filter((x, i) => out.indexOf(x) === i).slice(0, n);
+    out = out.slice(0, n);
     for (const r of cand) { if (out.includes(r.symbol)) continue; if (out.length >= n) { // replace the weakest unpinned chart when a clearly stronger pair appears
         let wi = -1, ww = 99; out.forEach((s, i) => { if (want.includes(s)) return; const w = stW(by[s].state); if (w < ww) { ww = w; wi = i; } });
         if (wi >= 0 && stW(r.state) >= 4 && ww <= 1) out[wi] = r.symbol; continue; }
