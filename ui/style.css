@@ -1189,3 +1189,6 @@ body.m-obs #live, body.m-obs #liveEmpty, body.m-obs #labWait, body.m-obs #labNoS
 button.obadge { border: 0; cursor: pointer; font-family: inherit; } button.obadge.u { background: #124a37; } button.obadge.d { background: #55202a; }
 .otrade { width: 100%; margin: 4px 0 2px; padding: 9px 10px; border: 0; border-radius: 9px; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; } .otrade.u { background: #1f9d6b; } .otrade.d { background: #d0475a; }
 .oc.g .obtn[data-opin] { display: none; } .oc.g .opx { font-size: 10px; }
+.osm { padding: 2px 4px 6px; background: rgba(127,127,127,.06); border-bottom: 1px solid #1a2230; } .osm svg { display: block; width: 100%; height: auto; }
+.osh + .onote { display: block; font-size: 10px; opacity: .6; margin: 0 0 4px; } .ost { cursor: pointer; }
+@media (min-width: 860px) { body.m-obs { max-width: none; } }

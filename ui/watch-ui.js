@@ -9,7 +9,7 @@
   const cfg = { n: 4, tf: 1, pin: [], ind: ['ema'], sonar: true };
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('psObs') || '{}')); } catch {}
   const save = () => { try { localStorage.setItem('psObs', JSON.stringify(cfg)); } catch {} };
-  let rows = [], series = {}, shown = [], big = null, picked = [], menuOpen = false, busy = false, lastHtml = '', popSym = null, restAll = false;
+  let rows = [], series = {}, shown = [], big = null, picked = [], menuOpen = false, busy = false, lastHtml = '', popSym = null, restAll = false, miniOpen = [];
   const TFS = [1, 3, 5, 15];
   const INDS = [['ema', 'EMA 20', 'ov'], ['sma', 'SMA 50', 'ov'], ['bb', 'Bollinger 20', 'ov'], ['st', 'Supertrend', 'ov'], ['rsi', 'RSI 14', 'pn'], ['macd', 'MACD', 'pn'], ['stoch', 'Stochastic', 'pn'], ['cci', 'CCI 20', 'pn'], ['atr', 'ATR 14', 'pn']];
   const STATE = { confirmed: ['Подтверждено', 'Bestätigt', 'Confirmed', 4], running: ['Идёт', 'Läuft', 'Running', 5], pullback: ['Откат', 'Rücksetzer', 'Pullback', 3], heating: ['Разгон', 'Anlauf', 'Heating', 2.5], fading: ['Затухает', 'Lässt nach', 'Fading', 2], broken: ['Сломано', 'Gebrochen', 'Broken', 1], idle: ['—', '—', '—', 0] };
@@ -87,10 +87,11 @@
   async function poll() {
     if (busy || !document.body.classList.contains('m-obs') || typeof call !== 'function') return; busy = true;
     try {
-      const feed = window.__obsFeed; let r = feed ? feed() : await call({ action: 'watch', syms: shown.concat(big && !shown.includes(big) ? [big] : []), tf: cfg.tf });
+      const feed = window.__obsFeed; let r = feed ? feed() : await call({ action: 'watch', syms: [...new Set(shown.concat(big ? [big] : [], miniOpen))].slice(0, 12), tf: cfg.tf });
       if (!r || !r.ok) { busy = false; return; } rows = r.rows || []; series = r.series || {};
       const ns = pickShown(); const need = ns.some(s => !series[s]); shown = ns;
       if (need && !feed) { const r2 = await call({ action: 'watch', syms: shown, tf: cfg.tf }); if (r2 && r2.ok) series = r2.series || {}; }
+      if (miniOpen.some(s => !series[s]) && !feed) { const r3 = await call({ action: 'watch', syms: [...new Set(shown.concat(miniOpen))].slice(0, 12), tf: cfg.tf }); if (r3 && r3.ok) series = r3.series || {}; }
       if (big && !shown.includes(big)) big = null;
     } catch (e) { console.error(e); }
     busy = false; render();
@@ -112,11 +113,12 @@
       ${ch.pLab && mode !== 's' ? `<div class="opl">${esc(ch.pLab)}</div>` : ''}</div>`;
   }
   function spark(v, up) { if (!v || v.length < 3) return ''; const mn = Math.min(...v), mx = Math.max(...v), sp = mx - mn || 1; return `<svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${v.map((a, i) => (i / (v.length - 1) * 60).toFixed(1) + ',' + (16 - (a - mn) / sp * 14).toFixed(1)).join(' ')}" fill="none" stroke="${up ? '#26c281' : '#ef5361'}" stroke-width="1.4"/></svg>`; }
-  function srow(r) { return `<div class="osr${shown.includes(r.symbol) ? ' on' : ''}" data-osrow="${esc(r.symbol)}"><span class="osn">${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</span><span class="osa ${r.dir === 'up' ? 'u' : r.dir === 'down' ? 'd' : ''}">${r.dir === 'up' ? '▲' : r.dir === 'down' ? '▼' : '•'}</span><span class="osv ${r.ch5 >= 0 ? 'u' : 'd'}">${sgn(r.ch5)}</span><span class="ost s-${r.state}">${stLabel(r.state)}${r.pings > 1 ? ' #' + r.pings : ''}</span><span class="osp">${spark(r.spark, r.ch15 >= 0)}</span></div>`; }
+  function srow(r) { return `<div class="osr${shown.includes(r.symbol) ? ' on' : ''}" data-osrow="${esc(r.symbol)}"><span class="osn">${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</span><span class="osa ${r.dir === 'up' ? 'u' : r.dir === 'down' ? 'd' : ''}">${r.dir === 'up' ? '▲' : r.dir === 'down' ? '▼' : '•'}</span><span class="osv ${r.ch5 >= 0 ? 'u' : 'd'}">${sgn(r.ch5)}</span><span class="ost s-${r.state}" data-ostate="${esc(r.symbol)}">${stLabel(r.state)}${r.pings > 1 ? ' #' + r.pings : ''}</span><span class="osp">${spark(r.spark, r.ch15 >= 0)}</span></div>${miniOpen.includes(r.symbol) ? `<div class="osm">${miniChart(r)}</div>` : ''}`; }
+  function miniChart(r) { const q = series[r.symbol]; if (!q || q.length < 4) return `<p class="empty">${T('загрузка…', 'lädt…', 'loading…')}</p>`; const c = chart(q, { cnt: 40, h: 110, ind: cfg.ind, maxPn: 0, sig: sigOf(r) }); return `<div class="ocb"><div class="ocv">${c.svg}</div><div class="osc">${(c.scale || []).map(v => `<span>${v}</span>`).join('')}</div></div>`; }
   function sonar() {
     const act = rows.filter(r => r.state !== 'idle'), ups = act.filter(r => r.dir === 'up').sort((a, b) => stW(b.state) - stW(a.state) || b.size - a.size), dns = act.filter(r => r.dir === 'down').sort((a, b) => stW(b.state) - stW(a.state) || b.size - a.size);
     const rest = rows.filter(r => r.state === 'idle').sort((a, b) => b.atr - a.atr), tot = ups.length + dns.length, pu = tot ? Math.round(100 * ups.length / tot) : 50;
-    return `<div class="obs-sonar"><div class="osh"><b>${T('Сонар', 'Sonar', 'Sonar')}</b><span class="u">▲ ${ups.length}</span><i class="osbar"><s style="width:${pu}%"></s></i><span class="d">${dns.length} ▼</span></div>
+    return `<div class="obs-sonar"><div class="osh"><b>${T('Сонар', 'Sonar', 'Sonar')}</b><span class="u">▲ ${ups.length}</span><i class="osbar"><s style="width:${pu}%"></s></i><span class="d">${dns.length} ▼</span></div><small class="onote">${T('Состояние – мини-график, пара – большой график', 'Status = Mini-Chart, Paar = großer Chart', 'Status = mini chart, pair = big chart')}</small>
       <div class="osg up"><span>${T('Рост', 'Anstieg', 'Rising')}</span><span>${ups.length}</span></div>${ups.map(srow).join('') || `<p class="empty">${T('пока нет', 'noch keine', 'none yet')}</p>`}
       <div class="osg dn"><span>${T('Падение', 'Fall', 'Falling')}</span><span>${dns.length}</span></div>${dns.map(srow).join('') || `<p class="empty">${T('пока нет', 'noch keine', 'none yet')}</p>`}
       <div class="osg"><button type="button" class="orest" data-orest="1">${restAll ? '▾' : '▸'} ${T('Спокойные', 'Ruhig', 'Quiet')} ${rest.length}</button></div>${restAll ? rest.slice(0, 40).map(srow).join('') : ''}</div>`;
@@ -154,7 +156,8 @@
     if ((b = q('[data-opo]'))) { const s = b.dataset.opo, r = rows.find(x => x.symbol === s); if (window.scrOpenPair) window.scrOpenPair(s, { dir: b.dataset.odir, note: r ? stLabel(r.state) : T('наблюдение', 'Beobachtung', 'watch'), sec: 60 }); return; }
     if (q('[data-oclose]')) { big = null; lastHtml = ''; return render(); }
     if (q('[data-orest]')) { restAll = !restAll; lastHtml = ''; return render(); }
-    if ((b = q('[data-osrow]'))) { const s = b.dataset.osrow; useSym(s); big = s; popSym = s; lastHtml = ''; poll(); return render(); }
+    if ((b = q('[data-ostate]'))) { const s = b.dataset.ostate; miniOpen = miniOpen.includes(s) ? miniOpen.filter(x => x !== s) : [...miniOpen, s].slice(-3); lastHtml = ''; render(); return poll(); }
+    if ((b = q('[data-osrow]'))) { const s = b.dataset.osrow; useSym(s); big = s; popSym = s; lastHtml = ''; render(); poll(); const bg = document.querySelector('#obsBox .obs-big, #obsBox .obs-grid'); if (bg && bg.scrollIntoView) bg.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if ((b = q('.oc[data-osym]'))) { const s = b.dataset.osym; big = big === s ? null : s; popSym = big; lastHtml = ''; if (big && !series[s]) poll(); return render(); }
   });
   setInterval(() => document.querySelectorAll('#obsBox .ocd').forEach(x => { x.textContent = cdTxt(); }), 1000);

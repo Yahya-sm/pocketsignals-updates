@@ -258,7 +258,7 @@ function createWindow() {
   });
 }
 
-let compact = false, fullBounds = null, miniH = 80, placing = false, lastPos = null, lastMiniPointer = 0, compactAt = 0;
+let fullPrev = null, compact = false, fullBounds = null, miniH = 80, placing = false, lastPos = null, lastMiniPointer = 0, compactAt = 0;
 const MINI_W = 300, GAP = 12;
 
 // Puts the mini view at the chosen screen position (settings: mini_pos), keeping bottom positions anchored
@@ -317,6 +317,10 @@ app.whenReady().then(async () => {
     if (cmd === 'min') win.minimize();
     if (cmd === 'mini') setCompact(true, true);
     if (cmd === 'close') win.close();
+    if (cmd === 'full') { // 26.12.2026 (user): whole-screen window (work area) and back; not on top while big, so PocketOption can be reached
+      if (fullPrev) { win.setBounds(fullPrev.b); win.setAlwaysOnTop(fullPrev.top, 'screen-saver'); fullPrev = null; }
+      else { fullPrev = { b: win.getBounds(), top: win.isAlwaysOnTop() }; win.setAlwaysOnTop(false); win.setBounds(screen.getDisplayMatching(fullPrev.b).workArea); }
+    }
     if (cmd === 'pin') { const on = !win.isAlwaysOnTop(); win.setAlwaysOnTop(on, 'screen-saver'); win.webContents.send('pinned', on); }
     if (cmd === 'opacity') { const o = win.getOpacity(); win.setOpacity(o > 0.9 ? 0.85 : o > 0.7 ? 0.65 : 1); }
   });

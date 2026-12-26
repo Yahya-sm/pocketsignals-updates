@@ -21,7 +21,7 @@ window.LocalEngine = {
         return { ok: engine.openOnPocketOption(symbol, msg.tf), symbol, name: asset ? asset.name : symbol };
       }
       case 'tfdirs': return { ok: true, tfd: engine.tfDirs(msg.symbol), name: (engine.assets.get(msg.symbol) || {}).name };
-      case 'watch': { const w = engine.watchRows(), series = {}; for (const sy of (msg.syms || []).slice(0, 8)) series[sy] = engine.watchSeries(sy, msg.tf, 120); return { ok: true, rows: w.rows, series }; }
+      case 'watch': { const w = engine.watchRows(), series = {}; for (const sy of (msg.syms || []).slice(0, 12)) series[sy] = engine.watchSeries(sy, msg.tf, 120); return { ok: true, rows: w.rows, series }; }
       case 'favCandles': return { ok: true, k: engine.favCandles(msg.symbol) };
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
