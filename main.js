@@ -200,7 +200,7 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   if (dy > 14 * k) return { err: 'box mismatch ' + dy.toFixed(1), best };
   return { k, a: best.a, b: best.b, tf: best.m, K: best.K, rms: best.rms, dy, yMax: yLim, runs: runs.length };
 }
-let lvBusy = false, lvShown = false;
+let lvBusy = false, lvShown = false, lvLastOk = 0; const lvLog = [];
 setInterval(async () => {
   if (lvBusy || !poWin || poWin.isDestroyed() || !engine) return; lvBusy = true;
   try {
@@ -212,13 +212,14 @@ setInterval(async () => {
     const img = await poWin.webContents.capturePage({ x: Math.round(q.cv[0]), y: Math.round(q.cv[1]), width: Math.round(q.cv[2]), height: Math.round(q.cv[3]) });
     const cal = poCalibrate(img, q.cv, q.panel, [q.mark, q.btn], data);
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal.json'), JSON.stringify({ t: Date.now(), sym, q: { cv: q.cv, panel: q.panel }, cal, data: { px: data.px, lv: data.lv } })); } catch {}
-    if (!cal || cal.err) { if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
+    lvLog.push([new Date().toISOString().slice(11, 19), sym, cal ? (cal.err || 'ok') : 'null']); if (lvLog.length > 80) lvLog.shift(); try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal-log.json'), JSON.stringify(lvLog)); } catch {}
+    if (!cal || cal.err) { if (Date.now() - lvLastOk < 8000) return; if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
     const lines = [];
     for (const l of data.lv) { if (!(q.tfs || []).includes(l.tf)) continue; const y = cal.a + cal.b * l.p; if (y < 0 || y > cal.yMax) continue;
       lines.push({ y: q.cv[1] + y / cal.k, c: LV_COL[l.tf] || '#fff', tf: l.tf, k: l.k, p: l.p }); }
     { const g = []; for (const l of lines) { const m = g.find(z => Math.abs(z.y - l.y) < 4 && z.k === l.k); if (m) { m.tfs.push(l.tf); m.c = l.c; m.p = l.p; } else g.push({ y: l.y, k: l.k, tfs: [l.tf], c: l.c, p: l.p }); }   // the same peak on several timeframes = one line with all their names
       lines.length = 0; for (const z of g) lines.push({ y: z.y, c: z.c, t: `${z.tfs.join('+')} ${z.k === 'R' ? 'сопр.' : 'подд.'} ${z.p.toFixed(z.p > 50 ? 3 : 5)}` }); }
-    lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
+    lvLastOk = Date.now(); lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
   } catch {} finally { lvBusy = false; } }, 2000);
 let poProbed = false; setInterval(() => { if (!poProbed && poWin && !poWin.isDestroyed() && /cabinet/.test(poWin.webContents.getURL())) { poProbed = true; setTimeout(probePO, 6000); } }, 3000);
 poWin.webContents.on('dom-ready', () => { poWin.webContents.executeJavaScript(NOTOAST).catch(() => {}); });
