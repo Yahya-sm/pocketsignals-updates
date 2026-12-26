@@ -170,10 +170,12 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   // 2) highest / lowest candle pixel (green / red) in the plot, without the page's own icons and our plaque / button
   const yLim = Math.min(H - 1, panelTop != null ? Math.floor((panelTop - cv[1]) * k) : Math.floor(H - 30 * k)), xLim = Math.floor(W - 72 * k);
   const mk = (masks || []).filter(Boolean).map(m => [(m[0] - cv[0]) * k - 4, (m[1] - cv[1]) * k - 4, (m[0] - cv[0] + m[2]) * k + 4, (m[1] - cv[1] + m[3]) * k + 4]);
-  let yt = 1e9, yb = -1, n = 0; const colN = new Int32Array(W);
+  let yt = 1e9, yb = -1, n = 0; const colN = new Int32Array(W), fl = new Uint8Array(W * H), rowN = new Int32Array(H);
   for (let y = 0; y < yLim; y++) for (let x = 0; x < xLim; x++) {
     if (x < 345 * k && y < 118 * k) continue; if (mk.some(m => x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3])) continue;
-    const [r, g, b] = px(x, y); if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { n++; colN[x]++; if (y < yt) yt = y; if (y > yb) yb = y; } }
+    const [r, g, b] = px(x, y); if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { fl[y * W + x] = 1; rowN[y]++; } }
+  // a candle never fills a long stretch of one row: those rows are the user's own horizontal lines / levels, not candles
+  for (let y = 0; y < yLim; y++) { if (rowN[y] > xLim * 0.3) continue; for (let x = 0; x < xLim; x++) if (fl[y * W + x]) { n++; colN[x]++; if (y < yt) yt = y; if (y > yb) yb = y; } }
   if (n < 30 || yb - yt < 40 * k) return { err: 'candles ' + n };
   // 3) how many candles are on the screen: runs of candle columns = candles; spacing = median distance between their centres
   const ctr = []; for (let x = 0; x < xLim; x++) if (colN[x] > 0) { let x2 = x; while (x2 + 1 < xLim && colN[x2 + 1] > 0) x2++; ctr.push((x + x2) / 2); x = x2; }
