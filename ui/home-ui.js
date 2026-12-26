@@ -310,11 +310,11 @@
       <small class="volnote">${T(`Крупная – в ${String(C.x).replace('.', ',')} раза больше обычной для этой пары (свечи M1). Это не прогноз направления.`, `Groß = ${String(C.x).replace('.', ',')}-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.`, `Big = ${C.x}× the pair’s usual M1 candle. No forecast of direction.`)}</small></details></div>`);
   }
   function renderCards() {
-    const el = document.getElementById('homeCards'); if (!el || !state || view !== 'home') return;
-    const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
-    const MLs = state.ml || {}, MF = MLs.found, mlCard = `<button type="button" class="hcard${MF ? ' hot' : MLs.on ? '' : ' cold'}" data-hmod="ml"><span class="hh"><i>⌖</i><b>${esc(nameOf('ml'))}</b></span><small>${MLs.on ? T('ищу…', 'suche…', 'searching…') : MF ? T('найдено', 'gefunden', 'found') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${esc(MF ? `${MF.name} ${MF.dir === 'CALL' ? '▲' : '▼'} ${MF.conf}%` : ' ')}</small></button>`;
+    const el = document.getElementById('homeCards'); if (!el || !state || (view !== 'home' && !document.body.classList.contains('wide'))) return;
+    const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}${mod === 'fav' ? ' act' : ''}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
+    const MLs = state.ml || {}, MF = MLs.found, mlCard = `<button type="button" class="hcard${MF ? ' hot' : MLs.on ? '' : ' cold'}${mod === 'ml' ? ' act' : ''}" data-hmod="ml"><span class="hh"><i>⌖</i><b>${esc(nameOf('ml'))}</b></span><small>${MLs.on ? T('ищу…', 'suche…', 'searching…') : MF ? T('найдено', 'gefunden', 'found') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${esc(MF ? `${MF.name} ${MF.dir === 'CALL' ? '▲' : '▼'} ${MF.conf}%` : ' ')}</small></button>`;
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
-    const obsCard = `<button type="button" class="hcard" data-hmod="obs"><span class="hh"><i>▦</i><b>${esc(nameOf('obs'))}</b></span><small>${T('сонар и графики пар', 'Sonar und Charts', 'sonar and pair charts')}</small><small class="hl2">${T('2 / 4 / 6 графиков', '2 / 4 / 6 Charts', '2 / 4 / 6 charts')}</small></button>`;
+    const obsCard = `<button type="button" class="hcard${mod === 'obs' ? ' act' : ''}" data-hmod="obs"><span class="hh"><i>▦</i><b>${esc(nameOf('obs'))}</b></span><small>${T('сонар и графики пар', 'Sonar und Charts', 'sonar and pair charts')}</small><small class="hl2">${T('2 / 4 / 6 графиков', '2 / 4 / 6 Charts', '2 / 4 / 6 charts')}</small></button>`;
     setHtml(el, obsCard + favCard + mlCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : ''));
@@ -335,8 +335,13 @@
     const g = groupOf(id === 'screener' ? 'signals' : id);
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === g));
   }
+  // 26.12.2026 (user: «ты просто растянул»): on a wide window (>= 1100 px) the home screen is a real desktop workspace:
+  // the module list stays on the left as a sidebar, the chosen module (default «Наблюдение») fills the big area on the right.
+  const isWide = () => window.innerWidth >= 1100;
   function apply() {
+    if (isWide() && view === 'home') { view = 'mod'; mod = mod || (() => { try { return localStorage.getItem('psMod'); } catch { return null; } })() || 'obs'; }
     const b = document.body, kind = !mod ? '' : mod.startsWith('strat:') ? 'strat' : mod;
+    b.classList.toggle('wide', isWide() && !(view === 'mod' && (kind === 'scr' || kind === 'stairs')));
     b.classList.toggle('v-home', view === 'home'); b.classList.toggle('v-mod', view === 'mod');
     ['radar', 'pat', 'scr', 'stairs', 'strat', 'mtf', 'fav', 'sold', 'bigc', 'ml', 'obs'].forEach(x => b.classList.toggle('m-' + x, view === 'mod' && kind === x));
     window.psStrat = view === 'mod' && kind === 'strat' ? mod.slice(6) : null;
@@ -392,7 +397,8 @@
     const hm = document.querySelector('#tabs [data-tab=signals] b'); if (hm) hm.textContent = T('Главная', 'Start', 'Home');
   }
 
+  { let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (typeof state !== 'undefined' && state && state.settings) apply(); }, 200); }); }
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); if (view === 'home') { renderCards(); renderVol(); } else { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); if (view === 'home' || document.body.classList.contains('wide')) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();

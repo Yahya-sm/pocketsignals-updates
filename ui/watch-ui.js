@@ -113,7 +113,7 @@
   // Chart height in viewBox units (viewBox is 300 wide): free height of a cell * 300 / chart width, minus the indicator panels.
   function fitH(mode, panels) {
     const W = window.innerWidth, Hh = window.innerHeight; if (W < 860 || Hh < 560) return 0;
-    const sonarW = W >= 1400 ? 400 : 330, availH = Hh - 330, gw = W - 24 - sonarW - 10;
+    const sonarW = W >= 1400 ? 400 : 330, availH = Hh - 300, gw = W - 24 - sonarW - 10 - (document.body.classList.contains('wide') ? 334 : 0);
     let cols, rows, cw, ch;
     if (mode === 'b') { cols = 1; rows = 1; cw = gw - 190 - 10; ch = availH - 12; }
     else if (mode === 's') return 0;

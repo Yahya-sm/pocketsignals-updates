@@ -1202,3 +1202,16 @@ button.obadge { border: 0; cursor: pointer; font-family: inherit; } button.obadg
 body.m-obs main > section.tab { max-width: none; } body.m-obs .labgrid { display: block; } body.m-obs .labmain { width: 100%; }
 #obsBox .otrade.u, #obsBox .otrade.d { color: #fff; }
 .ocv svg { max-width: 100%; }
+/* 26.12.2026 (user): real desktop layout – module list as a left sidebar, the module on the right (body.wide, window >= 1100 px) */
+body.wide { max-width: none !important; }
+body.wide main > section.tab { max-width: none; }
+body.wide .labgrid { display: block !important; }
+body.wide #signals .labmain { display: grid !important; grid-template-columns: 318px minmax(0, 1fr); column-gap: 16px; align-items: start; grid-auto-rows: min-content; }
+body.wide #signals .labmain > * { grid-column: 2; min-width: 0; }
+body.wide #stats { display: flex !important; flex-wrap: wrap; }
+body.wide #homeCards { grid-column: 1 !important; grid-row: 1 / span 60; display: grid !important; grid-template-columns: 1fr; gap: 6px; margin: 0; position: sticky; top: 0; max-height: calc(100vh - 190px); overflow-y: auto; padding-right: 2px; }
+body.wide #modBar .mback { display: none; }
+body.wide .hcard { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px 10px; }
+body.wide .hcard small { flex-basis: 100%; }
+body.wide #claudeBox { display: none; }
+body.wide.m-obs #obsBox, body.wide.m-obs .obs-main { width: 100%; }
