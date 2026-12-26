@@ -124,17 +124,6 @@ function openPocketOption(symbol, name, withTimeframe = false, exp = 0, lang = '
   // Wait for the trading UI (the user may need to log in once; the session is kept).
   // 21.12.2026 (user): hide the PocketOption toast about the minimum expiration time
 const NOTOAST = "(function(){if(window.__psNT)return;window.__psNT=1;var re=/minimum expiration time|Mindestablaufzeit|минимальное время экспирации/i;function deep(n){var c=n.children;for(var i=0;i<c.length;i++){if(re.test(c[i].textContent||''))return deep(c[i]);}return n;}function hit(n){if(!n||n.nodeType!==1||!re.test(n.textContent||''))return;var e=deep(n),L=(e.textContent||'').length,k=0;if(L>200)return;while(k<3&&e.parentElement&&e.parentElement!==document.body&&(e.parentElement.textContent||'').length<=L+4){e=e.parentElement;k++;}e.style.setProperty('display','none','important');}new MutationObserver(function(m){for(var i=0;i<m.length;i++){var a=m[i].addedNodes;for(var j=0;j<a.length;j++)hit(a[j]);if(m[i].type==='characterData')hit(m[i].target.parentElement);}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});})();";
-// 26.12.2026 PROBE (temporary): writes the structure of the PO chart (canvases, axis labels, chart-like globals; no cookies, no storage) to userData/po-probe.json, to work out where price levels can be drawn.
-const PO_PROBE = `(()=>{const r=e=>{const b=e.getBoundingClientRect();return [Math.round(b.x),Math.round(b.y),Math.round(b.width),Math.round(b.height)];};
-const cv=[...document.querySelectorAll('canvas')].map(c=>({id:c.id,cls:String(c.className).slice(0,60),w:c.width,h:c.height,r:r(c),par:(c.parentElement&&String(c.parentElement.className).slice(0,60))}));
-const lab=[...document.querySelectorAll('body *')].filter(e=>e.children.length===0&&/^\\d{1,6}[.,]\\d{2,6}$/.test((e.textContent||'').trim())).slice(0,40).map(e=>({t:e.textContent.trim(),cls:String(e.className).slice(0,60),tag:e.tagName,r:r(e)}));
-const keys=Object.keys(window).filter(k=>/chart|scale|candle|price|axis|trade|pair|asset/i.test(k)).slice(0,60);
-const sc=[...document.querySelectorAll('[class*=chart],[class*=scale],[class*=axis]')].slice(0,40).map(e=>({tag:e.tagName,cls:String(e.className).slice(0,80),r:r(e)}));
-return {url:location.pathname,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,cv,lab,keys,sc};})()`;
-function probePO() { if (!poWin || poWin.isDestroyed()) return; poWin.webContents.executeJavaScript(PO_PROBE).then(o => { try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-probe.json'), JSON.stringify(o, null, 1)); } catch {} }).catch(() => {}); }
-// 26.12.2026 TEMPORARY dev hook (remove after the level calibration): runs userData/po-eval.js in the PO page when the file changes, writes the result to po-eval.out.json.
-let poEvalM = 0; setInterval(() => { try { if (!poWin || poWin.isDestroyed()) return; const f = path.join(app.getPath('userData'), 'po-eval.js'); const m = fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0; if (!m || m === poEvalM) return; poEvalM = m;
-  poWin.webContents.executeJavaScript(fs.readFileSync(f, 'utf8')).then(o => fs.writeFileSync(path.join(app.getPath('userData'), 'po-eval.out.json'), JSON.stringify(o)), e => fs.writeFileSync(path.join(app.getPath('userData'), 'po-eval.out.json'), JSON.stringify({ error: String(e) }))); } catch {} }, 1500);
 // ---- 26.12.2026 (user): support / resistance of M1…M15 as dashed lines on the PO chart ----
 // PO draws the chart on one canvas (no readable price scale), so the scale is measured from a screenshot of the chart: the box with the
 // current price gives its pixel row, the highest and lowest candle pixels give the visible high / low; the engine's own M1 candles say
@@ -226,7 +215,6 @@ setInterval(async () => {
       lines.length = 0; for (const z of g) lines.push({ y: z.y, c: z.c, t: `${z.tfs.join('+')} ${z.k === 'R' ? 'сопр.' : 'подд.'} ${z.p.toFixed(z.p > 50 ? 3 : 5)}` }); }
     lvLastOk = Date.now(); lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
   } catch {} finally { lvBusy = false; } }, 1000);
-let poProbed = false; setInterval(() => { if (!poProbed && poWin && !poWin.isDestroyed() && /cabinet/.test(poWin.webContents.getURL())) { poProbed = true; setTimeout(probePO, 6000); } }, 3000);
 poWin.webContents.on('dom-ready', () => { poWin.webContents.executeJavaScript(NOTOAST).catch(() => {}); });
 poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); if (!poM1Done && engine.settings.po_start_m1 !== false) { poM1Done = true; poWin.webContents.executeJavaScript(M1_SCRIPT).catch(() => {}); } } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });
   poWin.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
