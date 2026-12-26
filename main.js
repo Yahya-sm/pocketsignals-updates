@@ -173,7 +173,7 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   let yt = 1e9, yb = -1, n = 0; const colN = new Int32Array(W), fl = new Uint8Array(W * H), rowN = new Int32Array(H);
   for (let y = 0; y < yLim; y++) for (let x = 0; x < xLim; x++) {
     if (x < 345 * k && y < 118 * k) continue; if (mk.length && mk.some(m => x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3])) continue;
-    const i = (y * W + x) * 4, b = bm[i], g = bm[i + 1], r = bm[i + 2]; if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { fl[y * W + x] = 1; rowN[y]++; } }
+    const i = (y * W + x) * 4, b = bm[i], g = bm[i + 1], r = bm[i + 2]; if ((g >= 150 && g > r + 85 && g > b + 85) || (r > g + 70 && r > b + 60 && r > 150)) { fl[y * W + x] = 1; rowN[y]++; } }
   // a candle never fills a long stretch of one row: those rows are the user's own horizontal lines / levels, not candles
   for (let y = 0; y < yLim; y++) { if (rowN[y] > xLim * 0.3) continue; for (let x = 0; x < xLim; x++) if (fl[y * W + x]) { n++; colN[x]++; if (y < yt) yt = y; if (y > yb) yb = y; } }
   if (n < 30 || yb - yt < 40 * k) return { err: 'candles ' + n };
@@ -200,7 +200,7 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   if (dy > 14 * k) return { err: 'box mismatch ' + dy.toFixed(1), best };
   return { k, a: best.a, b: best.b, tf: best.m, K: best.K, rms: best.rms, dy, yMax: yLim, runs: runs.length };
 }
-let lvBusy = false, lvShown = false, lvLastOk = 0; const lvLog = [];
+let lvBusy = false, lvShown = false, lvLastOk = 0, lvShotAt = 0; const lvLog = [];
 setInterval(async () => {
   if (lvBusy || !poWin || poWin.isDestroyed() || !engine) return; lvBusy = true;
   try {
@@ -213,6 +213,7 @@ setInterval(async () => {
     const cal = poCalibrate(img, q.cv, q.panel, [q.mark, q.btn], data);
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal.json'), JSON.stringify({ t: Date.now(), sym, q: { cv: q.cv, panel: q.panel }, cal, data: { px: data.px, lv: data.lv } })); } catch {}
     lvLog.push([new Date().toISOString().slice(11, 19), sym, cal ? (cal.err || 'ok') : 'null']); if (lvLog.length > 80) lvLog.shift(); try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal-log.json'), JSON.stringify(lvLog)); } catch {}
+    if (cal && cal.err && Date.now() - lvShotAt > 60000) { lvShotAt = Date.now(); try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-fail.png'), img.toPNG()); } catch {} } // local diagnostics only: the chart picture of the last failed attempt
     if (!cal || cal.err) { if (Date.now() - lvLastOk < 8000) return; if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
     const lines = [];
     for (const l of data.lv) { if (!(q.tfs || []).includes(l.tf)) continue; const y = cal.a + cal.b * l.p; if (y < 0 || y > cal.yMax) continue;
