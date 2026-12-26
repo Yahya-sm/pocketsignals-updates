@@ -660,6 +660,8 @@ class Engine extends EventEmitter {
     try {
       const c1 = this.candles.get(sym); if (!c1 || c1.length < 30) return null;
       const m1 = this._withLive(sym, c1, 60), px = m1[m1.length - 1].close, out = [];
+      // M15 needs the broker's own M15 history (the M1 history is too short for it); ask for it once if the screener has not loaded it yet
+      { const key = sym + '|15', d0 = this.scrData && this.scrData.get(key); if ((!d0 || !d0.c) && !(d0 && d0.pending && Date.now() - d0.pending < 20000) && this.po && this.po.loadHistory && this.scrReq) { this.scrData.set(key, { ...(d0 || {}), pending: Date.now() }); this.scrReq.set(this.po.loadHistory(sym, 900, 900 * 150), { sym, m: 15 }); } }
       for (const m of [1, 2, 3, 5, 15]) {
         let c = m === 15 ? this._scrCandles(sym, 15) : I.resample(m1, m, false); if (m === 15 && (!c || c.length < 12)) c = I.resample(m1, 15, false); if (m === 1) c = m1.slice(0, -1);
         if (!c || c.length < 12) continue; c = c.slice(-60);
