@@ -544,3 +544,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 26.12.2026: TEMPORARY dev hook in main.js (po-eval.js → po-eval.out.json in userData) for calibrating price→pixel on the PO canvas; MUST be removed before the final level release. Released v1.0.379.
 - 26.12.2026 (user: levels M1..M15 on PO chart): engine.poLevels(sym) + main.js overlay (price→pixel calibrated from a capturePage screenshot; button «≡ уровни» in the PO page; writes userData/po-cal.json for diagnostics; draws nothing when calibration is unsure). Backups ../engine.js.bak-12262100, ../main.js.bak-12262100. dev hook + probe still in main.js – remove at the end. Released v1.0.380.
 - 26.12.2026: fix price-box detection (digits break its rows). Released v1.0.381.
+- 26.12.2026: v1.0.381 had a syntax error in main.js (a // comment swallowed the rest of a line) — do NOT install 1.0.381; fixed in v1.0.382 (checked with node --check BEFORE release).
