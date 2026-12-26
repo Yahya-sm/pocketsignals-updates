@@ -135,6 +135,66 @@ function probePO() { if (!poWin || poWin.isDestroyed()) return; poWin.webContent
 // 26.12.2026 TEMPORARY dev hook (remove after the level calibration): runs userData/po-eval.js in the PO page when the file changes, writes the result to po-eval.out.json.
 let poEvalM = 0; setInterval(() => { try { if (!poWin || poWin.isDestroyed()) return; const f = path.join(app.getPath('userData'), 'po-eval.js'); const m = fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0; if (!m || m === poEvalM) return; poEvalM = m;
   poWin.webContents.executeJavaScript(fs.readFileSync(f, 'utf8')).then(o => fs.writeFileSync(path.join(app.getPath('userData'), 'po-eval.out.json'), JSON.stringify(o)), e => fs.writeFileSync(path.join(app.getPath('userData'), 'po-eval.out.json'), JSON.stringify({ error: String(e) }))); } catch {} }, 1500);
+// ---- 26.12.2026 (user): support / resistance of M1…M15 as dashed lines on the PO chart ----
+// PO draws the chart on one canvas (no readable price scale), so the scale is measured from a screenshot of the chart: the box with the
+// current price gives its pixel row, the highest and lowest candle pixels give the visible high / low; the engine's own M1 candles say
+// which price they are (the window of N candles whose high / low fit those three rows). Not sure → nothing is drawn.
+const LV_Q = `(()=>{const c=document.querySelector('canvas.plot'),cur=document.querySelector('.current-symbol'),r=e=>{if(!e)return null;const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height];};
+if(!document.getElementById('__psLvB')){const b=document.createElement('div');b.id='__psLvB';b.title='Уровни M1–M15 на графике';b.style.cssText='position:fixed;left:84px;top:14px;z-index:2147483647;padding:4px 9px;border-radius:8px;font:700 12px sans-serif;cursor:pointer;user-select:none;background:#2c3646;color:#fff;opacity:.9;box-shadow:0 2px 8px #0006';
+const sync=()=>{const on=localStorage.getItem('__psLvOn')==='1';b.textContent='≡ уровни '+(on?'вкл':'выкл');b.style.background=on?'#2563eb':'#2c3646';};b.onclick=()=>{localStorage.setItem('__psLvOn',localStorage.getItem('__psLvOn')==='1'?'0':'1');sync();if(localStorage.getItem('__psLvOn')!=='1'){const o=document.getElementById('__psLv');if(o)o.remove();}};sync();document.body.appendChild(b);}
+const pt=document.querySelector('.remove-chart-settings-container');
+return {on:localStorage.getItem('__psLvOn')==='1',sym:cur?cur.textContent.trim():'',cv:r(c),panel:pt?r(pt)[1]:null,mark:r(document.getElementById('__psMark')),btn:r(document.getElementById('__psLvB'))};})()`;
+function lvDrawScript(lines, rightX) {
+  return `(()=>{let h=document.getElementById('__psLv');const L=${JSON.stringify(lines)};if(!L.length){if(h)h.remove();return;}
+if(!h){h=document.createElement('div');h.id='__psLv';h.style.cssText='position:fixed;left:0;top:0;width:0;height:0;z-index:2147483000;pointer-events:none';document.body.appendChild(h);}
+h.replaceChildren(...L.map(l=>{const e=document.createElement('div');e.style.cssText='position:fixed;left:0;width:${Math.round(rightX)}px;top:'+Math.round(l.y)+'px;border-top:1px dashed '+l.c+';opacity:.9';
+const t=document.createElement('span');t.textContent=l.t;t.style.cssText='position:absolute;right:6px;top:'+(l.y<40?'1px':'-15px')+';font:600 11px sans-serif;color:'+l.c+';background:#0d1320cc;padding:0 4px;border-radius:3px;white-space:nowrap';e.appendChild(t);return e;}));})()`;
+}
+const LV_COL = { M1: '#cbd5e1', M2: '#38bdf8', M3: '#a78bfa', M5: '#fbbf24', M15: '#c084fc' };
+let poCal = null;
+function poCalibrate(img, cv, panelTop, masks, data) {
+  const { width: W, height: H } = img.getSize(); if (W < 200 || H < 200) return null;
+  const bm = img.toBitmap(), k = W / cv[2], px = (x, y) => { const i = (y * W + x) * 4; return [bm[i + 2], bm[i + 1], bm[i]]; };
+  // 1) the current-price box in the right axis strip (bluish block, ≥ 55 % of the strip wide)
+  const x0 = Math.floor(W - 70 * k), x1 = Math.floor(W - 6 * k), rows = [];
+  for (let y = 0; y < H; y++) { let n = 0, t = 0; for (let x = x0; x < x1; x += 2) { t++; const [r, g, b] = px(x, y); if (b > g && g > r && b - r > 45 && b > 120 && b < 210 && r > 40 && r < 120) n++; } if (n > t * 0.55) rows.push(y); }
+  const grp = []; for (const y of rows) { const g = grp[grp.length - 1]; if (g && y - g[1] <= 1) g[1] = y; else grp.push([y, y]); }
+  const boxes = grp.filter(g => g[1] - g[0] + 1 >= 10 * k * 0.7 && g[1] - g[0] + 1 <= 40 * k); if (boxes.length !== 1) return { err: 'box ' + boxes.length };
+  const yc = (boxes[0][0] + boxes[0][1]) / 2;
+  // 2) highest / lowest candle pixel (green / red) in the plot, without the page's own icons and our plaque / button
+  const yLim = Math.min(H - 1, panelTop != null ? Math.floor((panelTop - cv[1]) * k) : Math.floor(H - 30 * k)), xLim = Math.floor(W - 72 * k);
+  const mk = (masks || []).filter(Boolean).map(m => [(m[0] - cv[0]) * k - 4, (m[1] - cv[1]) * k - 4, (m[0] - cv[0] + m[2]) * k + 4, (m[1] - cv[1] + m[3]) * k + 4]);
+  let yt = 1e9, yb = -1, n = 0;
+  for (let y = 0; y < yLim; y++) for (let x = 0; x < xLim; x++) {
+    if (x < 345 * k && y < 118 * k) continue; if (mk.some(m => x >= m[0] && x <= m[2] && y >= m[1] && y <= m[3])) continue;
+    const [r, g, b] = px(x, y); if ((g > r + 55 && g > b + 35 && g > 110) || (r > g + 70 && r > b + 60 && r > 150)) { n++; if (y < yt) yt = y; if (y > yb) yb = y; } }
+  if (n < 30 || yb - yt < 40 * k) return { err: 'candles ' + n };
+  // 3) which N engine candles have exactly this high / low relative to the price row
+  const c = data.c, pc = data.px, fm = (yc - yt) / (yb - yt); let best = null;
+  if (!(fm >= -0.02 && fm <= 1.02)) return { err: 'fm ' + fm.toFixed(3) };
+  for (let N = 8; N <= Math.min(240, c.length); N++) { let Hh = -1e18, Ll = 1e18; for (let i = c.length - N; i < c.length; i++) { if (c[i][1] > Hh) Hh = c[i][1]; if (c[i][2] < Ll) Ll = c[i][2]; }
+    if (Hh <= Ll) continue; const e = Math.abs((Hh - pc) / (Hh - Ll) - fm); if (!best || e < best.e - 1e-9) best = { N, H: Hh, L: Ll, e }; }
+  if (!best || best.e > 0.025) return { err: 'fit ' + (best ? best.e.toFixed(3) : '-') };
+  return { k, yt, yb, yc, H: best.H, L: best.L, N: best.N, e: best.e, n };
+}
+let lvBusy = false, lvShown = false;
+setInterval(async () => {
+  if (lvBusy || !poWin || poWin.isDestroyed() || !engine) return; lvBusy = true;
+  try {
+    const q = await poWin.webContents.executeJavaScript(LV_Q);
+    if (!q || !q.cv || !q.on) { if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
+    let sym = null; for (const m of Object.values(poMarks)) if (m.name === q.sym && m.symbol) sym = m.symbol;
+    if (!sym) { const a = (engine.selectedAssets ? engine.selectedAssets() : []).find(x => x.name === q.sym); sym = a && a.symbol; }
+    const data = sym && engine.poLevels(sym); if (!data) return;
+    const img = await poWin.webContents.capturePage({ x: Math.round(q.cv[0]), y: Math.round(q.cv[1]), width: Math.round(q.cv[2]), height: Math.round(q.cv[3]) });
+    const cal = poCalibrate(img, q.cv, q.panel, [q.mark, q.btn], data);
+    try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal.json'), JSON.stringify({ t: Date.now(), sym, q: { cv: q.cv, panel: q.panel }, cal, data: { px: data.px, lv: data.lv } })); } catch {}
+    if (!cal || cal.err) { if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
+    const ppp = (cal.yb - cal.yt) / (cal.H - cal.L), lines = [];
+    for (const l of data.lv) { const y = cal.yt + (cal.H - l.p) * ppp; if (y < 0 || y > cal.yb + 4) continue;
+      lines.push({ y: q.cv[1] + y / cal.k, c: LV_COL[l.tf] || '#fff', t: `${l.tf} ${l.k === 'R' ? 'сопр.' : 'подд.'} ${l.p.toFixed(l.p > 50 ? 3 : 5)}` }); }
+    lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
+  } catch {} finally { lvBusy = false; } }, 2000);
 let poProbed = false; setInterval(() => { if (!poProbed && poWin && !poWin.isDestroyed() && /cabinet/.test(poWin.webContents.getURL())) { poProbed = true; setTimeout(probePO, 6000); } }, 3000);
 poWin.webContents.on('dom-ready', () => { poWin.webContents.executeJavaScript(NOTOAST).catch(() => {}); });
 poWin.webContents.on('did-finish-load', () => { if (/cabinet/.test(poWin.webContents.getURL())) { run(); setTimeout(showMark, 1500); if (!poM1Done && engine.settings.po_start_m1 !== false) { poM1Done = true; poWin.webContents.executeJavaScript(M1_SCRIPT).catch(() => {}); } } if (autoPaused) setTimeout(() => setAutoPaused(true), 1500); });

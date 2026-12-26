@@ -653,6 +653,28 @@ class Engine extends EventEmitter {
   }
 
   // 08.12.2026 (user): the plaque shows where M1 / M5 / M15 move now: price and EMA9 on the same side and EMA9 turned that way.
+  // 26.12.2026 (user): support / resistance of M1, M2, M3, M5, M15 drawn on the PO chart. Pivots (3 candles each side) among the
+  // last 60 closed candles of the timeframe, not yet closed through; per timeframe the nearest resistance above and support below
+  // the price. Also returns the last M1 candles (live) so the plaque code can calibrate price → pixel on the PO canvas.
+  poLevels(sym) {
+    try {
+      const c1 = this.candles.get(sym); if (!c1 || c1.length < 30) return null;
+      const m1 = this._withLive(sym, c1, 60), px = m1[m1.length - 1].close, out = [];
+      for (const m of [1, 2, 3, 5, 15]) {
+        let c = m === 15 ? this._scrCandles(sym, 15) : I.resample(m1, m, false); if (m === 1) c = m1.slice(0, -1);
+        if (!c || c.length < 12) continue; c = c.slice(-60);
+        let res = null, sup = null;
+        for (let j = 3; j < c.length - 3; j++) for (const hi of [true, false]) {
+          const v = hi ? c[j].high : c[j].low; let ok = true;
+          for (let k = j - 3; k <= j + 3 && ok; k++) if (k !== j && (hi ? c[k].high >= v : c[k].low <= v)) ok = false;
+          if (!ok) continue; for (let k = j + 1; k < c.length; k++) if (hi ? c[k].close > v : c[k].close < v) { ok = false; break; }
+          if (!ok) continue; if (hi && v > px && (res == null || v < res)) res = v; if (!hi && v < px && (sup == null || v > sup)) sup = v; }
+        if (res != null) out.push({ tf: 'M' + m, k: 'R', p: res }); if (sup != null) out.push({ tf: 'M' + m, k: 'S', p: sup });
+      }
+      return { px, c: m1.slice(-240).map(k => [k.time, k.high, k.low, k.close]), lv: out };
+    } catch { return null; }
+  }
+
   tfDirs(sym) {
     return [1, 5, 15].map(m => {
       let d = 0;
