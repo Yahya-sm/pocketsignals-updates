@@ -1200,3 +1200,5 @@ button.obadge { border: 0; cursor: pointer; font-family: inherit; } button.obadg
 }
 @media (min-width: 1400px) { .obs-sonar { width: 400px; } }
 body.m-obs main > section.tab { max-width: none; } body.m-obs .labgrid { display: block; } body.m-obs .labmain { width: 100%; }
+#obsBox .otrade.u, #obsBox .otrade.d { color: #fff; }
+.ocv svg { max-width: 100%; }

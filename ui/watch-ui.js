@@ -38,23 +38,24 @@
   // ---------- chart ----------
   const polyline = (v, x, y, col, dash) => { let s = '', p = []; v.forEach((a, i) => { if (a == null) { if (p.length > 1) s += `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="1.2"${dash ? ' stroke-dasharray="3 2"' : ''}/>`; p = []; } else p.push(`${x(i).toFixed(1)},${y(a).toFixed(1)}`); }); if (p.length > 1) s += `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="1.2"${dash ? ' stroke-dasharray="3 2"' : ''}/>`; return s; };
   function chart(q, o) {
-    const W = 300, N = o.cnt, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
+    const W = Math.round(o.W || 300), N = o.cnt, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
     const panels = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).slice(0, o.maxPn), ov = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'ov'));
-    const HP = 34, Hm = o.h, H = Hm + panels.length * (HP + 4), P = 6, cw = (W - 4) / n;
+    const HP = 34, Hm = Math.round(o.h), H = Hm + panels.length * (HP + 4), P = 6, cw = (W - 4) / n;
     let lo = Infinity, hi = -Infinity; for (const x of vis) { lo = Math.min(lo, x[3]); hi = Math.max(hi, x[2]); } let sp = hi - lo || hi * 1e-4 || 1; const LV = []; // leg levels (start / extreme / break) from the sonar row – only when they are close to the visible range
     if (o.lv) for (const [v, k] of [[o.lv.start, 'st'], [o.lv.ext, 'ex'], [o.lv.brk, 'br']]) if (v > 0 && v > lo - sp * 0.6 && v < hi + sp * 0.6) LV.push([v, k]);
     for (const [v] of LV) { lo = Math.min(lo, v); hi = Math.max(hi, v); } sp = hi - lo || sp; lo -= sp * 0.05; hi += sp * 0.05;
     const y = v => P + (hi - v) / (hi - lo) * (Hm - 2 * P), X = i => 2 + i * cw + cw / 2, cl = all.map(x => x[4]);
     let s = ''; for (let g = 1; g < 5; g++) s += `<line x1="0" x2="${W}" y1="${(Hm / 5 * g).toFixed(1)}" y2="${(Hm / 5 * g).toFixed(1)}" stroke="rgba(127,127,127,.14)"/>`;
     vis.forEach((x, i) => { const up = x[4] >= x[1], col = up ? '#26c281' : '#ef5361', t = y(Math.max(x[1], x[4])), bh = Math.max(1, y(Math.min(x[1], x[4])) - t);
-      s += `<line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${y(x[2]).toFixed(1)}" y2="${y(x[3]).toFixed(1)}" stroke="${col}"/><rect x="${(X(i) - cw * 0.34).toFixed(1)}" y="${t.toFixed(1)}" width="${(cw * 0.68).toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}"/>`; });
+      const bw = Math.max(1, Math.round(cw * 0.7)), bx = Math.round(X(i) - bw / 2), wx = bx + bw / 2; // whole pixels: sharp candles at any size
+      s += `<g shape-rendering="crispEdges"><line x1="${wx}" x2="${wx}" y1="${Math.round(y(x[2]))}" y2="${Math.round(y(x[3]))}" stroke="${col}"/><rect x="${bx}" y="${Math.round(t)}" width="${bw}" height="${Math.max(1, Math.round(bh))}" fill="${col}"/></g>`; });
     const sl = a => a.slice(off), xi = i => X(i);
     if (ov.includes('ema')) s += polyline(sl(ema(cl, 20)), xi, y, '#4f9bff');
     if (ov.includes('sma')) s += polyline(sl(sma(cl, 50)), xi, y, '#f0b429');
     if (ov.includes('bb')) { const B = bb(cl, 20); s += polyline(sl(B.u), xi, y, '#9aa6b8', 1) + polyline(sl(B.l), xi, y, '#9aa6b8', 1) + polyline(sl(B.m), xi, y, '#6b7685'); }
     if (ov.includes('st')) { const S = supertrend(all, 10, 3), ln = sl(S.line), dr = sl(S.dir); s += polyline(ln.map((v, i) => dr[i] === 1 ? v : null), xi, y, '#26c281') + polyline(ln.map((v, i) => dr[i] === -1 ? v : null), xi, y, '#ef5361'); }
     for (const [v, k] of LV) { const yy = y(v).toFixed(1), col = k === 'br' ? '#f0b429' : k === 'ex' ? (o.lv.dir === 'up' ? '#3ddc97' : '#ff6b7a') : '#8a94a6', lab = k === 'br' ? 'слом' : k === 'ex' ? (o.lv.dir === 'up' ? 'макс' : 'мин') : 'старт';
-      s += `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="${col}" stroke-width="1" stroke-dasharray="${k === 'st' ? '1 4' : '5 3'}" opacity=".85"/><text x="3" y="${(+yy - 2).toFixed(1)}" font-size="8" fill="${col}">${lab}</text>`; }
+      s += `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="${col}" stroke-width="1" stroke-dasharray="${k === 'st' ? '1 4' : '5 3'}" opacity=".85"/><text x="3" y="${(+yy - 2).toFixed(1)}" font-size="10" font-weight="600" fill="${col}">${lab}</text>`; }
     const lc = vis[n - 1][4], lcol = lc >= vis[n - 1][1] ? '#26c281' : '#ef5361';
     s += `<line x1="0" x2="${W}" y1="${y(lc).toFixed(1)}" y2="${y(lc).toFixed(1)}" stroke="${lcol}" stroke-dasharray="2 3"/>`;
     if (o.sig) { const up = o.sig === 'up', ay = up ? y(vis[n - 1][3]) + 4 : y(vis[n - 1][2]) - 4, ac = up ? '#3ddc97' : '#ff6b7a', lx = X(n - 1); s += `<path d="M${lx.toFixed(1)} ${ay.toFixed(1)} l-6 ${up ? 9 : -9} h12 z" fill="${ac}"/>`; }
@@ -69,7 +70,7 @@
       else if (k === 'atr') { const A = sl(atrArr(all, 14)), v = A.filter(z => z != null), mn = Math.min(...v), mx = Math.max(...v); s += v.length ? pr(A, mn, mx === mn ? mn + 1e-9 : mx, '#f0b429') : ''; } });
     const scale = []; for (let g = 0; g <= 4; g++) scale.push(fmt(hi - (hi - lo) * g / 4));
     const pLab = panels.map(k => (INDS.find(x => x[0] === k) || [])[1]).join(' · ');
-    return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${s}</svg>`, scale, last: lc, pLab };
+    return { svg: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${s}</svg>`, scale, last: lc, pLab };
   }
 
   // ---------- state of the grid ----------
@@ -117,13 +118,13 @@
     if (mode === 'b') { cols = 1; rows = 1; cw = gw - 190 - 10; ch = availH - 12; }
     else if (mode === 's') return 0;
     else { cols = cfg.n === 6 ? 3 : 2; rows = cfg.n === 2 ? 1 : 2; cw = (gw - (cols - 1) * 6) / cols; ch = (availH - (rows - 1) * 6) / rows; }
-    const px = ch - 40 - panels * 40, wpx = cw - 8 - 52; if (px < 90 || wpx < 120) return 0;
-    return Math.max(110, Math.min(520, Math.round(px * 300 / wpx)));
+    const px = ch - 40 - panels * 40; if (px < 90) return 0;
+    return Math.max(110, Math.min(900, Math.round(px)));
   }
   function cell(sym, mode) { // mode: 'g' grid, 'b' big, 's' side
     const r = rows.find(x => x.symbol === sym), q = series[sym]; if (!r) return '';
-    const sig = sigOf(r), isBig = mode === 'b', cnt = isBig ? 70 : mode === 's' ? 28 : cfg.n <= 4 ? 38 : 44;
-    const ch = q && q.length > 3 ? chart(q, { cnt, h: fitH(mode, isBig ? Math.min(3, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length) : mode === 's' ? 0 : Math.min(cfg.n <= 4 ? 2 : 1, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length)) || (isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150), ind: cfg.ind, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig, lv: cfg.lv && mode !== 's' && r.pings && r.start ? { start: r.start, ext: r.ext, brk: r.brk, dir: r.dir } : null }) : { svg: '', scale: [] };
+    const sig = sigOf(r), isBig = mode === 'b', cw0 = szW[mode] || (mode === 'b' ? 420 : mode === 's' ? 130 : 260), cnt = Math.max(24, Math.min(190, Math.round(cw0 / (isBig ? 7 : mode === 's' ? 6 : 6.5))));
+    const ch = q && q.length > 3 ? chart(q, { cnt, h: fitH(mode, isBig ? Math.min(3, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length) : mode === 's' ? 0 : Math.min(cfg.n <= 4 ? 2 : 1, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length)) || (isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150), ind: cfg.ind, W: cw0, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig, lv: cfg.lv && mode !== 's' && r.pings && r.start ? { start: r.start, ext: r.ext, brk: r.brk, dir: r.dir } : null }) : { svg: '', scale: [] };
     const up = r.ch5 >= 0, pn = cfg.pin.includes(sym);
     return `<div class="oc ${mode}${sig ? ' sig' + (sig === 'up' ? 'u' : 'd') : ''}${popSym === sym ? ' pop' : ''}" data-osym="${esc(sym)}">
       <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? ((q && q.length ? q[q.length - 1][4] : r.price) ? fmt(q && q.length ? q[q.length - 1][4] : r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
@@ -135,7 +136,7 @@
   }
   function spark(v, up) { if (!v || v.length < 3) return ''; const mn = Math.min(...v), mx = Math.max(...v), sp = mx - mn || 1; return `<svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${v.map((a, i) => (i / (v.length - 1) * 60).toFixed(1) + ',' + (16 - (a - mn) / sp * 14).toFixed(1)).join(' ')}" fill="none" stroke="${up ? '#26c281' : '#ef5361'}" stroke-width="1.4"/></svg>`; }
   function srow(r) { return `<div class="osr${shown.includes(r.symbol) ? ' on' : ''}" data-osrow="${esc(r.symbol)}"><span class="osn">${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</span><span class="osa ${r.dir === 'up' ? 'u' : r.dir === 'down' ? 'd' : ''}">${r.dir === 'up' ? '▲' : r.dir === 'down' ? '▼' : '•'}</span><span class="osv ${r.ch5 >= 0 ? 'u' : 'd'}">${sgn(r.ch5)}</span><span class="ost s-${r.state}" data-ostate="${esc(r.symbol)}">${stLabel(r.state)}${r.pings > 1 ? ' #' + r.pings : ''}</span><span class="osp">${spark(r.spark, r.ch15 >= 0)}</span></div>${miniOpen.includes(r.symbol) ? `<div class="osm">${miniChart(r)}</div>` : ''}`; }
-  function miniChart(r) { const q = series[r.symbol]; if (!q || q.length < 4) return `<p class="empty">${T('загрузка…', 'lädt…', 'loading…')}</p>`; const c = chart(q, { cnt: 40, h: 110, ind: cfg.ind, maxPn: 0, sig: sigOf(r) }); return `<div class="ocb"><div class="ocv">${c.svg}</div><div class="osc">${(c.scale || []).map(v => `<span>${v}</span>`).join('')}</div></div>`; }
+  function miniChart(r) { const q = series[r.symbol]; if (!q || q.length < 4) return `<p class="empty">${T('загрузка…', 'lädt…', 'loading…')}</p>`; const mw = Math.max(200, (document.querySelector('.obs-sonar') ? document.querySelector('.obs-sonar').clientWidth : 330) - 66), c = chart(q, { cnt: Math.round(mw / 6.5), W: mw, h: 120, ind: cfg.ind, maxPn: 0, sig: sigOf(r) }); return `<div class="ocb"><div class="ocv">${c.svg}</div><div class="osc">${(c.scale || []).map(v => `<span>${v}</span>`).join('')}</div></div>`; }
   function sonar() {
     const act = rows.filter(r => r.state !== 'idle'), ups = act.filter(r => r.dir === 'up').sort((a, b) => stW(b.state) - stW(a.state) || b.size - a.size), dns = act.filter(r => r.dir === 'down').sort((a, b) => stW(b.state) - stW(a.state) || b.size - a.size);
     const rest = rows.filter(r => r.state === 'idle').sort((a, b) => b.atr - a.atr), tot = ups.length + dns.length, pu = tot ? Math.round(100 * ups.length / tot) : 50;
@@ -160,7 +161,7 @@
     else g = `<div class="obs-grid n${cfg.n}">${shown.map(s => cell(s, 'g')).join('') || `<p class="empty">${T('Жду данные по парам…', 'Warte auf Daten…', 'Waiting for pair data…')}</p>`}</div>`;
     const html = `${bar}<div class="obs-main">${g}${sonar()}</div>`; popSym = null;
     if (html === lastHtml) return; lastHtml = html;
-    const keep = [...el.querySelectorAll('.obs-sonar')].map(x => x.scrollTop); el.innerHTML = html; el.querySelectorAll('.obs-sonar').forEach((x, i) => { if (keep[i] != null) x.scrollTop = keep[i]; });
+    const keep = [...el.querySelectorAll('.obs-sonar')].map(x => x.scrollTop); el.innerHTML = html; el.querySelectorAll('.obs-sonar').forEach((x, i) => { if (keep[i] != null) x.scrollTop = keep[i]; }); fitSizes();
   }
 
   // ---------- events ----------
@@ -187,6 +188,10 @@
   setInterval(() => document.querySelectorAll('#obsBox .ocd').forEach(x => { x.textContent = cdTxt(); }), 1000);
   setInterval(poll, 1000);
   new MutationObserver(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); poll(); } }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); } }, 150); });
+  // measured width of every chart (px): the SVG is drawn at exactly that size, so lines and candles stay sharp
+  const szW = {}; let fitTry = 0;
+  function fitSizes() { let ch = false; document.querySelectorAll('#obsBox .oc').forEach(c => { const m = c.classList.contains('b') ? 'b' : c.classList.contains('s') ? 's' : 'g', v = c.querySelector('.ocv'); if (!v) return; const w = Math.floor(v.clientWidth); if (w > 60 && Math.abs((szW[m] || 0) - w) > 3) { szW[m] = w; ch = true; } });
+    if (ch && fitTry < 3) { fitTry++; lastHtml = ''; render(); } else if (!ch) fitTry = 0; }
+  let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { fitTry = 0; if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); } }, 150); });
   window.obsRender = render;
 })();
