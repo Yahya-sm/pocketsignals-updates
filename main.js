@@ -177,23 +177,28 @@ function poCalibrate(img, cv, panelTop, masks, data) {
   // a candle never fills a long stretch of one row: those rows are the user's own horizontal lines / levels, not candles
   for (let y = 0; y < yLim; y++) { if (rowN[y] > xLim * 0.3) continue; for (let x = 0; x < xLim; x++) if (fl[y * W + x]) { n++; colN[x]++; if (y < yt) yt = y; if (y > yb) yb = y; } }
   if (n < 30 || yb - yt < 40 * k) return { err: 'candles ' + n };
-  // 3) how many candles are on the screen: runs of candle columns = candles; spacing = median distance between their centres
-  const ctr = []; for (let x = 0; x < xLim; x++) if (colN[x] > 0) { let x2 = x; while (x2 + 1 < xLim && colN[x2 + 1] > 0) x2++; ctr.push((x + x2) / 2); x = x2; }
-  if (ctr.length < 8) return { err: 'runs ' + ctr.length };
-  const dd = []; for (let i = 1; i < ctr.length; i++) dd.push(ctr[i] - ctr[i - 1]); dd.sort((p, q) => p - q);
+  // 3) every run of candle columns is one candle: its top / bottom pixel is that candle's high / low
+  const runs = []; for (let x = 0; x < xLim; x++) if (colN[x] > 0) { let x2 = x; while (x2 + 1 < xLim && colN[x2 + 1] > 0) x2++; let t = 1e9, bt = -1; for (let xx = x; xx <= x2; xx++) for (let y = 0; y < yLim; y++) if (fl[y * W + xx] && rowN[y] <= xLim * 0.3) { if (y < t) t = y; if (y > bt) bt = y; } runs.push({ x: (x + x2) / 2, t, b: bt }); x = x2; }
+  if (runs.length < 8) return { err: 'runs ' + runs.length };
+  const dd = []; for (let i2 = 1; i2 < runs.length; i2++) dd.push(runs[i2].x - runs[i2 - 1].x); dd.sort((p, q) => p - q);
   const sp = dd[Math.floor(dd.length / 2)]; if (!(sp >= 3 * k * 0.5)) return { err: 'spacing ' + sp };
-  const nPix = Math.round((ctr[ctr.length - 1] - ctr[0]) / sp) + 1, c = data.c, pc = data.px, fm = (yc - yt) / (yb - yt);
-  if (!(fm >= -0.02 && fm <= 1.02)) return { err: 'fm ' + fm.toFixed(3) };
-  // 4) which timeframe / which window of candles has a high and low that put the price row where it is (every candidate that fits is kept)
-  const fits = [];
+  // 4) which timeframe the chart is on: the engine's last candles (the engine may know only the recent history) must lie on one straight
+  //    price → pixel line with the runs counted from the right; the timeframe with the smallest scatter wins, a close second = not sure
+  const c = data.c, K0 = Math.min(18, runs.length), fits = [];
   for (const m of [1, 2, 3, 5, 10, 15, 30]) { const sec = m * 60, cs = []; for (const k2 of c) { const t = Math.floor(k2[0] / sec), l = cs[cs.length - 1]; if (l && l.t === t) { l.h = Math.max(l.h, k2[1]); l.l = Math.min(l.l, k2[2]); } else cs.push({ t, h: k2[1], l: k2[2] }); }
-    for (let N = Math.max(8, nPix - 2); N <= nPix + 2 && N <= cs.length; N++) { let Hh = -1e18, Ll = 1e18; for (let i = cs.length - N; i < cs.length; i++) { if (cs[i].h > Hh) Hh = cs[i].h; if (cs[i].l < Ll) Ll = cs[i].l; }
-      if (Hh <= Ll) continue; const e = Math.abs((Hh - pc) / (Hh - Ll) - fm); if (e < 0.02) fits.push({ m, N, H: Hh, L: Ll, e }); } }
-  if (!fits.length) return { err: 'nofit nPix=' + nPix };
-  fits.sort((p, q) => p.e - q.e); const best = fits[0];
-  const same = fits.filter(f => Math.abs(f.H - best.H) < 1e-9 && Math.abs(f.L - best.L) < 1e-9).length, spread = fits.filter(f => f.e < best.e + 0.004 && (Math.abs(f.H - best.H) > (best.H - best.L) * 0.02 || Math.abs(f.L - best.L) > (best.H - best.L) * 0.02));
-  if (spread.length) return { err: 'ambiguous', fits: fits.slice(0, 6), nPix };
-  return { k, yt, yb, yc, H: best.H, L: best.L, N: best.N, tf: best.m, nPix, e: best.e, n };
+    const K = Math.min(K0, cs.length - 1); if (K < 6) continue; const P = [], Y = [];
+    for (let j2 = 0; j2 < K; j2++) { const cd = cs[cs.length - 1 - j2], rn = runs[runs.length - 1 - j2]; P.push(cd.h, cd.l); Y.push(rn.t, rn.b); }
+    const n2 = P.length, mp = P.reduce((p, q) => p + q, 0) / n2, my = Y.reduce((p, q) => p + q, 0) / n2; let sxy = 0, sxx = 0; for (let i2 = 0; i2 < n2; i2++) { sxy += (P[i2] - mp) * (Y[i2] - my); sxx += (P[i2] - mp) ** 2; }
+    if (sxx <= 0) continue; const b = sxy / sxx, a = my - b * mp; let ss = 0; for (let i2 = 0; i2 < n2; i2++) ss += (a + b * P[i2] - Y[i2]) ** 2;
+    if (b >= 0 || Math.abs(b) * (Math.max(...P) - Math.min(...P)) < 25 * k) continue; fits.push({ m, K, a, b, rms: Math.sqrt(ss / n2) }); }
+  if (!fits.length) return { err: 'nofit runs=' + runs.length };
+  fits.sort((p, q) => p.rms - q.rms); const best = fits[0];
+  if (best.rms > 2.2 * k) return { err: 'scatter', fits: fits.slice(0, 4), runs: runs.length };
+  if (fits[1] && fits[1].rms < best.rms * 1.6 + 0.4 * k && Math.abs(fits[1].b / best.b - 1) > 0.03) return { err: 'ambiguous', fits: fits.slice(0, 4), runs: runs.length };
+  // 5) check against the price box: the box row must be where the line puts the engine's price (the engine can lag a tick or two)
+  const yPred = best.a + best.b * data.px, dy = Math.abs(yPred - yc);
+  if (dy > 14 * k) return { err: 'box mismatch ' + dy.toFixed(1), best };
+  return { k, a: best.a, b: best.b, tf: best.m, K: best.K, rms: best.rms, dy, yMax: yLim, runs: runs.length };
 }
 let lvBusy = false, lvShown = false;
 setInterval(async () => {
@@ -208,8 +213,8 @@ setInterval(async () => {
     const cal = poCalibrate(img, q.cv, q.panel, [q.mark, q.btn], data);
     try { fs.writeFileSync(path.join(app.getPath('userData'), 'po-cal.json'), JSON.stringify({ t: Date.now(), sym, q: { cv: q.cv, panel: q.panel }, cal, data: { px: data.px, lv: data.lv } })); } catch {}
     if (!cal || cal.err) { if (lvShown) { lvShown = false; poWin.webContents.executeJavaScript(lvDrawScript([], 0)).catch(() => {}); } return; }
-    const ppp = (cal.yb - cal.yt) / (cal.H - cal.L), lines = [];
-    for (const l of data.lv) { if (!(q.tfs || []).includes(l.tf)) continue; const y = cal.yt + (cal.H - l.p) * ppp; if (y < 0 || y > cal.yb + 4) continue;
+    const lines = [];
+    for (const l of data.lv) { if (!(q.tfs || []).includes(l.tf)) continue; const y = cal.a + cal.b * l.p; if (y < 0 || y > cal.yMax) continue;
       lines.push({ y: q.cv[1] + y / cal.k, c: LV_COL[l.tf] || '#fff', t: `${l.tf} ${l.k === 'R' ? 'сопр.' : 'подд.'} ${l.p.toFixed(l.p > 50 ? 3 : 5)}` }); }
     lvShown = lines.length > 0; poWin.webContents.executeJavaScript(lvDrawScript(lines, q.cv[2] - 72)).catch(() => {});
   } catch {} finally { lvBusy = false; } }, 2000);
