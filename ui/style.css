@@ -1215,3 +1215,13 @@ body.wide .hcard { flex-direction: row; flex-wrap: wrap; align-items: center; pa
 body.wide .hcard small { flex-basis: 100%; }
 body.wide #claudeBox { display: none; }
 body.wide.m-obs #obsBox, body.wide.m-obs .obs-main { width: 100%; }
+
+/* v1.0.376: chart height handle, crosshair */
+.orsz { height: 14px; display: flex; align-items: center; justify-content: center; cursor: ns-resize; touch-action: none; }
+.orsz i { width: 38px; height: 4px; border-radius: 2px; background: #2c3646; }
+.orsz:hover i { background: #4f9bff; }
+.ocv { position: relative; touch-action: pan-y; }
+#obsCross { position: absolute; inset: 0; pointer-events: none; }
+#obsCross .h { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgba(200,210,225,.55); }
+#obsCross .v { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgba(200,210,225,.35); }
+#obsCross b { position: absolute; right: 0; font-size: 10px; padding: 1px 4px; background: #2c3646; color: #fff; border-radius: 3px; }

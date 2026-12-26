@@ -6,7 +6,7 @@
   const L = () => (typeof LANG !== 'undefined' ? LANG : 'ru');
   const T = (r, d, e) => L() === 'de' ? d : L() === 'en' ? e : r;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const cfg = { n: 4, tf: 1, pin: [], ind: ['ema'], sonar: true, snd: false, lv: true };
+  const cfg = { n: window.innerWidth < 700 ? 2 : 4, tf: 1, pin: [], ind: ['ema'], sonar: true, snd: false, lv: true, hx: 0, zm: 1 }; // narrow window: 2 big charts by default
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('psObs') || '{}')); } catch {}
   const save = () => { try { localStorage.setItem('psObs', JSON.stringify(cfg)); } catch {} };
   let rows = [], series = {}, shown = [], big = null, picked = [], menuOpen = false, busy = false, lastHtml = '', popSym = null, restAll = false, miniOpen = [];
@@ -38,9 +38,9 @@
   // ---------- chart ----------
   const polyline = (v, x, y, col, dash) => { let s = '', p = []; v.forEach((a, i) => { if (a == null) { if (p.length > 1) s += `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="1.2"${dash ? ' stroke-dasharray="3 2"' : ''}/>`; p = []; } else p.push(`${x(i).toFixed(1)},${y(a).toFixed(1)}`); }); if (p.length > 1) s += `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="1.2"${dash ? ' stroke-dasharray="3 2"' : ''}/>`; return s; };
   function chart(q, o) {
-    const W = Math.round(o.W || 300), N = o.cnt, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
+    const W = Math.round(o.W || 300), N = o.cnt, HX = o.hx || 0, all = q, vis = q.slice(-N), n = vis.length, off = all.length - n; if (n < 3) return { svg: '', scale: [] };
     const panels = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).slice(0, o.maxPn), ov = o.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'ov'));
-    const HP = 34, Hm = Math.round(o.h), H = Hm + panels.length * (HP + 4), P = 6, SL = Math.max(n, N), cw = (W - 4) / SL; // fixed slot width: few candles are NOT stretched, they sit at the right edge
+    const HP = 34, Hm = Math.max(90, Math.min(1000, Math.round(o.h) + HX)), H = Hm + panels.length * (HP + 4), P = 6, SL = Math.max(n, N), cw = (W - 4) / SL; // fixed slot width: few candles are NOT stretched, they sit at the right edge
     let lo = Infinity, hi = -Infinity; for (const x of vis) { lo = Math.min(lo, x[3]); hi = Math.max(hi, x[2]); } let sp = hi - lo || hi * 1e-4 || 1; const LV = []; // leg levels (start / extreme / break) from the sonar row – only when they are close to the visible range
     if (o.lv) for (const [v, k] of [[o.lv.start, 'st'], [o.lv.ext, 'ex'], [o.lv.brk, 'br']]) if (v > 0 && v > lo - sp * 0.6 && v < hi + sp * 0.6) LV.push([v, k]);
     for (const [v] of LV) { lo = Math.min(lo, v); hi = Math.max(hi, v); } sp = hi - lo || sp; lo -= sp * 0.05; hi += sp * 0.05;
@@ -68,9 +68,9 @@
       else if (k === 'stoch') { const S = stoch(all, 14); s += pr(S.k, 0, 100, '#4f9bff') + pr(S.d, 0, 100, '#f0b429'); }
       else if (k === 'cci') s += pr(cci(all, 20), -200, 200, '#b388ff');
       else if (k === 'atr') { const A = sl(atrArr(all, 14)), v = A.filter(z => z != null), mn = Math.min(...v), mx = Math.max(...v); s += v.length ? pr(A, mn, mx === mn ? mn + 1e-9 : mx, '#f0b429') : ''; } });
-    const scale = []; for (let g = 0; g <= 4; g++) scale.push(fmt(hi - (hi - lo) * g / 4));
+    const meta = { hi, lo, Hm, P }; const scale = []; for (let g = 0; g <= 4; g++) scale.push(fmt(hi - (hi - lo) * g / 4));
     const pLab = panels.map(k => (INDS.find(x => x[0] === k) || [])[1]).join(' · ');
-    return { svg: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${s}</svg>`, scale, last: lc, pLab };
+    return { svg: `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${s}</svg>`, scale, last: lc, pLab, meta };
   }
 
   // ---------- state of the grid ----------
@@ -123,16 +123,16 @@
   }
   function cell(sym, mode) { // mode: 'g' grid, 'b' big, 's' side
     const r = rows.find(x => x.symbol === sym), q = series[sym]; if (!r) return '';
-    const sig = sigOf(r), isBig = mode === 'b', cw0 = szW[mode] || (mode === 'b' ? 420 : mode === 's' ? 130 : 260), cnt = Math.max(24, Math.min(190, Math.round(cw0 / (isBig ? 7 : mode === 's' ? 6 : 6.5))));
-    const ch = q && q.length > 3 ? chart(q, { cnt, h: fitH(mode, isBig ? Math.min(3, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length) : mode === 's' ? 0 : Math.min(cfg.n <= 4 ? 2 : 1, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length)) || (isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150), ind: cfg.ind, W: cw0, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig, lv: cfg.lv && mode !== 's' && r.pings && r.start ? { start: r.start, ext: r.ext, brk: r.brk, dir: r.dir } : null }) : { svg: '', scale: [] };
+    const sig = sigOf(r), isBig = mode === 'b', cw0 = szW[mode] || (mode === 'b' ? 420 : mode === 's' ? 130 : 260), cnt = Math.max(12, Math.min(260, Math.round(cw0 / (isBig ? 7 : mode === 's' ? 6 : 6.5) / (mode === 's' ? 1 : (cfg.zm || 1)))));
+    const ch = q && q.length > 3 ? chart(q, { cnt, h: fitH(mode, isBig ? Math.min(3, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length) : mode === 's' ? 0 : Math.min(cfg.n <= 4 ? 2 : 1, cfg.ind.filter(k => INDS.find(x => x[0] === k && x[2] === 'pn')).length)) || (isBig ? 250 : mode === 's' ? 90 : cfg.n <= 4 ? 200 : 150), ind: cfg.ind, hx: mode === 's' ? 0 : (cfg.hx || 0), W: cw0, maxPn: isBig ? 3 : mode === 's' ? 0 : cfg.n <= 4 ? 2 : 1, sig, lv: cfg.lv && mode !== 's' && r.pings && r.start ? { start: r.start, ext: r.ext, brk: r.brk, dir: r.dir } : null }) : { svg: '', scale: [] };
     const up = r.ch5 >= 0, pn = cfg.pin.includes(sym);
     return `<div class="oc ${mode}${sig ? ' sig' + (sig === 'up' ? 'u' : 'd') : ''}${popSym === sym ? ' pop' : ''}" data-osym="${esc(sym)}">
       <div class="och"><b>${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</b><span class="opx ${up ? 'u' : 'd'}">${isBig ? ((q && q.length ? q[q.length - 1][4] : r.price) ? fmt(q && q.length ? q[q.length - 1][4] : r.price) + ' ' : '') : ''}${sgn(r.ch5)}</span>
         <button type="button" class="obtn${pn ? ' on' : ''}" data-opin="${esc(sym)}" title="${T('Закрепить', 'Anheften', 'Pin')}">${pn ? '★' : '☆'}</button><button type="button" class="obtn" data-opo="${esc(sym)}" data-odir="${sig === 'down' ? 'PUT' : 'CALL'}" title="${T('Открыть график PocketOption', 'PocketOption öffnen', 'Open PocketOption')}">↗</button>${isBig ? `<button type="button" class="obtn" data-oclose="1" title="${T('Свернуть', 'Zuklappen', 'Collapse')}">×</button>` : ''}</div>
       ${sig && mode !== 's' ? `<button type="button" class="obadge ${sig === 'up' ? 'u' : 'd'}" data-opo="${esc(sym)}" data-odir="${sig === 'up' ? 'CALL' : 'PUT'}">${sig === 'up' ? 'CALL' : 'PUT'}${isBig ? ' · ' + stLabel(r.state) + (r.pings > 1 ? ' #' + r.pings : '') : ''} · <span class="ocd">${cdTxt()}</span> ›</button>` : ''}
       ${sig && isBig ? `<button type="button" class="otrade ${sig === 'up' ? 'u' : 'd'}" data-opo="${esc(sym)}" data-odir="${sig === 'up' ? 'CALL' : 'PUT'}">${T('Открыть PocketOption', 'PocketOption öffnen', 'Open PocketOption')} · ${sig === 'up' ? 'CALL' : 'PUT'}</button>` : ''}
-      <div class="ocb"><div class="ocv">${ch.svg || `<p class="empty">${T('нет свечей', 'keine Kerzen', 'no candles')}</p>`}</div>${mode === 's' ? '' : `<div class="osc">${(ch.scale || []).map(v => `<span>${v}</span>`).join('')}</div>`}</div>
-      ${ch.pLab && mode !== 's' ? `<div class="opl">${esc(ch.pLab)}</div>` : ''}</div>`;
+      <div class="ocb"><div class="ocv"${ch.meta ? ` data-hi="${ch.meta.hi}" data-lo="${ch.meta.lo}" data-hm="${ch.meta.Hm}" data-p="${ch.meta.P}"` : ''}>${ch.svg || `<p class="empty">${T('нет свечей', 'keine Kerzen', 'no candles')}</p>`}</div>${mode === 's' ? '' : `<div class="osc">${(ch.scale || []).map(v => `<span>${v}</span>`).join('')}</div>`}</div>
+      ${ch.pLab && mode !== 's' ? `<div class="opl">${esc(ch.pLab)}</div>` : ''}${mode !== 's' ? '<div class="orsz" data-orsz="1" title="' + T('Потяните: высота графика', 'Ziehen: Höhe', 'Drag: chart height') + '"><i></i></div>' : ''}</div>`;
   }
   function spark(v, up) { if (!v || v.length < 3) return ''; const mn = Math.min(...v), mx = Math.max(...v), sp = mx - mn || 1; return `<svg viewBox="0 0 60 18" preserveAspectRatio="none"><polyline points="${v.map((a, i) => (i / (v.length - 1) * 60).toFixed(1) + ',' + (16 - (a - mn) / sp * 14).toFixed(1)).join(' ')}" fill="none" stroke="${up ? '#26c281' : '#ef5361'}" stroke-width="1.4"/></svg>`; }
   function srow(r) { return `<div class="osr${shown.includes(r.symbol) ? ' on' : ''}" data-osrow="${esc(r.symbol)}"><span class="osn">${esc(r.name)}${r.otc ? '<i class="otc">OTC</i>' : ''}</span><span class="osa ${r.dir === 'up' ? 'u' : r.dir === 'down' ? 'd' : ''}">${r.dir === 'up' ? '▲' : r.dir === 'down' ? '▼' : '•'}</span><span class="osv ${r.ch5 >= 0 ? 'u' : 'd'}">${sgn(r.ch5)}</span><span class="ost s-${r.state}" data-ostate="${esc(r.symbol)}">${stLabel(r.state)}${r.pings > 1 ? ' #' + r.pings : ''}</span><span class="osp">${spark(r.spark, r.ch15 >= 0)}</span></div>${miniOpen.includes(r.symbol) ? `<div class="osm">${miniChart(r)}</div>` : ''}`; }
@@ -153,7 +153,7 @@
     const el = document.getElementById('obsBox'); if (!el || !document.body.classList.contains('m-obs')) return;
     if (Date.now() < touchUntil) { lastHtml = ''; return; }
     const bar = `<div class="obs-top"><div class="oseg">${[2, 4, 6].map(n => `<button type="button" class="${cfg.n === n ? 'on' : ''}" data-on="${n}">${n}</button>`).join('')}</div><div class="oseg">${TFS.map(t => `<button type="button" class="${cfg.tf === t ? 'on' : ''}" data-otf="${t}">M${t}</button>`).join('')}</div>
-      <button type="button" class="obtn${cfg.snd ? ' on' : ''}" data-osnd="1" title="${T('Звук при новом сигнале', 'Ton bei neuem Signal', 'Sound on new signal')}">${cfg.snd ? '🔔' : '🔕'}</button><button type="button" class="obtn${cfg.lv ? ' on' : ''}" data-olv="1" title="${T('Уровни: старт, максимум, слом', 'Level: Start, Extrem, Bruch', 'Levels: start, extreme, break')}">≡</button>
+      <button type="button" class="obtn${cfg.snd ? ' on' : ''}" data-osnd="1" title="${T('Звук при новом сигнале', 'Ton bei neuem Signal', 'Sound on new signal')}">${cfg.snd ? '🔔' : '🔕'}</button><button type="button" class="obtn" data-ozm="-1" title="${T('Больше свечей', 'Mehr Kerzen', 'More candles')}">−</button><button type="button" class="obtn" data-ozm="1" title="${T('Крупнее', 'Größer', 'Zoom in')}">+</button><button type="button" class="obtn" data-ohx="1" title="${T('Выше', 'Höher', 'Taller')}">⇕+</button><button type="button" class="obtn" data-ohx="-1" title="${T('Ниже', 'Niedriger', 'Shorter')}">⇕−</button><button type="button" class="obtn${cfg.lv ? ' on' : ''}" data-olv="1" title="${T('Уровни: старт, максимум, слом', 'Level: Start, Extrem, Bruch', 'Levels: start, extreme, break')}">≡</button>
       <button type="button" class="obtn wide${menuOpen ? ' on' : ''}" data-omenu="1">${T('Индикаторы', 'Indikatoren', 'Indicators')} ${cfg.ind.length ? cfg.ind.length : ''} ▾</button></div>
       ${menuOpen ? `<div class="omenu">${INDS.map(([k, nm, ty]) => `<label><input type="checkbox" data-oind="${k}"${cfg.ind.includes(k) ? ' checked' : ''}> ${nm}<small>${ty === 'ov' ? T('на графике', 'im Chart', 'on chart') : T('под графиком', 'unter dem Chart', 'below')}</small></label>`).join('')}<small class="onote">${T('Объёма у PocketOption нет – индикаторов по объёму (MFI, Volume Profile) нет.', 'PocketOption hat kein Volumen.', 'PocketOption has no volume.')}</small></div>` : ''}`;
     let g;
@@ -174,6 +174,10 @@
     if ((b = q('[data-on]'))) { cfg.n = +b.dataset.on; save(); picked = picked.slice(0, cfg.n); shown = pickShown(); lastHtml = ''; return render(); }
     if ((b = q('[data-otf]'))) { cfg.tf = +b.dataset.otf; save(); series = {}; lastHtml = ''; render(); return poll(); }
     if (q('[data-osnd]')) { cfg.snd = !cfg.snd; save(); if (cfg.snd) beep(true); lastHtml = ''; return render(); }
+    if ((b = q('[data-ozm]'))) { zoom(+b.dataset.ozm); return; }
+    if ((b = q('[data-ohx]'))) { cfg.hx = Math.max(-80, Math.min(700, (cfg.hx || 0) + 50 * +b.dataset.ohx)); save(); lastHtml = ''; return render(); }
+    if (q('[data-orsz]')) return;
+    if (Date.now() < noClickUntil) return;
     if (q('[data-olv]')) { cfg.lv = !cfg.lv; save(); lastHtml = ''; return render(); }
     if (q('[data-omenu]')) { menuOpen = !menuOpen; lastHtml = ''; return render(); }
     if ((b = q('[data-oind]'))) { const k = b.dataset.oind; cfg.ind = cfg.ind.includes(k) ? cfg.ind.filter(x => x !== k) : [...cfg.ind, k]; save(); lastHtml = ''; return render(); }
@@ -193,5 +197,30 @@
   function fitSizes() { let ch = false; document.querySelectorAll('#obsBox .oc').forEach(c => { const m = c.classList.contains('b') ? 'b' : c.classList.contains('s') ? 's' : 'g', v = c.querySelector('.ocv'); if (!v) return; const w = Math.floor(v.clientWidth); if (w > 60 && Math.abs((szW[m] || 0) - w) > 3) { szW[m] = w; ch = true; } });
     if (ch && fitTry < 3) { fitTry++; lastHtml = ''; render(); } else if (!ch) fitTry = 0; }
   let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { fitTry = 0; if (document.body.classList.contains('m-obs')) { lastHtml = ''; render(); } }, 150); });
+  // ---------- interaction: zoom (wheel / pinch / buttons), height drag, crosshair ----------
+  let noClickUntil = 0;
+  function zoom(d) { cfg.zm = Math.max(0.35, Math.min(4, +((cfg.zm || 1) * (d > 0 ? 1.25 : 0.8)).toFixed(3))); save(); lastHtml = ''; render(); }
+  const obx = document.getElementById('obsBox') || document.body;
+  document.addEventListener('wheel', e => { const v = e.target.closest && e.target.closest('#obsBox .ocv'); if (!v) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  let drag = null; const pts = new Map(); let pinch0 = 0;
+  document.addEventListener('pointerdown', e => {
+    const h = e.target.closest && e.target.closest('[data-orsz]');
+    if (h) { drag = { y: e.clientY, hx: cfg.hx || 0 }; e.preventDefault(); try { h.setPointerCapture(e.pointerId); } catch {} return; }
+    const v = e.target.closest && e.target.closest('#obsBox .ocv'); if (v) { pts.set(e.pointerId, e); if (pts.size === 2) { const a = [...pts.values()]; pinch0 = Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY); } }
+  }, true);
+  document.addEventListener('pointermove', e => {
+    if (drag) { cfg.hx = Math.max(-80, Math.min(700, Math.round(drag.hx + e.clientY - drag.y))); touchUntil = 0; lastHtml = ''; render(); touchUntil = Date.now() + 5000; noClickUntil = Date.now() + 500; return; }
+    if (pts.has(e.pointerId)) { pts.set(e.pointerId, e); if (pts.size === 2 && pinch0) { const a = [...pts.values()], d = Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY); if (d > pinch0 * 1.25) { zoom(1); pinch0 = d; noClickUntil = Date.now() + 600; } else if (d < pinch0 * 0.8) { zoom(-1); pinch0 = d; noClickUntil = Date.now() + 600; } return; } }
+    const v = e.target.closest && e.target.closest('#obsBox .ocv'); let x = document.getElementById('obsCross');
+    if (!v || !v.dataset.hi || pts.size > 1) { if (x) x.remove(); return; }
+    touchUntil = Date.now() + 1500; // keep the redraw away while the crosshair is shown
+    const r = v.getBoundingClientRect(), hi = +v.dataset.hi, lo = +v.dataset.lo, hm = +v.dataset.hm, P = +v.dataset.p, py = e.clientY - r.top, price = hi - (py - P) / (hm - 2 * P) * (hi - lo);
+    if (!x) { x = document.createElement('div'); x.id = 'obsCross'; x.innerHTML = '<i class="h"></i><i class="v"></i><b></b>'; }
+    if (x.parentNode !== v) v.appendChild(x);
+    x.querySelector('.h').style.top = py + 'px'; x.querySelector('.v').style.left = (e.clientX - r.left) + 'px'; const lb = x.querySelector('b'); lb.style.top = Math.max(0, py - 9) + 'px'; lb.textContent = py <= hm ? fmt(price) : '';
+  }, true);
+  const endPt = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; if (drag) { drag = null; save(); noClickUntil = Date.now() + 400; } };
+  document.addEventListener('pointerup', endPt, true); document.addEventListener('pointercancel', endPt, true);
+  document.addEventListener('pointerleave', () => { const x = document.getElementById('obsCross'); if (x) x.remove(); }, true);
   window.obsRender = render;
 })();
