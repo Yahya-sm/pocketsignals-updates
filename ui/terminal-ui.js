@@ -10,7 +10,7 @@
   let curSym = '', gmAuto = true, gmBusy = false, gmPause = 0, aiOpen = false, aiKeyOpen = false, chat = [], chatBusy = false, report = null, reportBusy = false;
   try { gmAuto = localStorage.getItem('gmAuto') !== '0'; } catch {}
   const hints = {}, ERR = { no_key: 'введите API-ключ', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей по паре', few: 'мало закрытых сигналов для разбора (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', desktop: 'доступно только в окне программы на ПК' };
-  const gmErr = r => ERR[r && r.error] || 'ошибка';
+  const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
   const hasKey = () => !!(state && state.geminiKeySet);
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
 
