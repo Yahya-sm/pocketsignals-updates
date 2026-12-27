@@ -212,9 +212,14 @@
     setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–'; $('vThr').textContent = thr(level);
     const hn = state.gmHunt || {}, fb = $('tmFind'); fb.textContent = hn.on ? '⏹ Остановить поиск' : '✨ Найти сигнал (Gemini)'; fb.classList.toggle('on', !!hn.on);
+    // active AI signals come from the signal list itself (not from the hunt state): they survive a restart / a hunt reset and never vanish
+    const nowS = Date.now() / 1000, act = (state.signals || []).filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && nowS < s.entryTime + (s.expiry || 120) + 150).slice(0, 3)
+      .map(s => ({ id: s.id, name: s.name, symbol: s.symbol, dir: s.dir, confidence: s.gmConf || s.strength || 0, expiry_min: Math.max(1, Math.round((s.expiry || 60) / 60)), market_type: s.pattern || '', reason: String(s.reason || '').replace(/^[^:]*:\s*/, ''), model: s.aiModel || (s.strategy === 'n_claude' ? 'claude' : 'gemini') }));
     let body = '';
     if (hn.on) body = `<div class="empty">🔎 ${hn.checking ? 'Gemini сканирует пары…' : (hn.sieve && !hn.sieve.passed) ? 'Рынок в шуме, подходящих сетапов нет' : 'Сигнала пока нет, жду следующую свечу'}<div class="hint" style="margin-top:8px">Попытка ${hn.tries || 1}${hn.nextAt ? ' · следующая через ' + Math.max(0, Math.round((hn.nextAt - Date.now()) / 1000)) + ' с' : ''}. Поиск идёт, пока не найдётся сигнал.</div>${hn.sieve ? `<div class="hint" style="margin-top:6px">Сито кода: прошло ${hn.sieve.passed} из ${hn.sieve.checked}${hn.sieve.passed ? '' : ' — ' + Object.entries(hn.sieve.rejected || {}).map(([k, v]) => k + ' ' + v).join(', ')}</div>` : ''}${hn.note ? `<div class="hint" style="margin-top:6px">${esc(hn.note)}</div>` : ''}${hn.lastErr ? `<div class="hint" style="margin-top:6px">⚠ ${esc(gmErr(hn.lastErr))}</div>` : ''}</div>`;
-    else if (hn.found && hn.found.length) body = hn.found.map(sigCard).join('') + (hn.note ? `<div class="hint">Сводка рынка: ${esc(hn.note)}</div>` : '') + `<div class="hint">Попыток: ${hn.tries}. Вход на следующую свечу.</div>`;
+    if (act.length) body = (hn.on ? body : '') + act.map(sigCard).join('') + (hn.note && !hn.on ? `<div class="hint">Сводка рынка: ${esc(hn.note)}</div>` : '');
+    else if (hn.on) {}
+    else if (false) body = (hn.note ? `<div class="hint">Сводка рынка: ${esc(hn.note)}</div>` : '') + `<div class="hint">Попыток: ${hn.tries}. Вход на следующую свечу.</div>`;
     else if (hn.err) body = `<div class="empty">⚠ ${esc(gmErr(hn.err))}</div>`;
     else if (hn.giveUp) body = `<div class="empty">За ${hn.tries} попыток сигнала не нашлось. Нажмите «Найти сигнал» ещё раз.</div>`;
     else if (hn.stopped) body = `<div class="empty">Поиск остановлен (попыток: ${hn.tries || 0}).</div>`;
@@ -223,7 +228,7 @@
     const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
     const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude')), w = gm.w + cl.w, l = gm.l + cl.l, done = { length: w + l };
     setHtml($('tmStats'), `<div class="row3"><div><small>Плюсы</small><b class="num up">${w}</b></div><div><small>Минусы</small><b class="num dn">${l}</b></div><div><small>Винрейт</small><b class="num">${done.length ? Math.round(100 * w / done.length) + '%' : '–'}</b></div></div><div class="hint num" style="margin-top:8px;line-height:1.7">✨ Gemini: ${gm.w}+ / ${gm.l}− (${gm.p})<br>🧠 Claude: ${cl.w}+ / ${cl.l}− (${cl.p})</div>`);
-    if (hn.found && hn.found.length && !hn.on) { const key = hn.found.map(f => f.id).join(','); if (key !== lastFoundKey) { lastFoundKey = key; pick(hn.found[0].symbol); alertFound(hn.found); } } // the chart follows the found signal
+    { const ids = act.filter(a => { const sg = state.signals.find(s => s.id === a.id); return sg && sg.entryTime > nowS - 20; }).map(a => a.id); if (lastFoundKey === '') lastFoundKey = '|' + ids.join(','); const fresh = ids.filter(i => !lastFoundKey.split('|')[1].split(',').includes(i)); if (fresh.length) { lastFoundKey = '|' + ids.concat(lastFoundKey.split('|')[1].split(',')).join(','); const f = act.find(a => a.id === fresh[0]); pick(f.symbol); alertFound([f]); } } // the chart follows the found signal
   }
   // sound + Windows notification the moment a signal is found (can be switched off in ⚙️); the window may be behind PocketOption, so it never depends on focus
   function alertFound(list) {
@@ -233,7 +238,7 @@
     try { const f = list[0], sg = state.signals.find(s => s.id === f.id) || {}; if (window.Notification && Notification.permission === 'granted') new Notification(`${f.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${f.dir} · ${f.name || f.symbol}`, { body: `${badge(f.model)} · ${f.confidence}% · ${f.expiry_min} мин${sg.entryTime ? ' · вход в ' + hhmmss(sg.entryTime) : ''}`, icon: 'icon.png' }); } catch {}
   }
   window.termRender = termRender;
-  setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length)) termRender(); }, 1000);
+  setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length || (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result))) termRender(); }, 1000);
 
   function addBtn() {
     const w = document.getElementById('winctl'); if (!w || document.getElementById('termBtn')) return;
