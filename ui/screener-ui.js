@@ -6,7 +6,7 @@
   const tx = o => (o ? (o[LANG] || o.ru || '') : '');
   const box = () => document.getElementById('scrBox');
   const active = () => { const s = document.getElementById('screener'); return s && s.classList.contains('active'); };
-  let sub = 'matrix', cell = null, alOpen = false, foldOpen = false, pOpen = false; try { sub = localStorage.getItem('scrSub') || 'matrix'; } catch {}
+  let sub = 'matrix', cell = null, alOpen = false, foldOpen = false, pOpen = false; try { sub = localStorage.getItem('scrSub') || 'table'; } catch {} if (sub === 'list' || sub === 'overview') sub = 'table';
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
   const arrows = s => s == null ? '<span class="z0">·</span>' : s > 0 ? `<span class="zu">${'▲'.repeat(s)}</span>` : s < 0 ? `<span class="zd">${'▼'.repeat(-s)}</span>` : '<span class="z0">–</span>';
   const recCls = r => !r ? '' : /BUY/.test(r.code) ? 'rbuy' : /SELL/.test(r.code) ? 'rsell' : 'rwait';
@@ -126,6 +126,33 @@
     return tfSel(S) + flt + `${rows || none}${rows && hidden ? `<p class="hint">${T(`скрыто ${hidden} пар ниже фильтров`, `${hidden} ausgeblendet`, `${hidden} hidden`)}</p>` : ''}
       <details class="zsmd"><summary>ⓘ ${T('Как читать', 'Lesehilfe', 'How to read')}</summary><p class="hint">${T(`Доля индикаторов (с учётом силы оценки), которые смотрят вверх или вниз. Это не доля трейдеров — таких данных у брокера мы не получаем. Сверху — самые сильные перекосы (в обе стороны: ▲ вверх зелёным, ▼ вниз красным); «уже N мин» — сколько держится перекос от ${S.thr || 90} %. ADX ≥ … — перекос считается (и звучит), только если ADX(14) на этом таймфрейме не ниже порога и +DI/−DI в ту же сторону: чем выше порог, тем меньше и сильнее перекосы. ADX серым — ниже порога. Нажмите на пару — откроется в Pocket Option на M1. Бэктест: сильный перекос сам по себе не даёт преимущества (~50 %).`, 'Anteil der Indikatoren, nicht der Trader. Antippen = Pocket Option M1.', 'Share of indicators, not of traders. Tap = Pocket Option M1.')}</p></details>`;
   }
+
+  // 27.12.2026 (user: make the screener look like a professional one): ONE table instead of «Пары» + «Обзор рынка».
+  // Top bar = view filters (client side, not engine settings); columns M1/M5/M15/H1 = the verdict of each timeframe; click a header = sort.
+  let flt = { dir: 0, str: 50, adx: 0, sort: 'str', asc: false }; try { Object.assign(flt, JSON.parse(localStorage.getItem('scrFlt') || '{}')); } catch {}
+  const saveF = () => { try { localStorage.setItem('scrFlt', JSON.stringify(flt)); } catch {} };
+  function tableHtml(S) {
+    const dom = r => r.pct == null ? -1 : Math.max(r.pct, 100 - r.pct), sgn = r => r.pct == null ? 0 : r.pct > 50 ? 1 : r.pct < 50 ? -1 : 0;
+    const all = S.list || [];
+    const rows = all.filter(r => r.pct != null && dom(r) >= flt.str && (!flt.adx || (r.adx != null && r.adx >= flt.adx)) && (!flt.dir || sgn(r) === flt.dir));
+    const K = { pair: r => r.name, rec: r => r.total == null ? -9 : Math.abs(r.total), str: dom, adx: r => r.adx == null ? -1 : r.adx, hold: r => r.since ? Date.now() - r.since : -1 };
+    const kf = K[flt.sort] || K.str, mul = flt.asc ? 1 : -1;
+    rows.sort((x, y) => { const a = kf(x), b = kf(y); return (typeof a === 'string' ? a.localeCompare(b) : a - b) * mul; });
+    const th = (k, l) => `<th data-zsort="${k}" class="${flt.sort === k ? 'on' : ''}">${l}${flt.sort === k ? (flt.asc ? ' ▴' : ' ▾') : ''}</th>`;
+    const cellTf = (r, tf) => { const v = r.mt && r.mt[tf]; return `<td>${arrows(v ? v.s : null)}</td>`; };
+    const body = rows.map(r => { const up = sgn(r) > 0, d = dom(r);
+      return `<tr class="${r.al && r.al.n && r.al.k >= r.al.n ? 'zfull' : ''}" data-zpo="${esc(r.symbol)}"><td class="zpn"><b>${esc(r.name)}</b>${S.alOn !== false ? alLine(r) : ''}</td>`
+        + `<td><span class="zbadge ${recCls(r.rec)}">${r.rec ? (/BUY/.test(r.rec.code) ? '↗' : /SELL/.test(r.rec.code) ? '↘' : '–') : '·'}</span></td>`
+        + ['M1', 'M5', 'M15', 'H1'].map(tf => cellTf(r, tf)).join('')
+        + `<td class="${up ? 'zu' : 'zd'}">${up ? '▲' : '▼'} ${d}%</td><td class="${S.adxMin && r.adx != null && r.adx < S.adxMin ? 'zold' : ''}">${r.adx == null ? '·' : r.adx}</td><td>${r.since ? psAge(r.since) : ''}</td>`
+        + `<td><button type="button" class="zpk" data-zpk="${esc(r.symbol)}">▤</button></td></tr>`; }).join('');
+    const stp = (k, txt) => `<span class="zstp"><button data-zfs="${k}|-1">−</button><b>${txt}</b><button data-zfs="${k}|1">+</button></span>`;
+    const dirB = [[0, T('Все', 'Alle', 'All')], [1, '▲'], [-1, '▼']].map(([v, l]) => `<button class="ztfb ${flt.dir === v ? 'on' : ''}" data-zdir="${v}">${l}</button>`).join('');
+    const bar = `<div class="ztb">${tfSel(S)}<div class="zbar"><span>${T('Направление', 'Richtung', 'Direction')}</span>${dirB}<span>${T('Сила от', 'Stärke ab', 'Strength from')}</span>${stp('str', flt.str <= 50 ? T('все', 'alle', 'all') : flt.str + '%')}<span>ADX ${T('от', 'ab', 'from')}</span>${stp('adx', flt.adx ? flt.adx : T('выкл', 'aus', 'off'))}<button class="ztfb" data-zreset="1">${T('Сбросить', 'Zurücksetzen', 'Reset')}</button></div><div class="zcnt hint">${T('Найдено', 'Gefunden', 'Found')} ${rows.length} ${T('из', 'von', 'of')} ${all.length}</div></div>`;
+    const tbl = rows.length ? `<div class="zwrap"><table class="zmat ztbl"><tr>${th('pair', T('Пара', 'Paar', 'Pair'))}${th('rec', T('Итог', 'Ergebnis', 'Result'))}<th>M1</th><th>M5</th><th>M15</th><th>H1</th>${th('str', T('Сила', 'Stärke', 'Strength'))}${th('adx', 'ADX')}${th('hold', T('Держится', 'Hält', 'Held'))}<th></th></tr>${body}</table></div>`
+      : `<p class="hint">${T('Нет пар по этим фильтрам. Нажмите «Сбросить».', 'Keine Paare. «Zurücksetzen» drücken.', 'No pairs. Press Reset.')}</p>`;
+    return bar + tbl + `<p class="hint">${T('Колонка «Сила» — доля индикаторов выбранного таймфрейма в одну сторону (не доля трейдеров). Нажмите на пару — откроется в Pocket Option. ▤ (держать) — индикаторы пары. Бэктест: сильный перекос сам по себе даёт ~50 %.', 'Stärke = Anteil der Indikatoren. Antippen = Pocket Option.', 'Strength = share of indicators one way (not traders). Tap = open in Pocket Option.')}</p>` + alSpoiler(S);
+  }
   function settingsHtml(S) {
     const w = S.w || {};
     const inp = (k, v, step, lbl) => `<label class="zset">${lbl}<input type="number" step="${step}" min="0" data-zset="${k}" value="${v}"></label>`;
@@ -134,7 +161,7 @@
     const spL = { early: T('ранний', 'früh', 'early'), mid: T('средний', 'mittel', 'medium'), late: T('поздний', 'spät', 'late') };
     const ind = `<div class="zinds"><b>${T('Индикаторы в голосовании:', 'Abstimmende Indikatoren:', 'Voting indicators:')}</b>${Object.keys(SPEED).map(k => `<label class="zsmrow"><input type="checkbox" data-zind="${k}" ${offS.has(k) ? '' : 'checked'}> ${k} <small class="zsp ${SPEED[k]}">${spL[SPEED[k]]}</small></label>`).join('')}
       <small class="hint">${T('Поздние подтверждают движение, когда оно уже прошло часть пути: MA20/50/100 (средние за 20–100 свечей), MACD (EMA 12/26 + сигнальная 9), Ишимоку (облако за 26–52 свечи). Ранние: стохастик и Williams (реагируют на последние 14 свечей, первыми видят разворот), Bollinger (выход за полосу). MA10 — между ними. Выключенный индикатор остаётся в таблице серым, но не голосует. Если выключить все трендовые, решают ранние — сигналов будет больше и раньше, но и ложных больше.', 'Spät: MA20/50/100, MACD, Ichimoku. Früh: Stochastik, Williams, Bollinger.', 'Late: MA20/50/100, MACD, Ichimoku. Early: Stochastic, Williams, Bollinger.')}</small></div>`;
-    return `<details class="zfold" ${foldOpen ? 'open' : ''}><summary>${T('Как считается и настройки', 'Berechnung und Einstellungen', 'How it is computed and settings')}</summary>
+    return `<details class="zfold" ${foldOpen ? 'open' : ''}><summary>${T('Ещё: настройки и как считается', 'Mehr: Einstellungen', 'More: settings')}</summary>
       <p class="hint">${T('Каждый индикатор даёт оценку от −3 до +3. Голосуют группы, чтобы похожие индикаторы не считались несколько раз: тренд = среднее (блок MA10/20/50/100, MACD, Ишимоку), моментум = среднее (стохастик, Williams), волатильность = Bollinger. Итог = вес × группа; ≥ 1,5 активно покупать, ≥ 0,5 покупать, между −0,5 и 0,5 подождать. ZigZag считается только по подтверждённым вершинам (≥ 2 ATR) и не голосует. При ATR выше заданного множителя от своего среднего за 50 свечей — «Подождать (высокая волатильность)». Это обзор, а не доказанное преимущество: перед сигналами — бэктест.',
         'Jeder Indikator −3…+3, Gruppen stimmen ab (Trend, Momentum, Volatilität). ZigZag stimmt nicht ab. Kein bewiesener Vorteil.', 'Each indicator −3…+3, groups vote (trend, momentum, volatility). ZigZag does not vote. Not a proven edge.')}</p>
       ${ind}${inp('scr_w_trend', w.w_trend, 0.1, T('Вес тренда', 'Gewicht Trend', 'Trend weight'))}${inp('scr_w_mom', w.w_mom, 0.1, T('Вес моментума', 'Gewicht Momentum', 'Momentum weight'))}${inp('scr_w_vol', w.w_vol, 0.1, T('Вес волатильности', 'Gewicht Volatilität', 'Volatility weight'))}${inp('scr_vol', w.vol, 0.1, T('Блок: ATR выше … × среднего', 'Sperre: ATR über … × Mittel', 'Block: ATR above … × average'))}
@@ -176,10 +203,10 @@
       try { toast(`${x.name} · ${x.tf}: ${x.dir > 0 ? x.pct : 100 - x.pct}% ${x.dir > 0 ? T('индикаторов вверх', 'Indikatoren hoch', 'indicators up') : T('индикаторов вниз', 'Indikatoren runter', 'indicators down')}`); } catch {} }
   }
   // 06.12.2026: the home cards open «Скринер» (any sub-tab but the stairs) or «Лесенка» (stairs only)
-  window.scrSetSub = v => { const n = v || (sub === 'stairs' ? 'matrix' : sub); if (n !== sub) { sub = n; try { localStorage.setItem('scrSub', sub); } catch {} } const el = box(); if (el) el.dataset.h = ''; window.scrRender(); };
+  window.scrSetSub = v => { const n = v || (sub === 'stairs' ? 'table' : sub); if (n !== sub) { sub = n; try { localStorage.setItem('scrSub', sub); } catch {} } const el = box(); if (el) el.dataset.h = ''; window.scrRender(); };
   window.scrOpenPair = openPair; // 02.12.2026: also used by the «День» screen
   // 24.12.2026 (user, phone): the volume keys also step through the pairs of «Обзор рынка» and «Пары» (same as the «Рынок» block)
-  window.psScrPairs = () => { if (!active() || (sub !== 'overview' && sub !== 'list')) return []; const b = box(); return b ? [...new Set([...b.querySelectorAll('[data-zpo]')].map(x => x.dataset.zpo))] : []; };
+  window.psScrPairs = () => { if (!active() || sub !== 'table') return []; const b = box(); return b ? [...new Set([...b.querySelectorAll('[data-zpo]')].map(x => x.dataset.zpo))] : []; };
   window.scrRender = function () {
     try {
       if (typeof state !== 'undefined' && state && state.screener && state.screener.on) alerts(state.screener);
@@ -188,13 +215,20 @@
       const S = state.screener;
       if (sub === 'stairs' && S && !S.stairsOn) { setHtml(el, `<p class="hint">${T('Лесенка выключена.', 'Treppe ist aus.', 'Stairs are off.')}</p><button class="zpo" data-hpwr="stairs">${T('Включить лесенку', 'Treppe einschalten', 'Switch stairs on')}</button>`); return; }
       if (!S || (!S.on && sub !== 'stairs')) { setHtml(el, `<p class="hint">${T('Скринер показывает матрицу индикаторов (MA, MACD, Bollinger, Ишимоку, стохастик, Williams, ZigZag) по таймфреймам M1–D1, рекомендацию по каждому и список пар. Загружает дополнительные свечи, поэтому включается отдельно.', 'Indikator-Matrix M1–D1. Lädt zusätzliche Kerzen, daher separat einschalten.', 'Indicator matrix M1–D1. Loads extra candles, so it is switched on separately.')}</p><button class="zon" data-zon="1">${T('Включить скринер', 'Screener einschalten', 'Switch the screener on')}</button>`); return; }
-      const seg = `<div class="seg zseg">${[['matrix', T('Сигналы', 'Signale', 'Signals')], ['list', T('Пары', 'Paare', 'Pairs')], ['overview', T('Обзор рынка', 'Marktüberblick', 'Market overview')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}<button class="zauto ${S.auto ? 'on' : ''}" data-zauto="1" title="${T('Автопереключение графика PO на новую пару с перекосом (Ctrl — пауза)', 'Auto-Umschalten des PO-Charts (Strg = Pause)', 'Auto-switch the PO chart (Ctrl = pause)')}">⇄</button><button class="zpow" data-zon="0" title="${T('Выключить скринер', 'Screener aus', 'Screener off')}">⏻</button></div>`; // 03.12.2026 (user): switch off right here
+      const seg = `<div class="seg zseg">${[['table', T('Таблица', 'Tabelle', 'Table')], ['matrix', T('Матрица пары', 'Paar-Matrix', 'Pair matrix')]].map(([k, l]) => `<button data-zsub="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}<button class="zauto ${S.auto ? 'on' : ''}" data-zauto="1" title="${T('Автопереключение графика PO на новую пару с перекосом (Ctrl — пауза)', 'Auto-Umschalten des PO-Charts (Strg = Pause)', 'Auto-switch the PO chart (Ctrl = pause)')}">⇄</button><button class="zpow" data-zon="0" title="${T('Выключить скринер', 'Screener aus', 'Screener off')}">⏻</button></div>`; // 03.12.2026 (user): switch off right here
       if (sub === 'stairs') { setHtml(el, stairsHtml(S)); return; }
-      setHtml(el, seg + (sub === 'list' ? listHtml(S) : sub === 'overview' ? overviewHtml(S) : sub === 'stairs' ? stairsHtml(S) : matrixHtml(S)) + (sub === 'stairs' ? '' : settingsHtml(S))); // 06.12.2026: the stairs have only their own settings
+      setHtml(el, seg + (sub === 'table' ? tableHtml(S) : sub === 'stairs' ? stairsHtml(S) : matrixHtml(S)) + (sub === 'stairs' ? '' : settingsHtml(S))); // 06.12.2026: the stairs have only their own settings
     } catch (e) { console.error(e); }
   };
 
   document.addEventListener('click', e => {
+    const zs = e.target.closest && e.target.closest('#scrBox [data-zsort]');
+    if (zs) { const k = zs.dataset.zsort; if (flt.sort === k) flt.asc = !flt.asc; else { flt.sort = k; flt.asc = k === 'pair'; } saveF(); box().dataset.h = ''; window.scrRender(); return; }
+    const zd = e.target.closest && e.target.closest('#scrBox [data-zdir]');
+    if (zd) { flt.dir = +zd.dataset.zdir; saveF(); box().dataset.h = ''; window.scrRender(); return; }
+    const zf = e.target.closest && e.target.closest('#scrBox [data-zfs]');
+    if (zf) { const [k, d0] = zf.dataset.zfs.split('|'), d = +d0; if (k === 'str') flt.str = Math.min(100, Math.max(50, flt.str + d * 5)); else flt.adx = Math.min(60, Math.max(0, flt.adx ? flt.adx + d * 5 : (d > 0 ? 15 : 0))); if (flt.adx && flt.adx < 15) flt.adx = 0; saveF(); box().dataset.h = ''; window.scrRender(); return; }
+    if (e.target.closest && e.target.closest('#scrBox [data-zreset]')) { flt.dir = 0; flt.str = 50; flt.adx = 0; saveF(); box().dataset.h = ''; window.scrRender(); return; }
     const sf = e.target.closest && e.target.closest('#scrBox [data-zstf]');
     if (sf) { const v = +sf.dataset.zstf; call({ action: 'settings', patch: { stair_tf: v } }); if (state.screener && state.screener.stairs) state.screener.stairs.tf = 'M' + v; box().dataset.h = ''; window.scrRender(); return; }
     const so = e.target.closest && e.target.closest('#scrBox [data-zstopen] > summary'); if (so) setTimeout(() => { const d = so.parentElement; stOpen = !!(d && d.open); }, 0);

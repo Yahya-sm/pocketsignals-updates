@@ -1250,3 +1250,14 @@ body.m-ext #radar, body.m-ext #live, body.m-ext #liveEmpty, body.m-ext #labWait,
 #extBox .mage { color: var(--text); font-weight: 600; }
 #modBar .mauto { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 8px; padding: 2px 8px; font-size: 14px; cursor: pointer; }
 #modBar .mauto.on { background: var(--accent); color: #0D1117; border-color: var(--accent); }
+/* 27.12.2026: screener table */
+#scrBox .ztbl { width: 100%; font-size: 12px; border-collapse: collapse; }
+#scrBox .ztbl th { cursor: pointer; white-space: nowrap; padding: 4px 3px; color: var(--muted); font-size: 11px; }
+#scrBox .ztbl th.on { color: var(--accent); }
+#scrBox .ztbl td { padding: 6px 3px; text-align: center; border-top: 1px solid var(--line); }
+#scrBox .ztbl tr[data-zpo] { cursor: pointer; }
+#scrBox .ztbl tr.zfull td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+#scrBox .ztbl td.zpn { text-align: left; }
+#scrBox .ztbl td.zpn small { display: block; }
+#scrBox .ztb { position: sticky; top: 0; background: var(--bg); z-index: 2; padding-bottom: 4px; }
+#scrBox .zcnt { margin: 2px 0; }
