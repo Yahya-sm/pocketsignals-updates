@@ -1301,3 +1301,20 @@ body.v-home #homeCards { grid-auto-rows: 1fr; gap: 8px; margin: 6px 0 12px; }
 .tmempty { color: var(--muted, #8b949e); font-size: 12px; padding: 8px 2px; }
 #termBtn.on { color: #00e676; }
 body.termon main { visibility: hidden; }
+
+/* 27.12.2026 Gemini assistant in the Terminal */
+#aiBtn { display: none; -webkit-app-region: no-drag; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line, #243049); background: #1a2233; color: #e6edf3; font-weight: 600; }
+body.termon #aiBtn { display: inline-block; }
+#tmAi { position: fixed; right: 8px; bottom: 8px; width: 360px; z-index: 80; background: #131a2a; border: 1px solid var(--line, #243049); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+#tmAi[hidden] { display: none; }
+.aih { display: flex; justify-content: space-between; align-items: center; } .aih button { background: transparent; border: 0; color: var(--muted, #8b949e); font-size: 16px; }
+.aik small, .aikf small, .aiauto { color: var(--muted, #8b949e); font-size: 11px; } .aikf { display: flex; flex-wrap: wrap; gap: 6px; } .aikf input { flex: 1; min-width: 0; }
+#tmAi input[type=password], #tmAi input#aiQ, .aikf input { background: #0b0f18; border: 1px solid var(--line, #243049); border-radius: 8px; color: #e6edf3; padding: 7px 9px; }
+#tmAi button { cursor: pointer; } .aikf button, .aiwide, .aichips button, .aiin button { border: 1px solid var(--line, #243049); border-radius: 8px; background: #1a2233; color: #e6edf3; padding: 7px 10px; }
+.aiwide { width: 100%; } .aiwide[disabled] { opacity: .5; }
+.airep { background: #1a2233; border-radius: 8px; padding: 8px 10px; font-size: 13px; white-space: pre-wrap; }
+.aichat { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.aib { background: #1a2233; border-radius: 8px; padding: 6px 9px; font-size: 13px; max-width: 92%; white-space: pre-wrap; } .aib.me { align-self: flex-end; background: #17463d; }
+.aichips { display: flex; flex-wrap: wrap; gap: 6px; } .aichips button { font-size: 11px; padding: 4px 8px; }
+.aiin { display: flex; gap: 6px; } .aiin input { flex: 1; min-width: 0; }
+.tmgm { margin-top: 6px; font-size: 12px; color: #e6edf3; } .gd { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; } .gd.approve { background: #00e676; } .gd.caution { background: #ffb300; } .gd.reject { background: #ff5252; }

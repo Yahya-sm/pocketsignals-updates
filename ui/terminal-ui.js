@@ -6,6 +6,12 @@
   let on = false, mode = 'radar', sent = '';
   try { mode = localStorage.getItem('tmMode') || 'radar'; } catch {}
   let root = null;
+  // ---- Gemini assistant (27.12.2026): the key is stored by the engine (never in the page); requests go through the engine ----
+  let curSym = '', gmAuto = true, gmBusy = false, gmPause = 0, aiOpen = false, aiKeyOpen = false, chat = [], chatBusy = false, report = null, reportBusy = false;
+  try { gmAuto = localStorage.getItem('gmAuto') !== '0'; } catch {}
+  const hints = {}, ERR = { no_key: 'введите API-ключ', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей по паре', few: 'мало закрытых сигналов для разбора (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', desktop: 'доступно только в окне программы на ПК' };
+  const gmErr = r => ERR[r && r.error] || 'ошибка';
+  const hasKey = () => !!(state && state.geminiKeySet);
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
 
   function build() {
@@ -16,7 +22,7 @@
     document.body.appendChild(root);
     root.addEventListener('click', e => {
       const m = e.target.closest('[data-tm]'); if (m) { mode = m.dataset.tm; try { localStorage.setItem('tmMode', mode); } catch {} termRender(); return; }
-      const r = e.target.closest('[data-tsym]'); if (r) call({ action: 'openPO', symbol: r.dataset.tsym, lang: LANG, note: r.dataset.tnote || '' });
+      const r = e.target.closest('[data-tsym]'); if (r) { curSym = r.dataset.tsym; call({ action: 'openPO', symbol: r.dataset.tsym, lang: LANG, note: r.dataset.tnote || '' }); }
     });
     new ResizeObserver(dock).observe(root.querySelector('#tmSlot'));
     window.addEventListener('resize', () => setTimeout(dock, 60));
@@ -36,7 +42,7 @@
     on = v === undefined ? !on : v; root.hidden = !on; document.body.classList.toggle('termon', on); sent = '';
     window.desktop.termMode(on);
     const b = document.getElementById('termBtn'); if (b) b.classList.toggle('on', on);
-    if (on) { termRender(); setTimeout(dock, 300); setTimeout(dock, 1200); } else window.desktop.termDock(null);
+    if (on) { termRender(); setTimeout(dock, 300); setTimeout(dock, 1200); } else { window.desktop.termDock(null); aiOpen = false; const d = document.getElementById('tmAi'); if (d) d.hidden = true; }
   }
 
   const arrow = d => (d === 'up' || d === 'CALL') ? '<span class="tu">▲</span>' : (d === 'down' || d === 'PUT') ? '<span class="td">▼</span>' : '<span class="t0">–</span>';
@@ -59,14 +65,81 @@
     return { seg, rows };
   }
 
+  function hintHtml(id) {
+    if (!hasKey() || !gmAuto) return '';
+    const h = hints[id]; if (!h) return '';
+    if (h.loading) return '<div class="tmgm">✨ Gemini анализирует…</div>';
+    if (h.err) return `<div class="tmgm">✨ Gemini: ${esc(h.err)}</div>`;
+    return `<div class="tmgm"><i class="gd ${h.v}"></i> ✨ Gemini: ${esc(h.reason)}</div>`;
+  }
+  function hintTick() {
+    if (!on || !hasKey() || !gmAuto || gmBusy || Date.now() < gmPause) return;
+    const s = state.signals.find(x => !x.result && !hints[x.id]); if (!s) return;
+    gmBusy = true; hints[s.id] = { loading: true }; termRender();
+    Promise.resolve(call({ action: 'gemini', mode: 'verdict', id: s.id, symbol: s.symbol, dir: s.dir }, 25000)).then(r => {
+      if (r && r.ok) hints[s.id] = { v: r.verdict, reason: r.reason };
+      else { hints[s.id] = { err: gmErr(r) }; if (r && (r.error === 'limit' || r.error === 'bad_key')) gmPause = Date.now() + 60000; }
+    }).catch(() => { hints[s.id] = { err: ERR.net }; }).finally(() => { gmBusy = false; const k = Object.keys(hints); if (k.length > 200) for (const x of k.slice(0, 50)) delete hints[x]; termRender(); });
+  }
+
+  function aiHtml() {
+    const key = hasKey()
+      ? `<div class="aik"><small>✓ Ключ Gemini сохранён на этом ПК.</small> <a href="#" data-ai="keychg">сменить</a></div>`
+      : '';
+    const keyForm = (!hasKey() || aiKeyOpen)
+      ? `<div class="aikf"><input id="aiKey" type="password" autocomplete="off" placeholder="API Key Gemini"><button data-ai="keysave">Сохранить</button><small>Ключ берётся на <a href="#" data-ai="keylink">aistudio.google.com/app/apikey</a>. Он хранится только на этом ПК. Данные пары (свечи, индикаторы) уходят в Google при каждом запросе.</small></div>` : '';
+    const bubbles = chat.map(m => `<div class="aib ${m.me ? 'me' : ''}">${esc(m.text)}</div>`).join('') + (chatBusy ? '<div class="aib">✨ печатает…</div>' : '');
+    return `<div class="aih"><b>✨ AI-ассистент</b><button data-ai="close">✕</button></div>${key}${keyForm}
+      <label class="aiauto"><input type="checkbox" data-ai="auto" ${gmAuto ? 'checked' : ''}> Авто-подсказки на каждом сигнале</label>
+      <button class="aiwide" data-ai="report" ${reportBusy || !hasKey() ? 'disabled' : ''}>${reportBusy ? 'Анализирую…' : '📊 Разобрать текущую сессию'}</button>
+      ${report ? `<div class="airep">${esc(report)}</div>` : ''}
+      <div class="aichat" id="aiChat">${bubbles}</div>
+      <div class="aichips">${['Оцени текущий график', 'Почему много шума?', 'Какую стратегию отключить?'].map(c => `<button data-ai="chip" data-q="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="aiin"><input id="aiQ" placeholder="Спросите про текущий график" ${hasKey() ? '' : 'disabled'}><button data-ai="send">➤</button></div>`;
+  }
+  function aiDraw(force) {
+    const el = document.getElementById('tmAi'); if (!el) return;
+    el.hidden = !aiOpen; if (!aiOpen) return;
+    const a = document.activeElement; if (!force && el.contains(a) && a.tagName === 'INPUT' && a.type !== 'checkbox') return; // do not break typing
+    const keep = { q: (document.getElementById('aiQ') || {}).value || '' };
+    el.innerHTML = aiHtml(); const q = document.getElementById('aiQ'); if (q && keep.q) q.value = keep.q;
+    const c = document.getElementById('aiChat'); if (c) c.scrollTop = c.scrollHeight;
+  }
+  async function aiAsk(text) {
+    text = String(text || '').trim(); if (!text || chatBusy) return;
+    const hist = chat.slice(); chat.push({ me: true, text });
+    if (!hasKey()) { chat.push({ text: 'Сначала введите API-ключ Gemini выше.' }); aiDraw(true); return; }
+    chatBusy = true; aiDraw(true);
+    const sym = curSym || ((state.signals.find(s => !s.result) || {}).symbol) || '';
+    const r = await Promise.resolve(call({ action: 'gemini', mode: 'chat', question: text, symbol: sym, history: hist }, 25000)).catch(() => null);
+    chat.push({ text: r && r.ok ? r.text : '⚠ ' + gmErr(r) }); chatBusy = false; aiDraw(true);
+  }
+  function aiBuild() {
+    const d = document.createElement('div'); d.id = 'tmAi'; d.hidden = true; document.body.appendChild(d);
+    d.addEventListener('click', async e => {
+      const b = e.target.closest('[data-ai]'); if (!b) return; e.preventDefault();
+      const k = b.dataset.ai;
+      if (k === 'close') { aiOpen = false; aiDraw(); }
+      else if (k === 'keychg') { aiKeyOpen = true; aiDraw(true); }
+      else if (k === 'keylink') { window.desktop.openExternal('https://aistudio.google.com/app/apikey'); }
+      else if (k === 'keysave') { const i = document.getElementById('aiKey'), v = i ? i.value.trim() : ''; if (!v) return; i.value = ''; await call({ action: 'geminiKey', key: v }); aiKeyOpen = false; for (const x of Object.keys(hints)) delete hints[x]; gmPause = 0; aiDraw(true); }
+      else if (k === 'report') { reportBusy = true; report = null; aiDraw(true); const r = await Promise.resolve(call({ action: 'gemini', mode: 'session' }, 30000)).catch(() => null); report = r && r.ok ? r.text : '⚠ ' + gmErr(r); reportBusy = false; aiDraw(true); }
+      else if (k === 'chip') aiAsk(b.dataset.q);
+      else if (k === 'send') { const q = document.getElementById('aiQ'); const t = q ? q.value : ''; if (q) q.value = ''; aiAsk(t); }
+    });
+    d.addEventListener('change', e => { const b = e.target.closest('[data-ai="auto"]'); if (b) { gmAuto = b.checked; try { localStorage.setItem('gmAuto', gmAuto ? '1' : '0'); } catch {} termRender(); } });
+    d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'aiQ') { const t = e.target.value; e.target.value = ''; aiAsk(t); } });
+  }
+
   function termRender() {
     if (!on || !root || !state) return;
+    hintTick();
     const L = leftHtml();
     setHtml(root.querySelector('#tmSeg'), L.seg); setHtml(root.querySelector('#tmList'), L.rows);
     const st = state.stats || {}, losses = (st.total || 0) - (st.wins || 0);
     setHtml(root.querySelector('#tmStats'), `<div class="tmst"><div><small>${T('Плюсы', 'Gewinne', 'Wins')}</small><b class="tu">${st.wins || 0}</b></div><div><small>${T('Минусы', 'Verluste', 'Losses')}</small><b class="td">${losses}</b></div><div><small>${T('Винрейт', 'Quote', 'Win rate')}</small><b>${st.rate == null ? '–' : st.rate + '%'}</b></div></div>`);
     const open = state.signals.filter(s => !s.result).slice(0, 6);
-    setHtml(root.querySelector('#tmSigs'), `<div class="tmh">${T('Открытые сигналы', 'Offene Signale', 'Open signals')}</div>` + (open.map(s => `<button class="tmsig" data-tsym="${esc(s.symbol)}"><b>${esc(s.name || s.symbol)}</b> ${arrow(s.dir)}<small>${esc(s.strategyName && (s.strategyName[LANG] || s.strategyName.ru) || s.strategy || '')} · ${typeof fmtExp === 'function' ? fmtExp(s.expiry) : (s.expiry || '')}</small></button>`).join('') || `<div class="tmempty">${T('Сигналов нет', 'Keine Signale', 'No signals')}</div>`));
+    setHtml(root.querySelector('#tmSigs'), `<div class="tmh">${T('Открытые сигналы', 'Offene Signale', 'Open signals')}</div>` + (open.map(s => `<button class="tmsig" data-tsym="${esc(s.symbol)}"><b>${esc(s.name || s.symbol)}</b> ${arrow(s.dir)}<small>${esc(s.strategyName && (s.strategyName[LANG] || s.strategyName.ru) || s.strategy || '')} · ${typeof fmtExp === 'function' ? fmtExp(s.expiry) : (s.expiry || '')}</small>${hintHtml(s.id)}</button>`).join('') || `<div class="tmempty">${T('Сигналов нет', 'Keine Signale', 'No signals')}</div>`));
     const done = state.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 10);
     setHtml(root.querySelector('#tmDone'), `<div class="tmh">${T('Последние результаты', 'Letzte Ergebnisse', 'Recent results')}</div>` + done.map(s => `<div class="tmdn"><span>${esc(s.name || s.symbol)} ${arrow(s.dir)}</span><span>${s.result === 'WIN' ? '✅' : '❌'}</span></div>`).join(''));
   }
@@ -78,5 +151,11 @@
     b.addEventListener('click', () => toggle());
     w.insertBefore(b, w.firstChild);
   }
-  addBtn(); document.addEventListener('DOMContentLoaded', addBtn);
+  function addAiBtn() {
+    const bar = document.getElementById('bar'); if (!bar || document.getElementById('aiBtn')) return;
+    const b = document.createElement('button'); b.id = 'aiBtn'; b.textContent = '✨ AI'; b.title = 'AI-ассистент Gemini';
+    b.addEventListener('click', () => { if (!document.getElementById('tmAi')) aiBuild(); aiOpen = !aiOpen; const d = document.getElementById('tmAi'); d.style.top = (bar.offsetHeight || 48) + 'px'; aiDraw(true); });
+    const g = bar.querySelector('.gearbtn'); bar.insertBefore(b, g || null);
+  }
+  addBtn(); addAiBtn(); document.addEventListener('DOMContentLoaded', () => { addBtn(); addAiBtn(); });
 })();

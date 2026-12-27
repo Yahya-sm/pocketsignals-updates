@@ -1662,6 +1662,60 @@ class Engine extends EventEmitter {
     }
     return { now: Math.floor(this.poNow() / 1000), pairs: out };
   }
+  // 27.12.2026 (user: «пусть уходит в Google»): Gemini assistant (gemini-2.5-flash, plain REST). The key lives in config.json like the Claude key,
+  // is never put into the state / sent to phones. Market numbers of the asked pair go to Google on each request.
+  setGeminiKey(k) { const v = String(k || '').trim(); if (v) this.config.geminiKey = v; else delete this.config.geminiKey; writeJson(this.configFile, this.config); this.emit('state'); return { ok: true }; }
+  _gmCtx(symbol) {
+    const c = symbol ? this._freshM1(symbol) : null; if (!c || c.length < 60) return null;
+    const closes = c.map(k => k.close), n = c.length, rs = I.rsi(closes, 7), ax = I.adx(c, 14), rg = I.regime(c, n - 1, this.settings) || {};
+    let tr = 0, hi = -Infinity, lo = Infinity; for (let i = n - 14; i < n; i++) { tr += Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)); hi = Math.max(hi, c[i].high); lo = Math.min(lo, c[i].low); }
+    const chop = hi > lo && tr > 0 ? Math.round(100 * Math.log10(tr / (hi - lo)) / Math.log10(14)) : null;
+    const a = this.assets.get(symbol);
+    return { pair: a ? a.name : symbol, price: closes[n - 1], regime: rg.regime || null, rsi7: rs[n - 1] == null ? null : Math.round(rs[n - 1]), adx: ax[n - 1] && ax[n - 1].adx != null ? Math.round(ax[n - 1].adx) : null, chop,
+      candles_ohlc_last15: c.slice(-15).map(k => [k.open, k.high, k.low, k.close].map(v => +v.toFixed(6))) };
+  }
+  async _gmCall(system, user, { json = false, max = 500 } = {}) {
+    const key = this.config.geminiKey; if (!key) return { ok: false, error: 'no_key' };
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+        method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
+      });
+      if (res.status === 429) return { ok: false, error: 'limit' };
+      if (res.status === 400 || res.status === 403) return { ok: false, error: 'bad_key' };
+      if (!res.ok) return { ok: false, error: 'api', detail: String(res.status) };
+      const body = await res.json().catch(() => ({}));
+      const text = ((((body.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('').trim();
+      return text ? { ok: true, text } : { ok: false, error: 'empty' };
+    } catch (e) { return { ok: false, error: 'net', detail: String(e && e.message || e).slice(0, 120) }; }
+  }
+  async geminiAsk(m) {
+    const PERSONA = 'You are an assistant for technical analysis inside a signal-display program. Answer in Russian, briefly, using only the numbers given. You never promise profit and never give guarantees: it is not financial advice, the user decides.';
+    if (m.mode === 'verdict') {
+      const ctx = this._gmCtx(m.symbol); if (!ctx) return { ok: false, error: 'nodata' };
+      const sig = this.signals.find(s => s.id === m.id) || {};
+      const r = await this._gmCall(PERSONA + ' Rate the trading signal. Return STRICT JSON only: {"verdict":"approve"|"caution"|"reject","reason":"advice of at most 12 Russian words"}.',
+        JSON.stringify({ signal: { dir: m.dir, strategy: sig.strategyName || sig.strategy || null, reason: sig.reason || null }, market: ctx }), { json: true, max: 200 });
+      if (!r.ok) return r;
+      try { const j = JSON.parse(r.text.replace(/^```(json)?|```$/gm, '').trim()); const v = ['approve', 'caution', 'reject'].includes(j.verdict) ? j.verdict : 'caution'; return { ok: true, verdict: v, reason: String(j.reason || '').split(/\s+/).slice(0, 12).join(' ') }; }
+      catch { return { ok: false, error: 'format' }; }
+    }
+    if (m.mode === 'session') {
+      const done = this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 30);
+      if (done.length < 3) return { ok: false, error: 'few' };
+      const rows = done.map(s => ({ pair: s.name, dir: s.dir, strategy: (s.strategyName && (s.strategyName.ru || s.strategyName)) || s.strategy, regime: s.regime || null, result: s.result === 'WIN' ? '+' : '-' }));
+      const w = done.filter(s => s.result === 'WIN').length;
+      return this._gmCall(PERSONA + ' Analyse the finished virtual trades. Answer with EXACTLY three short numbered points: 1) the main leak (strategy or regime that loses most); 2) the source of the best win rate; 3) one concrete advice (what to switch off or tighten). If data is too small to conclude, say so.',
+        JSON.stringify({ total: done.length, wins: w, trades: rows }), { max: 500 });
+    }
+    if (m.mode === 'chat') {
+      const ctx = this._gmCtx(m.symbol), st = this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 50), w = st.filter(s => s.result === 'WIN').length;
+      const hist = (Array.isArray(m.history) ? m.history : []).slice(-6).map(h => `${h.me ? 'User' : 'Assistant'}: ${String(h.text || '').slice(0, 400)}`).join('\n');
+      return this._gmCall(PERSONA, `${hist ? hist + '\n' : ''}[screen context: ${JSON.stringify({ market: ctx, session: { total: st.length, wins: w } })}]\nQuestion: ${String(m.question || '').slice(0, 500)}`, { max: 500 });
+    }
+    return { ok: false, error: 'mode' };
+  }
   favCandles(sym) { const c = this._freshM1(sym) || this.candles.get(sym); return c ? c.slice(-320).map(q => [q.time, q.open, q.high, q.low, q.close]) : []; } // 25.12.2026: M1 for the favourites chart (TF choice)
   _freshM1(sym) {
     const base = this.candles.get(sym); if (!base || !base.length) return null;
@@ -2070,7 +2124,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),
