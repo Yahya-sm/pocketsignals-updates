@@ -260,11 +260,11 @@
   document.addEventListener('toggle', e => { const k = e.target && e.target.dataset && e.target.dataset.spoil; if (!k) return; try { const o = JSON.parse(localStorage.getItem('psSpoil') || '{}'); o[k] = e.target.open; localStorage.setItem('psSpoil', JSON.stringify(o)); } catch {} }, true);
   function renderMl() {
     const el = document.getElementById('mlBox'); if (!el) return;
-    const onMl = view === 'mod' && mod === 'ml'; el.hidden = !onMl; // 25.12.2026 (user): the search is a screen of its own
+    const onMl = view === 'mod' && mod === 'ml', onHome = view === 'home'; el.hidden = !(onMl || onHome); // 25.12.2026 (user): the search is a screen of its own
     const M = (state && state.ml) || { on: false, found: null }, thr = (M.thr || Math.round((Number(state && state.settings && state.settings.ml_thr) || 0.54) * 1000) / 10);
     const F = M.found, age = F ? Math.round((Date.now() - F.at) / 1000) : 0;
     if (F && F.at !== mlSeen) { mlSeen = F.at; if (Date.now() - F.at < 15000) { try { beep(F.dir === 'CALL' ? 'rise' : 'fall'); toast(`${F.name} ${F.dir === 'CALL' ? '▲' : '▼'} ${F.conf}%`); } catch {} } }
-    if (!onMl) return;
+    if (!onMl && !onHome) return;
     const MLN = { ret1: ['движение за 1 мин', 'Bewegung 1 Min', 'move 1 min', 'a'], ret2: ['движение за 2 мин', 'Bewegung 2 Min', 'move 2 min', 'a'], ret3: ['движение за 3 мин', 'Bewegung 3 Min', 'move 3 min', 'a'], ret5: ['движение за 5 мин', 'Bewegung 5 Min', 'move 5 min', 'a'], ret10: ['движение за 10 мин', 'Bewegung 10 Min', 'move 10 min', 'a'], ret20: ['движение за 20 мин', 'Bewegung 20 Min', 'move 20 min', 'a'], ret40: ['движение за 40 мин', 'Bewegung 40 Min', 'move 40 min', 'a'],
       body0: ['тело последней свечи', 'Körper letzte Kerze', 'last candle body', 'a'], uw0: ['верхняя тень последней', 'Oberschatten letzte', 'last upper wick', 'a'], lw0: ['нижняя тень последней', 'Unterschatten letzte', 'last lower wick', 'a'], body1: ['тело предыдущей', 'Körper vorherige', 'previous body', 'a'], uw1: ['верхняя тень предыдущей', 'Oberschatten vorherige', 'previous upper wick', 'a'], lw1: ['нижняя тень предыдущей', 'Unterschatten vorherige', 'previous lower wick', 'a'], body2: ['тело 3-й свечи', 'Körper 3. Kerze', '3rd candle body', 'a'], uw2: ['верхняя тень 3-й', 'Oberschatten 3.', '3rd upper wick', 'a'], lw2: ['нижняя тень 3-й', 'Unterschatten 3.', '3rd lower wick', 'a'],
       pos20: ['положение в диапазоне 20 свечей', 'Lage in 20-Kerzen-Spanne', 'position in 20-candle range', 'p'], rsi: ['RSI', 'RSI', 'RSI', 'p'], stoch: ['Stochastic', 'Stochastic', 'Stochastic', 'p'], dSMA20: ['цена от MA20', 'Kurs zu MA20', 'price vs MA20', 'a'], dSMA50: ['цена от MA50', 'Kurs zu MA50', 'price vs MA50', 'a'], atrRel: ['волатильность к обычной', 'Volatilität zu üblich', 'volatility vs usual', 'x'] };
@@ -274,6 +274,14 @@
     const mlAg = x => { const t = mlWhyL(x.against); return t ? `<small>${T('против', 'dagegen', 'against')}: ${t}</small>` : ''; };
     const lvOn = M.need !== false;
     const stp = `<span class="zstp"><button data-mlthr="-1">−1</button><button data-mlthr="-0.1">−0.1</button><b>${Number(thr).toFixed(1)}%</b><button data-mlthr="0.1">+0.1</button><button data-mlthr="1">+1</button></span>`;
+    if (onHome) { // 27.12.2026 (user, mockup approved): the search sits on the home screen – one big button + the best pairs
+      const L = F && !M.on ? (M.list && M.list.length ? M.list : [F]).slice(0, 3) : [], stale = F && age > 90;
+      const btn = M.on ? `<button type="button" class="mlbig on" data-mlstop="1"><b>${T('Ищу…', 'Suche…', 'Searching…')}</b><small>${T('проверено пар', 'geprüfte Paare', 'pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${esc(M.best.name)} ${M.best.dir === 'CALL' ? '▲' : '▼'} ${M.best.conf}%` : ''} · ${T('нажмите — остановить', 'antippen = stopp', 'tap to stop')}</small></button>`
+        : `<button type="button" class="mlbig" data-mlgo="1"><b>${F ? T('Искать снова', 'Neu suchen', 'Search again') : T('Найти сигнал', 'Signal suchen', 'Find signal')}</b><small>${T('проверяет все пары после каждой свечи', 'prüft alle Paare nach jeder Kerze', 'checks every pair after each candle')}</small></button>`;
+      const res = L.map((x, i) => { const up = x.dir === 'CALL'; return `<div class="mlres ${up ? 'up' : 'dn'}" data-mlopen="${i}" ${stale ? 'style="opacity:.5"' : ''}><span>${esc(x.name)} ${up ? '▲ CALL' : '▼ PUT'}</span><span>${x.conf}% ›</span></div>${i === 0 && mlWhy(x) ? `<small>${mlWhy(x)}</small>` : ''}`; }).join('')
+        + (L.length ? `<small>${stale ? T('устарел · ', 'veraltet · ', 'stale · ') : ''}${age} ${T('с назад · нажмите на пару — откроется график', 's her · Paar antippen', 's ago · tap a pair to open its chart')}</small>` : '');
+      setHtml(el, `<div class="mlb mlhome">${btn}${res}</div>`); return;
+    }
     let h = '';
     if (M.on) h += `<small>${T('Ищу сетап по всем парам… проверено пар', 'Suche läuft… geprüfte Paare', 'Searching… pairs checked')}: ${M.pairs || 0}${M.best ? ` · ${T('лучшая сейчас', 'aktuell beste', 'best now')}: ${esc(M.best.name)} ${M.best.dir === 'CALL' ? '▲' : '▼'} ${M.best.conf}% · ${M.best.conf >= (M.thr || 54) ? T('уверенность проходит порог', 'Schwelle erreicht', 'passes the threshold') : T('ниже порога', 'unter Schwelle', 'below threshold')} · ${M.best.lv ? T('у уровня', 'am Level', 'at a level') : T('нет уровня', 'kein Level', 'no level')}` : ''}</small>${M.best && mlWhy(M.best) ? `<small>${T('индикаторы', 'Indikatoren', 'indicators')}: ${mlWhy(M.best)}</small>` : ''}<div class="mlrow"><button type="button" class="chip" data-mlstop="1">${T('Стоп', 'Stopp', 'Stop')}</button></div>`;
     else {
@@ -336,8 +344,9 @@
     const rest = favCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : '');
-    const tg = `<button type="button" class="hmtog" data-hmods="1" aria-expanded="${modsOpen}">${modsOpen ? '▾' : '▸'} ${T('Стратегии и модули вручную', 'Strategien und Module manuell', 'Strategies and modules (manual)')}</button>`;
-    setHtml(el, mlCard.replace('class="hcard', 'class="hcard hmain') + tg + (modsOpen ? rest : ''));
+    const tg = `<button type="button" class="hmtog" data-hmods="1" aria-expanded="${modsOpen}">${modsOpen ? '▾' : '▸'} ${T('Инструменты: радар, паттерны, стратегии, рынок', 'Werkzeuge: Radar, Muster, Strategien, Markt', 'Tools: radar, patterns, strategies, market')}</button>`;
+    document.body.classList.toggle('mods-open', modsOpen);
+    setHtml(el, tg + (modsOpen ? mlCard + rest : ''));
   }
   function renderBar() {
     const el = document.getElementById('modBar'); if (!el) return;
