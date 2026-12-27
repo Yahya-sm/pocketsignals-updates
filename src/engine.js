@@ -1845,6 +1845,8 @@ class Engine extends EventEmitter {
       const level = Math.min(10, Math.max(1, Math.round(Number(opts.level) || 5))), thr = 55 + level * 3, minPay = Number(opts.minPay);
       const pay = Number.isFinite(minPay) ? minPay : (Number(this.settings.min_payout) || 0), mk = opts.market === 'real' || opts.market === 'otc' ? opts.market : 'all';
       const all = this.tmPairs(), fresh = all.filter(p => p.fresh && (!pay || p.payout >= pay) && (mk === 'all' || (mk === 'otc') === p.otc)).slice(0, 30);
+      const nowS = Date.now() / 1000, busy = new Set(this.signals.filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result && nowS < s.entryTime + s.expiry + 10).map(s => s.symbol)); // one pair = one running AI signal
+      for (let i = fresh.length - 1; i >= 0; i--) if (busy.has(fresh[i].symbol)) fresh.splice(i, 1);
       if (!fresh.length) return { ok: false, error: 'nodata' };
       // 1) code sieve – free, no AI tokens
       const rej = {}, passed = [];
@@ -1869,6 +1871,7 @@ class Engine extends EventEmitter {
           const conf = Math.round(Number(p && p.confidence)), exp = Math.min(3, Math.max(1, Math.round(Number(p && p.expiry_min) || 1)));
           if (!p || !data.some(d => d.symbol === p.symbol) || (p.direction !== 'CALL' && p.direction !== 'PUT') || !(conf > 0)) continue;
           if (conf < thr) { dropped++; continue; }
+          if (made.some(m => m.symbol === p.symbol)) continue; // the other model already gave this pair: one signal per pair
           const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const before = this.signals.length, strat = model === 'claude' ? 'n_claude' : 'n_gemini', tag = Date.now();
           this._emitSignal({ asset: p.symbol, strategy: strat, dir: p.direction === 'CALL' ? 1 : -1, tf: 'M1', strength: conf, expiry: exp * 60, entry: this._gmEntry(), candle: c[c.length - 1], reason: `${p.market_type || ''}: ${String(p.reason || '').slice(0, 140)}`, bar: model[0] + tag, whyKey: model[0] + tag });
           if (this.signals.length > before) { this.signals[0].pattern = String(p.market_type || '?'); this.signals[0].gmConf = conf; this.signals[0].aiModel = model; made.push({ id: this.signals[0].id, model, symbol: p.symbol, name: this.signals[0].name, dir: p.direction, confidence: conf, expiry_min: exp, market_type: String(p.market_type || ''), reason: String(p.reason || ''), created: Date.now() }); }
