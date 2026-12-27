@@ -1677,12 +1677,13 @@ class Engine extends EventEmitter {
   async _gmCall(system, user, { json = false, max = 500 } = {}) {
     const key = this.config.geminiKey; if (!key) return { ok: false, error: 'no_key' };
     try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
         method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
           generationConfig: { temperature: 0.3, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
       });
       if (res.status === 429) return { ok: false, error: 'limit' };
+      if (res.status === 404) return { ok: false, error: 'model', detail: '404' };
       if (res.status === 400 || res.status === 403) return { ok: false, error: 'bad_key' };
       if (!res.ok) { let m = ''; try { const b = await res.json(); m = (b.error && b.error.message) || ''; } catch {} return { ok: false, error: 'api', detail: `${res.status} ${m}`.slice(0, 160) }; }
       const body = await res.json().catch(() => ({}));

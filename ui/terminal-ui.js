@@ -9,7 +9,7 @@
   // ---- Gemini assistant (27.12.2026): the key is stored by the engine (never in the page); requests go through the engine ----
   let curSym = '', gmAuto = true, gmBusy = false, gmPause = 0, aiOpen = false, aiKeyOpen = false, chat = [], chatBusy = false, report = null, reportBusy = false;
   try { gmAuto = localStorage.getItem('gmAuto') !== '0'; } catch {}
-  const hints = {}, ERR = { no_key: 'введите API-ключ', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей по паре', few: 'мало закрытых сигналов для разбора (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', desktop: 'доступно только в окне программы на ПК' };
+  const hints = {}, ERR = { no_key: 'введите API-ключ', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей по паре', few: 'мало закрытых сигналов для разбора (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', model: 'модель Gemini недоступна', desktop: 'доступно только в окне программы на ПК' };
   const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
   const hasKey = () => !!(state && state.geminiKeySet);
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
@@ -78,7 +78,7 @@
     gmBusy = true; hints[s.id] = { loading: true }; termRender();
     Promise.resolve(call({ action: 'gemini', mode: 'verdict', id: s.id, symbol: s.symbol, dir: s.dir }, 25000)).then(r => {
       if (r && r.ok) hints[s.id] = { v: r.verdict, reason: r.reason };
-      else { hints[s.id] = { err: gmErr(r) }; if (r && (r.error === 'limit' || r.error === 'bad_key')) gmPause = Date.now() + 60000; }
+      else { hints[s.id] = { err: (ERR[r && r.error] || 'ошибка') + (r && r.error === 'model' ? ' (404)' : '') }; if (r && (r.error === 'limit' || r.error === 'bad_key')) gmPause = Date.now() + 60000; }
     }).catch(() => { hints[s.id] = { err: ERR.net }; }).finally(() => { gmBusy = false; const k = Object.keys(hints); if (k.length > 200) for (const x of k.slice(0, 50)) delete hints[x]; termRender(); });
   }
 
