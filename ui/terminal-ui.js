@@ -63,6 +63,7 @@
 `;
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 
+  const setHtml = (el, h) => { if (el && el.innerHTML !== h) el.innerHTML = h; };
   const LS = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
   const ERR = { no_key: 'введите API-ключ Gemini в ⚙️', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей ни по одной паре', few: 'мало закрытых виртуальных сделок (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', model: 'модель Gemini недоступна', desktop: 'доступно только в окне программы на ПК', busy: 'идёт предыдущий запрос' };
   const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
