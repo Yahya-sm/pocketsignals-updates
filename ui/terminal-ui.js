@@ -46,7 +46,8 @@
 #tmSt{padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
 #tm2 .big{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
-#tm2 .dir{font-size:22px;font-weight:800}#tm2 .up{color:var(--up)}#tm2 .dn{color:var(--dn)}
+#tm2 .big{gap:4px;padding:8px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;font-size:12px}#tm2 .cnt{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-top:2px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
+#tm2 .dir{font-size:16px;font-weight:800}#tm2 .up{color:var(--up)}#tm2 .dn{color:var(--dn)}
 #tm2 .tags{display:flex;flex-wrap:wrap;gap:6px}#tm2 .tag2{background:#10151d;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--tx2)}
 #tm2 .bar{height:6px;border-radius:3px;background:#10151d;overflow:hidden}#tm2 .bar i{display:block;height:100%;background:var(--up)}
 #tm2 .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -105,7 +106,8 @@
     $('tmSlider').oninput = e => setLevel(e.target.value);
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
-    $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
+    $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
+  $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
       state.gmHunt = { ...hn, on: want, tries: want ? 0 : hn.tries, found: null, err: null, stopped: !want, checking: want }; termRender();
       Promise.resolve(call({ action: 'geminiHunt', on: want, opts: { level, market: mk } }, 15000)).then(r => { if (want && r && !r.ok) { state.gmHunt = { on: false, err: r }; termRender(); } }); };
     $('tmAiBtn').onclick = () => openDrawer('chat');
@@ -184,16 +186,16 @@
     if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<div style="display:flex;justify-content:space-between"><span class="hint">Результат</span><b>${sg.result === 'WIN' ? '✅ плюс' : '❌ минус'}</b></div>`;
     else if (sg.entryTime) {
       const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now);
-      if (missed) line = `<div class="hint">⏱ Найден слишком поздно (меньше 8 с до входа): не успеть. В статистике считается.</div>`;
-      else if (a > 0) { line = `<div style="text-align:center;padding:6px 0"><div class="hint">ВХОД на следующей свече в ${hhmmss(sg.entryTime)}</div><div class="num" style="font-size:30px;font-weight:800;color:${col}">через ${a} с</div></div>`; frame = `border-color:${col};box-shadow:0 0 14px ${up ? 'rgba(0,230,118,.35)' : 'rgba(255,82,82,.35)'}`; }
-      else if (a > -12) { line = `<div style="text-align:center;padding:6px 0"><div class="num" style="font-size:26px;font-weight:800;color:${col}">ВХОДИТЕ СЕЙЧАС ${up ? '▲' : '▼'}</div><div class="hint">до конца экспирации ${Math.max(0, b)} с</div></div>`; frame = `border-color:${col};box-shadow:0 0 18px ${up ? 'rgba(0,230,118,.5)' : 'rgba(255,82,82,.5)'}`; }
+      if (missed) line = `<div class="hint">⏱ Найден слишком поздно, не успеть (считается в статистике)</div>`;
+      else if (a > 0) { line = `<div class="cnt" style="color:${col}">ВХОД в ${hhmmss(sg.entryTime)} · через ${a} с</div>`; frame = `border-color:${col};box-shadow:0 0 14px ${up ? 'rgba(0,230,118,.35)' : 'rgba(255,82,82,.35)'}`; }
+      else if (a > -12) { line = `<div class="cnt" style="color:${col}">ВХОДИТЕ СЕЙЧАС ${up ? '▲' : '▼'} · ещё ${Math.max(0, b)} с</div>`; frame = `border-color:${col};box-shadow:0 0 18px ${up ? 'rgba(0,230,118,.5)' : 'rgba(255,82,82,.5)'}`; }
       else line = `<div style="display:flex;justify-content:space-between"><span class="hint">До конца экспирации</span><b class="num">${Math.max(0, b)} с</b></div>`;
     }
-    return `<div class="big" style="${missed ? 'opacity:.6;' : ''}${frame}"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(p.name || p.symbol)}</b><span class="tag2">${badge(p.model)} · ${esc(p.market_type || '')}</span></div>
-<div class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</div>
-<div><small class="hint">Уверенность</small> <b class="num">${p.confidence}%</b><div class="bar"><i style="width:${Math.min(100, p.confidence)}%"></i></div></div>
-<div style="display:flex;justify-content:space-between"><span class="hint">Экспирация</span><b class="num">${p.expiry_min} мин</b></div>${line}
-<div class="tags"><span class="tag2">${esc(p.reason || '')}</span></div></div>`;
+    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="Нажмите, чтобы открыть пару на графике" style="cursor:pointer;${missed ? 'opacity:.6;' : ''}${frame}">
+<div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span></div>
+<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span><span class="hint">${esc(p.market_type || '')}</span></div>${line}
+<div class="hint sgr">${esc(p.reason || '')}</div>
+<button class="gobtn" data-go="${esc(p.symbol)}">→ Открыть ${esc(p.name || p.symbol)}</button></div>`;
   }
 
   function termRender() {
