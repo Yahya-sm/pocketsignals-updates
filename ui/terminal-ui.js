@@ -71,7 +71,7 @@
   const ERR = { no_key: 'введите API-ключ Gemini в ⚙️', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей ни по одной паре', few: 'мало закрытых виртуальных сделок (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', model: 'модель Gemini недоступна', desktop: 'доступно только в окне программы на ПК', busy: 'идёт предыдущий запрос' };
   const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
   let on = false, root = null, sent = '', sel = LS('tm2Sel', ''), mk = LS('tm2Mk', 'all'), level = Math.min(10, Math.max(1, +LS('tm2Level', 5) || 5));
-  const sessStart = Date.now(); // the session counter starts at 0 / 0 every time the window opens; nothing is deleted
+  const sessStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })(); // 28.12.2026: stats count TODAY (from local midnight); they no longer drop to 0 at every window restart
   let lockUntil = 0; // auto switch is blocked while a signal we switched to is still running (user: do not jump to another pair during a trade)
   let chat = [], chatBusy = false, review = null, reviewBusy = false, lastFoundKey = '';
   const hasKey = () => !!(state && state.geminiKeySet);
@@ -243,6 +243,8 @@
     try { if (navigator.vibrate) navigator.vibrate([150, 80, 150]); } catch {}
     try { const f = list[0], sg = state.signals.find(s => s.id === f.id) || {}; if (window.Notification && Notification.permission === 'granted') new Notification(`${f.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${f.dir} · ${f.name || f.symbol}`, { body: `${badge(f.model)} · ${f.confidence}% · ${f.expiry_min} мин${sg.entryTime ? ' · вход в ' + hhmmss(sg.entryTime) : ''}`, icon: 'icon.png' }); } catch {}
   }
+  // the old auto switch of the chart (app.js: signal / radar auto-open) must not jump away while a trade is running (user 28.12.2026)
+  window.termHold = () => { if (!on) return false; const n = Date.now() / 1000; return n < lockUntil || (state.signals || []).some(s => ((s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && n < s.entryTime + (s.expiry || 120)) || (s.mine && s.trade && !s.trade.result)); };
   window.termRender = termRender;
   setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length || (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result))) termRender(); }, 1000);
 

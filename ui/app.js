@@ -838,7 +838,7 @@ let lastPairAuto = 0;
 let autoPaused = false;
 window.psAutoPause = v => { autoPaused = !!v; if (typeof toast === 'function') toast(v ? '⏸ Автопереключение графика на паузе (Ctrl — продолжить)' : '▶ Автопереключение графика снова включено'); };
 function autoOpenPair(sym, badge, up, mk) { // mk {dir, note}: direction plaque over the PO chart (screener)
-  if (autoPaused) return;
+  if (autoPaused || (window.termHold && window.termHold())) return;
   if (Date.now() - lastPairAuto < 10000 || Date.now() - (typeof lastAuto === 'number' ? lastAuto : 0) < 10000) return; // not more often than every 10 s, and not right after a signal switched it
   if (!(isDesktop || isAndroid)) return; lastPairAuto = Date.now(); radarPoSym = sym;
   call({ action: 'openPO', symbol: sym, lang: LANG, auto: true, ...(mk ? { dir: mk.dir, note: mk.note, sec: mk.sec || 0, since: mk.since || 0 } : { note: psNote(badge) }) }).then(x => { // 04.12.2026: auto = no page reload, no tf (tf reloads too)
@@ -1485,7 +1485,7 @@ function onSignal(s) {
   else if (window.Notification && Notification.permission === 'granted' && document.hidden)
     new Notification(`${s.dir} ${s.name}`, { body, icon: 'icon.png' });
   // Auto switch PocketOption to the newest signal (at most once every 10 s).
-  if (state && (state.settings.auto_po || (state.settings.strat_auto || []).includes(s.strategy)) && !autoPaused && (isDesktop || isAndroid) && Date.now() - lastAuto > 10000) { lastAuto = Date.now(); setTimeout(() => openPO(s.id, undefined, true), 300); }
+  if (state && (state.settings.auto_po || (state.settings.strat_auto || []).includes(s.strategy)) && !autoPaused && !(window.termHold && window.termHold()) && (isDesktop || isAndroid) && Date.now() - lastAuto > 10000) { lastAuto = Date.now(); setTimeout(() => openPO(s.id, undefined, true), 300); }
 }
 document.addEventListener('click', () => { if (!isAndroid && window.Notification && Notification.permission === 'default') Notification.requestPermission(); }, { once: true });
 // Phone: a double tap on an empty spot of the signals page goes back to PocketOption (user, 08.11.2026; the PocketOption tab
