@@ -47,6 +47,16 @@
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
 #tm2 .big{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
 #tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;align-items:center;font-size:12px}#tm2 .cd{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;font-family:"Cascadia Mono",Consolas,monospace}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
+#tm2 .big.sgc{background:linear-gradient(135deg,#1c2331 0%,#151a24 100%);border:1px solid #262d3a;border-radius:12px;padding:8px 12px;gap:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);transition:border-color .2s,box-shadow .2s}
+#tm2 .big.sgc:hover{border-color:#3a4558}
+#tm2 .sgh b{font-size:14px;font-weight:600;letter-spacing:.01em}
+#tm2 .sgc .dir{font-size:11px;font-weight:700;letter-spacing:.06em;padding:2px 9px;border-radius:999px}
+#tm2 .sgc .dir.up{background:rgba(0,230,118,.12);color:var(--up)}#tm2 .sgc .dir.dn{background:rgba(255,82,82,.12);color:var(--dn)}
+#tm2 .sgc .gobtn{width:26px;height:26px;padding:0;border-radius:50%;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;background:#10151d;margin-left:auto}
+#tm2 .sgc .sgm{color:var(--tx2);font-size:12px}
+#tm2 .sgc .cd{font-size:30px;font-weight:700;letter-spacing:-.02em}
+#tm2 .rs{font-size:11px;font-weight:700;letter-spacing:.08em;padding:3px 10px;border-radius:999px;border:1px solid}
+#tm2 .rs.w{color:var(--up);background:rgba(0,230,118,.10);border-color:rgba(0,230,118,.35)}#tm2 .rs.l{color:var(--dn);background:rgba(255,82,82,.10);border-color:rgba(255,82,82,.35)}
 #tm2 .dir{font-size:16px;font-weight:800}#tm2 .up{color:var(--up)}#tm2 .dn{color:var(--dn)}
 #tm2 .tags{display:flex;flex-wrap:wrap;gap:6px}#tm2 .tag2{background:#10151d;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--tx2)}
 #tm2 .bar{height:6px;border-radius:3px;background:#10151d;overflow:hidden}#tm2 .bar i{display:block;height:100%;background:var(--up)}
@@ -188,15 +198,15 @@
     const sg = state.signals.find(s => s.id === p.id) || {}, up = p.dir === 'CALL', now = Date.now() / 1000, col = up ? 'var(--up)' : 'var(--dn)';
     const lead = sg.entryTime && sg.created ? sg.entryTime - sg.created / 1000 : 99, missed = lead < 8; // found less than 8 s before the entry candle: cannot be taken in time
     let line = '', frame = '';
-    if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<span class="cd" style="color:${sg.result === 'WIN' ? 'var(--up)' : 'var(--dn)'}">${sg.result === 'WIN' ? '✅' : '❌'}</span>`;
+    if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<span class="rs ${sg.result === 'WIN' ? 'w' : 'l'}">${sg.result === 'WIN' ? 'ПЛЮС' : 'МИНУС'}</span>`;
     else if (sg.entryTime) {
       const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now), glow = up ? 'rgba(0,230,118,' : 'rgba(255,82,82,';
       if (missed) line = `<span class="cd" style="color:var(--tx2)">–</span>`;
       else if (a > 0) { line = `<span class="cd" style="color:${col}">${a}</span>`; frame = `border-color:${col};box-shadow:0 0 14px ${glow}.35)`; }
       else { line = `<span class="cd" style="color:${a > -12 ? col : 'var(--tx2)'}">${Math.max(0, b)}</span>`; if (a > -12) frame = `border-color:${col};box-shadow:0 0 18px ${glow}.5)`; }
     }
-    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc(p.reason || '')} (нажмите, чтобы открыть пару)" style="cursor:pointer;${missed ? 'opacity:.6;' : ''}${frame}">
-<div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span><button class="gobtn" data-go="${esc(p.symbol)}">→</button></div>
+    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc(p.reason || '')} (нажмите, чтобы открыть пару)" style="cursor:pointer;border-left:3px solid ${col};${missed ? 'opacity:.6;' : ''}${frame}">
+<div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span><button class="gobtn" data-go="${esc(p.symbol)}" title="Открыть пару">›</button></div>
 <div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span>${line}</div></div>`;
   }
 

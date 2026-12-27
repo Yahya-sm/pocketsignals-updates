@@ -1334,3 +1334,10 @@ body.termon #aiBtn { display: inline-block; }
 #modsBox .mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
 #modsBox .hhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
 @media (min-width: 700px) { #modsBox .mgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 28.12.2026: calmer, more premium look of the Gemini rows (no emoji ticks) */
+#gmBox .mlres { border-radius: 12px; background: linear-gradient(135deg,#1c2331,#151a24); box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+#gmBox .gmnum { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#gmBox .gmrs { font-size: 11px; font-weight: 700; letter-spacing: .08em; padding: 3px 10px; border-radius: 999px; border: 1px solid; }
+#gmBox .gmrs.w { color: var(--call,#00e676); background: rgba(0,230,118,.10); border-color: rgba(0,230,118,.35); }
+#gmBox .gmrs.l { color: var(--put,#ff5252); background: rgba(255,82,82,.10); border-color: rgba(255,82,82,.35); }
