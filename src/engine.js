@@ -1651,6 +1651,17 @@ class Engine extends EventEmitter {
     for (const k of c) { const b = Math.floor(k.time / sec) * sec, q = out[out.length - 1]; if (q && q[0] === b) { q[2] = Math.max(q[2], k.high); q[3] = Math.min(q[3], k.low); q[4] = k.close; } else out.push([b, k.open, k.high, k.low, k.close]); }
     return out.slice(-(cnt || 100));
   }
+  // 27.12.2026 (user: connect the new Flutter terminal): read-only feed of the live pairs and their M1 candles. No session, key or account data.
+  terminalFeed(maxPairs = 30, n = 200) {
+    const out = [];
+    for (const a of this.selectedAssets()) {
+      if (out.length >= maxPairs) break;
+      if (!this.candles.get(a.symbol)) continue;
+      const c = this._freshM1(a.symbol); if (!c || c.length < 30) continue;
+      out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, k: c.slice(-n).map(q => [q.time, q.open, q.high, q.low, q.close]) });
+    }
+    return { now: Math.floor(this.poNow() / 1000), pairs: out };
+  }
   favCandles(sym) { const c = this._freshM1(sym) || this.candles.get(sym); return c ? c.slice(-320).map(q => [q.time, q.open, q.high, q.low, q.close]) : []; } // 25.12.2026: M1 for the favourites chart (TF choice)
   _freshM1(sym) {
     const base = this.candles.get(sym); if (!base || !base.length) return null;
