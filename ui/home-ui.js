@@ -14,7 +14,7 @@
   let fav = []; try { fav = JSON.parse(localStorage.getItem('psFav') || '[]'); } catch {}
   let favPick = false;
   if (fav.includes('pat:soldiers')) fav = fav.map(x => x === 'pat:soldiers' ? 'sold' : x); // 14.12.2026: now a strategy of its own
-  window.psModOn = k => mod === k || (mod === 'fav' && (k === 'pat' ? fav.some(x => x.startsWith('pat:')) : fav.includes(k)));
+  window.psModOn = k => mod === k || (mod === 'gm' && (k === 'strat:n_gemini' || k === 'strat:n_claude')) || (mod === 'fav' && (k === 'pat' ? fav.some(x => x.startsWith('pat:')) : fav.includes(k)));
   // 14.12.2026 (user: no more buttons): in «Избранное» the one general setting «switch PocketOption» covers every chosen source
   window.psFavAuto = () => mod === 'fav' && !!(typeof state !== 'undefined' && state && state.settings && state.settings.auto_po);
   window.psFavPats = () => mod === 'fav' ? fav.filter(x => x.startsWith('pat:')).map(x => x.slice(4)) : null;
@@ -129,7 +129,7 @@
     }
     return out;
   }
-  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : k === 'ml' ? T('Поиск сигнала', 'Signalsuche', 'Find signal') : k === 'obs' ? T('Наблюдение', 'Beobachtung', 'Watch') : (mods().find(m => m.k === k) || { name: '' }).name;
+  const nameOf = k => k === 'fav' ? T('Избранное', 'Favoriten', 'Favourites') : k === 'ml' ? T('Поиск сигнала', 'Signalsuche', 'Find signal') : k === 'gm' ? '✨ Gemini' : k === 'obs' ? T('Наблюдение', 'Beobachtung', 'Watch') : (mods().find(m => m.k === k) || { name: '' }).name;
 
   // Everything that can be a favourite: the modules, every pattern on its own, every strategy.
   function favSources() {
@@ -293,6 +293,45 @@
     else if (b.dataset.mlopen) { const Ls = state.ml && (state.ml.list || (state.ml.found ? [state.ml.found] : [])), F = Ls && Ls[Number(b.dataset.mlopen) || 0]; if (F && window.scrOpenPair) window.scrOpenPair(F.symbol, { dir: F.dir, note: T('поиск сигнала', 'Signalsuche', 'find signal') + ' ' + F.conf + '%', sec: 300, since: F.at }); }
     renderMl();
   });
+  // 28.12.2026 (user: «подключи Gemini к старой программе»): module «✨ Gemini» – same search / code sieve / one-pair rule as the Terminal (engine.geminiHunt),
+  // signals go through the normal signal path (sound, notification, chart) while this screen is the active module. Signals only, no trades.
+  const gmLvl = () => Math.min(10, Math.max(1, +(localStorage.getItem('tm2Level') || 5) || 5));
+  const gmLbl = v => v <= 3 ? 'Агрессив' : v <= 7 ? 'Золотая середина' : 'Снайпер';
+  window.gmHold = () => { const n = Date.now() / 1000; return !!(state && (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && n < s.entryTime + (s.expiry || 120))); };
+  const gmSeen = new Set(); let gmInit = false;
+  function renderGm() {
+    const el = document.getElementById('gmBox'); if (!el) return;
+    const on = view === 'mod' && mod === 'gm'; el.hidden = !on; if (!on || !state) return;
+    if (el.contains(document.activeElement) && document.activeElement.type === 'range') return; // do not rebuild while the slider is dragged
+    const H = state.gmHunt || {}, tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, lvl = gmLvl(), now = Date.now() / 1000;
+    // a NEW signal opens its pair on the chart (not while another AI signal is still running – no jumping during a trade)
+    { const fresh = (state.signals || []).filter(x => (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.entryTime && x.entryTime - (x.created || 0) / 1000 >= 8 && !gmSeen.has(x.id) && now < x.entryTime + 5);
+      if (!gmInit) { (state.signals || []).forEach(x => gmSeen.add(x.id)); gmInit = true; }
+      else if (fresh.length) { const busy = (state.signals || []).some(x => (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.id !== fresh[0].id && gmSeen.has(x.id) && x.entryTime && now < x.entryTime + (x.expiry || 120)); fresh.forEach(x => gmSeen.add(x.id)); if (!busy && window.scrOpenPair) window.scrOpenPair(fresh[0].symbol, { dir: fresh[0].dir, note: '✨ Gemini', sec: 0 }); } }
+    const pc = o => o.w + o.l ? Math.round(100 * o.w / (o.w + o.l)) + '%' : '–';
+    const act = (state.signals || []).filter((x, i, arr) => (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.entryTime && now < x.entryTime + (x.expiry || 120) + 150 && arr.findIndex(y => y.symbol === x.symbol && (y.strategy === 'n_gemini' || y.strategy === 'n_claude') && y.entryTime && now < y.entryTime + (y.expiry || 120) + 150) === i).slice(0, 3);
+    const rows = act.map(x => { const up = x.dir === 'CALL', a = Math.round(x.entryTime - now), b = Math.round(x.entryTime + (x.expiry || 120) - now), lead = x.created ? x.entryTime - x.created / 1000 : 99;
+      const num = x.result ? (x.result === 'WIN' ? '✅' : '❌') : lead < 8 ? '–' : a > 0 ? a : Math.max(0, b);
+      return `<div class="mlres ${up ? 'up' : 'dn'}" data-gmopen="${esc(x.symbol)}" data-gmdir="${x.dir}"><span>${esc(x.name)} ${up ? '▲ CALL' : '▼ PUT'} · ${x.strategy === 'n_claude' ? '🧠' : '✨'} ${x.gmConf || x.strength || ''}% · ${Math.round((x.expiry || 60) / 60)} ${T('мин', 'Min', 'min')}</span><span style="font-size:22px;font-weight:800;font-variant-numeric:tabular-nums">${num}</span></div>`; }).join('');
+    const st = H.on ? `<small>🔎 ${H.checking ? T('Сканирую пары…', 'Scanne…', 'Scanning…') : (H.sieve && !H.sieve.passed) ? T('Рынок в шуме', 'Markt verrauscht', 'Noisy market') : T('Сигнала пока нет', 'Noch kein Signal', 'No signal yet')} · ${T('попытка', 'Versuch', 'try')} ${H.tries || 1}${H.nextAt ? ' · ' + Math.max(0, Math.round((H.nextAt - Date.now()) / 1000)) + ' s' : ''}${H.sieve ? ' · ' + T('сито', 'Sieb', 'sieve') + ' ' + H.sieve.passed + '/' + H.sieve.checked : ''}</small>` : H.err ? `<small>⚠ ${esc((H.err.error === 'no_key' ? T('Нет ключа Gemini: введите его в Терминале (⚙️)', 'Kein Gemini-Key: im Terminal (⚙️) eintragen', 'No Gemini key: enter it in the Terminal (⚙️)') : H.err.error === 'bad_key' ? T('Ключ отклонён', 'Key abgelehnt', 'Key rejected') : H.err.error === 'limit' ? T('Лимит Google', 'Google-Limit', 'Google limit') : (H.err.error || '') + ' ' + (H.err.detail || '')))}</small>` : '';
+    setHtml(el, `<div class="mlb"><details data-spoil="gm" open><summary><b>✨ Gemini</b>${H.on ? ' …' : ''}</summary>
+      <div class="mlrow"><button type="button" class="chip${H.on ? ' active' : ''}" data-gmgo="1">${H.on ? T('⏹ Остановить поиск', 'Stopp', 'Stop') : T('✨ Найти сигнал', 'Signal suchen', 'Find signal')}</button></div>
+      <div class="mlrow"><input type="range" min="1" max="10" value="${lvl}" data-gmlvl="1" style="flex:1"><button type="button" class="chip mini" data-gmreset5="1" title="5">${lvl} • ${gmLbl(lvl)}</button></div>
+      ${st}${rows}
+      <div class="mlrow"><small>✨ Gemini: <b>${tt.gemini.w}+ / ${tt.gemini.l}−</b> · ${pc(tt.gemini)}</small></div>
+      ${tt.claude.w + tt.claude.l ? `<div class="mlrow"><small>🧠 Claude: <b>${tt.claude.w}+ / ${tt.claude.l}−</b> · ${pc(tt.claude)}</small></div>` : ''}
+      <div class="mlrow"><button type="button" class="chip mini" data-gmreset="1">↺ ${T('Сбросить статистику', 'Statistik zurücksetzen', 'Reset stats')}</button></div>
+      <small class="volnote">${T('Только сигналы, без автоматических сделок. Счёт виртуальный и не сбрасывается сам.', 'Nur Signale, keine automatischen Trades.', 'Signals only, no automatic trades. Virtual count, never reset automatically.')}</small></details></div>`);
+  }
+  document.addEventListener('input', e => { const r = e.target.closest && e.target.closest('[data-gmlvl]'); if (!r) return; try { localStorage.setItem('tm2Level', r.value); } catch {} call({ action: 'gmLevel', level: +r.value }); const b = r.parentNode.querySelector('[data-gmreset5]'); if (b) b.textContent = r.value + ' • ' + gmLbl(+r.value); });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#gmBox [data-gmgo],#gmBox [data-gmopen],#gmBox [data-gmreset],#gmBox [data-gmreset5]'); if (!b) return;
+    if (b.dataset.gmgo) { const want = !(state.gmHunt && state.gmHunt.on); state.gmHunt = { ...(state.gmHunt || {}), on: want, tries: 0, found: null, err: null, checking: want }; call({ action: 'geminiHunt', on: want, opts: { level: gmLvl(), market: 'all' } }); }
+    else if (b.dataset.gmopen) { if (window.scrOpenPair) window.scrOpenPair(b.dataset.gmopen, { dir: b.dataset.gmdir, note: '✨ Gemini', sec: 0 }); }
+    else if (b.dataset.gmreset5) { try { localStorage.setItem('tm2Level', '5'); } catch {} call({ action: 'gmLevel', level: 5 }); }
+    else if (b.dataset.gmreset) { call({ action: 'aiStatsReset' }); }
+    renderGm();
+  });
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
     el.hidden = view !== 'home' || !V || !V.n; blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
@@ -330,8 +369,9 @@
     const el = document.getElementById('homeCards'); if (!el || !state || (view !== 'home' && !document.body.classList.contains('wide'))) return;
     const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}${mod === 'fav' ? ' act' : ''}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
     const MLs = state.ml || {}, MF = MLs.found, mlCard = `<button type="button" class="hcard${MF ? ' hot' : MLs.on ? '' : ' cold'}${mod === 'ml' ? ' act' : ''}" data-hmod="ml"><span class="hh"><i>⌖</i><b>${esc(nameOf('ml'))}</b></span><small>${MLs.on ? T('ищу…', 'suche…', 'searching…') : MF ? T('найдено', 'gefunden', 'found') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${esc(MF ? `${MF.name} ${MF.dir === 'CALL' ? '▲' : '▼'} ${MF.conf}%` : ' ')}</small></button>`;
+    const GH = state.gmHunt || {}, gmAct = (state.signals || []).filter(x => (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.entryTime && Date.now() / 1000 < x.entryTime + (x.expiry || 120) + 150), gmCard = `<button type="button" class="hcard${gmAct.length ? ' hot' : GH.on ? '' : ' cold'}${mod === 'gm' ? ' act' : ''}" data-hmod="gm"><span class="hh"><i>✨</i><b>Gemini</b>${gmAct.length ? `<span class="hn">${gmAct.length}</span>` : ''}</span><small>${GH.on ? T('ищу…', 'suche…', 'searching…') : gmAct.length ? T('есть сигнал', 'Signal da', 'signal') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${(() => { const t = state.aiTotals && state.aiTotals.gemini; return t && t.w + t.l ? `${t.w}+ / ${t.l}− · ${Math.round(100 * t.w / (t.w + t.l))}%` : ' '; })()}</small></button>`;
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
-    setHtml(el, favCard + mlCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+    setHtml(el, favCard + mlCard + gmCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
       <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : ''));
   }
@@ -345,7 +385,7 @@
       ${mod.startsWith('strat:') || mod === 'sold' || mod === 'bigc' ? (() => { const S0 = state.settings || {}, on = !!S0.auto_po || (mod === 'sold' ? !!S0.sold_auto : mod === 'bigc' ? !!S0.big_auto : (S0.strat_auto || []).includes(mod.slice(6))); return `<button type="button" class="mauto${on ? ' on' : ''}" data-hauto="${esc(mod)}" title="${T('Переключать график PocketOption на сигнал только этой стратегии', 'PocketOption nur bei Signalen dieser Strategie umschalten', 'Switch the PocketOption chart only on signals of this strategy')}${S0.auto_po ? ' (' + T('сейчас включено для всех в «Общие»', 'gerade für alle an', 'currently on for all in General') + ')' : ''}">⇄</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
-      ${mod === 'fav' || mod === 'ml' || mod === 'obs' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
+      ${mod === 'fav' || mod === 'ml' || mod === 'gm' || mod === 'obs' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
   }
   function showSection(id) {
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === id));
@@ -369,7 +409,7 @@
       showSection('screener');
       if (window.scrSetSub) window.scrSetSub(kind === 'stairs' ? 'stairs' : null);
     } else if (document.getElementById('screener').classList.contains('active')) showSection('signals');
-    renderBar(); renderCards(); renderVol(); renderMl(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
+    renderBar(); renderCards(); renderVol(); renderMl(); renderGm(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet();
     try { renderRadar(true); renderLive(); if (window.mtfRender) window.mtfRender(); if (window.extRender) window.extRender(); } catch {}
     const m = document.querySelector('main'); if (m) m.scrollTop = 0;
   }
@@ -416,6 +456,6 @@
 
   { let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (typeof state !== 'undefined' && state && state.settings) apply(); }, 200); }); }
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); if (view === 'home' || document.body.classList.contains('wide')) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); renderGm(); if (view === 'home' || document.body.classList.contains('wide')) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();
