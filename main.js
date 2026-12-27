@@ -416,14 +416,14 @@ app.whenReady().then(async () => {
   function fullOff() { if (!fullPrev) return; win.setBounds(fullPrev.b); win.setAlwaysOnTop(fullPrev.top, 'screen-saver'); fullPrev = null; }
   // 27.12.2026 (user): Terminal – the real PocketOption window is docked over the middle slot of the main window.
   let termOn = false, termFullSet = false, termTries = 0;
-  function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.setParent(null); poWin.setResizable(true); poWin.setMovable(true); } }
+  function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.setParentWindow(null); poWin.setResizable(true); poWin.setMovable(true); } }
   function termDock(rect) {
     if (!win || !termOn) return;
     if (!poWin || poWin.isDestroyed()) { if (termTries++ < 10) { openPocketOption(null, null); setTimeout(() => termDock(rect), 600); } return; }
     termTries = 0;
     if (poWin.isMaximized()) poWin.unmaximize();
     if (poWin.isMinimized()) poWin.restore();
-    poWin.setParent(win); poWin.setResizable(true);
+    poWin.setParentWindow(win); poWin.setResizable(true);
     const cb = win.getContentBounds();
     poWin.setBounds({ x: cb.x + rect.x, y: cb.y + rect.y, width: rect.w, height: rect.h });
     poWin.setResizable(false); poWin.setMovable(false); poWin.show();
