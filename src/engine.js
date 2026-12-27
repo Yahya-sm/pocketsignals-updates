@@ -1773,6 +1773,7 @@ class Engine extends EventEmitter {
   // 28.12.2026 (user: the automatic stats must never reset on restart/update, only by hand): lifetime tally per AI model from stratTally (persistent file),
   // minus the baseline saved at the last MANUAL reset (config.aiBase).
   aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; return { gemini: one('n_gemini'), claude: one('n_claude'), since: this.config.aiBaseAt || null }; }
+  setGmLevel(v) { const n = Math.round(Number(v)); this._gmLevelLive = n >= 1 && n <= 10 ? n : undefined; return { ok: true }; } // live balance level (slider / auto balance) for a running search
   aiStatsReset() { this._tallyLoad(); const t = k => { const x = this.stratTally[k] || { w: 0, n: 0 }; return { w: x.w, n: x.n }; }; this.config.aiBase = { n_gemini: t('n_gemini'), n_claude: t('n_claude') }; this.config.aiBaseAt = Date.now(); writeJson(this.configFile, this.config); this.emit('state'); return { ok: true }; }
   geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } const dc = this.signals.filter(s => s.strategy === 'n_claude' && (s.result === 'WIN' || s.result === 'LOSS')); return { n: d.length, w, claude: { n: dc.length, w: dc.filter(s => s.result === 'WIN').length }, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
   // 28.12.2026 (approved mockup v2): live table of the selected pairs for the left panel – purity = 100 - CHOP(14), ADX(14), RSI(7), traffic light inputs.
@@ -1787,7 +1788,8 @@ class Engine extends EventEmitter {
         let tr = 0, hi = -Infinity, lo = Infinity; for (let i = Math.max(1, n - 14); i < n; i++) { tr += Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)); hi = Math.max(hi, c[i].high); lo = Math.min(lo, c[i].low); }
         const chop = hi > lo && tr > 0 ? Math.min(100, Math.max(0, Math.round(100 * Math.log10(tr / (hi - lo)) / Math.log10(14)))) : null;
         const t = this.ticks.get(a.symbol), lt = t && t.length ? t[t.length - 1][0] : null, age = lt ? Math.round(now / 1000 - lt) : Math.round(now / 1000 - c[n - 1].time);
-        out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout || 0, price: cl[n - 1], chop, adx: ax[n - 1] && ax[n - 1].adx != null ? Math.round(ax[n - 1].adx) : null, rsi: rs[n - 1] == null ? null : Math.round(rs[n - 1]), purity: chop == null ? null : 100 - chop, n, age, fresh: n >= 20 && age <= (lt ? 90 : 150) });
+        const rgA = (x, y) => { let s = 0; for (let i = x; i < y; i++) s += c[i].high - c[i].low; return s / (y - x); }, vol = n >= 50 && rgA(n - 50, n) > 0 ? +(rgA(n - 10, n) / rgA(n - 50, n)).toFixed(2) : null; // recent range / 50-candle range
+        out.push({ vol, symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout || 0, price: cl[n - 1], chop, adx: ax[n - 1] && ax[n - 1].adx != null ? Math.round(ax[n - 1].adx) : null, rsi: rs[n - 1] == null ? null : Math.round(rs[n - 1]), purity: chop == null ? null : 100 - chop, n, age, fresh: n >= 20 && age <= (lt ? 90 : 150) });
       } catch {}
     }
     out.sort((x, y) => (y.purity ?? -1) - (x.purity ?? -1)); this._tmP = { t: now, v: out }; return out;
@@ -1846,7 +1848,7 @@ class Engine extends EventEmitter {
     if (this._gmFind) return { ok: false, error: 'busy' };
     this._gmFind = true;
     try {
-      const level = Math.min(10, Math.max(1, Math.round(Number(opts.level) || 5))), thr = 55 + level * 3, minPay = Number(opts.minPay);
+      const level = Math.min(10, Math.max(1, Math.round(Number(this._gmLevelLive) || Number(opts.level) || 5))), thr = 55 + level * 3, minPay = Number(opts.minPay);
       const pay = Number.isFinite(minPay) ? minPay : (Number(this.settings.min_payout) || 0), mk = opts.market === 'real' || opts.market === 'otc' ? opts.market : 'all';
       const all = this.tmPairs(), fresh = all.filter(p => p.fresh && (!pay || p.payout >= pay) && (mk === 'all' || (mk === 'otc') === p.otc)).slice(0, 30);
       const nowS = Date.now() / 1000, busy = new Set(this.signals.filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result && nowS < s.entryTime + s.expiry + 10).map(s => s.symbol)); // one pair = one running AI signal

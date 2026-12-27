@@ -20,7 +20,7 @@
 #tmTop .pay{background:rgba(0,230,118,.15);color:var(--up);border-radius:6px;padding:2px 8px;font-size:12px}
 #tmBal{flex:1;display:flex;align-items:center;gap:12px;justify-content:center}
 #tmBal input{width:260px;accent-color:var(--up)}
-#tmBalLbl{min-width:190px;font-weight:600}
+#tmBalLbl{min-width:150px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--chip);border:1px solid var(--line);text-align:center}#tmAutoBal{padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--tx2);font-weight:600;cursor:pointer}#tmAutoBal.on{background:rgba(255,179,0,.18);border-color:#FFB300;color:#FFB300}
 #tm2 .hint{color:var(--tx2);font-size:11px}
 #tm2 .seg{display:flex;gap:4px}#tm2 .seg button.on{background:#1b8f7a;border-color:#1b8f7a;color:#fff}
 #tm2 .ai{background:#1d2a55;border-color:#3b5bdb}
@@ -88,7 +88,7 @@
     root.innerHTML = `
 <div id="tmTop" class="panel">
   <div class="brand"><b>PocketSignals</b><span class="tick" id="tmTk">–</span><span class="pay num" id="tmPy">–</span><span class="dep" id="tmDep"></span></div>
-  <div id="tmBal"><span class="hint">Баланс</span><span class="hint">Частота</span><input id="tmSlider" type="range" min="1" max="10" value="${level}"><span class="hint">Точность</span><span id="tmBalLbl" class="num"></span></div>
+  <div id="tmBal"><input id="tmSlider" type="range" min="1" max="10" value="${level}"><span id="tmBalLbl" class="num" title="Нажмите — вернуть 5 (золотая середина)" style="cursor:pointer"></span><button id="tmAutoBal" title="Сама двигает ползунок 2–8 по состоянию рынка"></button></div>
   <div class="seg" id="tmMk"><button data-m="all">Все</button><button data-m="real">Реал</button><button data-m="otc">OTC</button></div>
   <button class="ai" id="tmAiBtn">✨ AI Чат</button><button id="tmGear" title="Настройки">⚙️</button>
   <span style="display:flex;gap:4px"><button class="win" data-w="exit" title="Выйти из Терминала">▦</button><button class="win" data-w="min" title="Свернуть">–</button><button class="win" data-w="close" title="Закрыть">✕</button></span>
@@ -105,6 +105,8 @@
     document.body.appendChild(root);
     const $ = id => root.querySelector('#' + id);
     $('tmSlider').oninput = e => setLevel(e.target.value);
+    $('tmBalLbl').onclick = () => setLevel(5);
+    $('tmAutoBal').onclick = () => { autoBal = !autoBal; try { localStorage.setItem('tm2AutoBal', autoBal ? '1' : '0'); } catch {} if (autoBal) autoBalance(); termRender(); };
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
     $('tmReset').onclick = () => { const d = new Date(); d.setHours(0, 0, 0, 0); sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} call({ action: 'aiStatsReset' }); termRender(); };
@@ -127,7 +129,8 @@
   }
   const paste = async inp => { const t = window.desktop.clipRead ? await window.desktop.clipRead() : ''; if (!t) return; const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, b = inp.selectionEnd == null ? a : inp.selectionEnd; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b); const c = a + t.length; try { inp.setSelectionRange(c, c); } catch {} };
 
-  function setLevel(v) { level = Math.min(10, Math.max(1, +v || 5)); try { localStorage.setItem('tm2Level', level); } catch {} const s1 = root.querySelector('#tmSlider'); if (s1) s1.value = level; const s2 = root.querySelector('#tmSlider2'); if (s2) s2.value = level; termRender(); }
+  let autoBal = LS('tm2AutoBal', '0') === '1';
+  function setLevel(v, fromAuto) { if (!fromAuto && autoBal) { autoBal = false; try { localStorage.setItem('tm2AutoBal', '0'); } catch {} } level = Math.min(10, Math.max(1, +v || 5)); try { call({ action: 'gmLevel', level }); } catch {} try { localStorage.setItem('tm2Level', level); } catch {} const s1 = root.querySelector('#tmSlider'); if (s1) s1.value = level; const s2 = root.querySelector('#tmSlider2'); if (s2) s2.value = level; termRender(); }
   function openDrawer(k) { if (!root) return; const c = root.querySelector('#tmChat'), s = root.querySelector('#tmSet'); const want = k === 'chat' ? c : s, other = k === 'chat' ? s : c; other.classList.remove('on'); want.classList.toggle('on'); if (k === 'set' && want.classList.contains('on')) drawSettings(); if (k === 'chat') drawChat(); }
   function closeDrawer(k) { root.querySelector(k === 'chat' ? '#tmChat' : '#tmSet').classList.remove('on'); }
   function pick(sym) { if (!sym) return; sel = sym; try { localStorage.setItem('tm2Sel', sel); } catch {} const p = pairs().find(x => x.symbol === sym); call({ action: 'openPO', symbol: sym, lang: typeof LANG === 'string' ? LANG : 'ru', note: p ? p.name : '' }); termRender(); }
@@ -208,7 +211,7 @@
       const d0 = new Date(); d0.setHours(0, 0, 0, 0); const all = tr.reduce((a, s) => a + tradeNet(s), 0), td = tr.filter(s => (s.trade.at || s.entryTime) * 1000 >= d0.getTime()).reduce((a, s) => a + tradeNet(s), 0);
       const col = v => v > 0 ? 'var(--up)' : v < 0 ? 'var(--dn)' : 'inherit', sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
       setHtml($('tmDep'), `<b style="color:${col(all)}">${(dep + all).toFixed(2)} Fr.</b><small>сегодня <span style="color:${col(td)}">${sg(td)}</span> · всего <span style="color:${col(all)}">${sg(all)}</span></small>`); } catch {}
-    $('tmBalLbl').textContent = `${level} · ${lblOf(level)}`;
+    $('tmBalLbl').textContent = `${level} • ${lblOf(level)}`; $('tmAutoBal').textContent = '⚡ Автобаланс'; $('tmAutoBal').classList.toggle('on', autoBal);
     [...$('tmMk').children].forEach(b => b.classList.toggle('on', b.dataset.m === mk));
     const list = pairs().filter(p => mk === 'all' || (mk === 'otc') === p.otc);
     setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
@@ -246,6 +249,22 @@
   }
   // the old auto switch of the chart (app.js: signal / radar auto-open) must not jump away while a trade is running (user 28.12.2026)
   window.termHold = () => { if (!on) return false; const n = Date.now() / 1000; return n < lockUntil || (state.signals || []).some(s => ((s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && n < s.entryTime + (s.expiry || 120)) || (s.mine && s.trade && !s.trade.result)); };
+  // ⚡ Автобаланс (user spec 28.12.2026): every 60 s reads the market mood over all pairs and moves the slider within 2–8; a manual slider move switches it off.
+  function autoBalance() {
+    if (!autoBal || !on || !state) return;
+    const fp = pairs().filter(p => p.fresh); if (fp.length < 3) return;
+    const sh = f => fp.filter(f).length / fp.length, vols = fp.map(p => p.vol).filter(v => v != null).sort((a, b) => a - b), med = vols.length ? vols[Math.floor(vols.length / 2)] : 1;
+    const ai = (state.signals || []).filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && (s.result === 'WIN' || s.result === 'LOSS')).sort((a, b) => (b.created || 0) - (a.created || 0));
+    const l2 = ai.slice(0, 2).length === 2 && ai.slice(0, 2).every(s => s.result === 'LOSS'), l3 = ai.slice(0, 3).length === 3 && ai.slice(0, 3).every(s => s.result === 'LOSS');
+    const lastAny = Math.max(0, ...(state.signals || []).slice(0, 40).map(s => s.created || 0)), idle = lastAny && Date.now() - lastAny > 15 * 60000;
+    const chopS = sh(p => p.chop != null && p.chop > 61.8), spikeS = sh(p => p.vol != null && p.vol > 1.8);
+    let t;
+    if (l2 || chopS >= 0.6 || spikeS >= 0.3) t = (l3 || chopS >= 0.8) ? 8 : 7;      // noise, spikes or losing streak: protect
+    else if (med < 0.6 || (idle && med < 0.9)) t = med < 0.45 ? 2 : 3;                // sleepy / quiet / weekend market
+    else t = med > 1.1 ? 4 : chopS > 0.4 ? 6 : 5;                                     // active calm: golden middle
+    if (t !== level) setLevel(t, true);
+  }
+  setInterval(autoBalance, 60000);
   window.termRender = termRender;
   setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length || (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result))) termRender(); }, 1000);
 
