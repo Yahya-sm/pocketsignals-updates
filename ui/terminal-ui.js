@@ -107,7 +107,7 @@
     $('tmSlider').oninput = e => setLevel(e.target.value);
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
-    $('tmReset').onclick = () => { const d = new Date(); d.setHours(0, 0, 0, 0); sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} termRender(); };
+    $('tmReset').onclick = () => { const d = new Date(); d.setHours(0, 0, 0, 0); sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} call({ action: 'aiStatsReset' }); termRender(); };
   $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
   $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
   $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
@@ -231,9 +231,10 @@
     // BIG numbers = the user's OWN trades (seen in PocketOption); below = automatic virtual trades of the program per AI model
     const mineT = state.signals.filter(s => s.mine && s.trade && (s.trade.result === 'WIN' || s.trade.result === 'LOSS') && (s.trade.at || s.entryTime) * 1000 >= sessStart), mw = mineT.filter(s => s.trade.result === 'WIN').length, ml = mineT.length - mw;
     const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
-    const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude'));
+    const tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, sx = o => ({ w: o.w, l: o.l, p: o.w + o.l ? Math.round(100 * o.w / (o.w + o.l)) + '%' : '–' });
+    const gm = sx(tt.gemini), cl = sx(tt.claude); // lifetime, saved on disk, resets only by the manual button
     const rowA = (n, x) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><span><b class="up">${x.w}+</b> / <b class="dn">${x.l}−</b> · ${x.p}</span></div>`;
-    setHtml($('tmStats'), `<div class="hint" style="margin-bottom:4px">Мои сделки</div><div class="row3"><div><small>Плюсы</small><b class="num up">${mw}</b></div><div><small>Минусы</small><b class="num dn">${ml}</b></div><div><small>Винрейт</small><b class="num">${mineT.length ? Math.round(100 * mw / mineT.length) + '%' : '–'}</b></div></div><div class="hint" style="margin:10px 0 4px">Автоматические сделки программы (виртуальные)</div><div class="num" style="line-height:1.7;font-size:13px">${rowA('✨ Gemini', gm)}${rowA('🧠 Claude', cl)}</div>`);
+    setHtml($('tmStats'), `<div class="hint" style="margin-bottom:4px">Мои сделки</div><div class="row3"><div><small>Плюсы</small><b class="num up">${mw}</b></div><div><small>Минусы</small><b class="num dn">${ml}</b></div><div><small>Винрейт</small><b class="num">${mineT.length ? Math.round(100 * mw / mineT.length) + '%' : '–'}</b></div></div><div class="hint" style="margin:10px 0 4px">Автоматические сделки программы (виртуальные, всего с последнего ручного сброса)</div><div class="num" style="line-height:1.7;font-size:13px">${rowA('✨ Gemini', gm)}${rowA('🧠 Claude', cl)}</div>`);
     { const ids = act.filter(a => { const sg = state.signals.find(s => s.id === a.id); return sg && sg.entryTime > nowS - 20; }).map(a => a.id); if (lastFoundKey === '') lastFoundKey = '|' + ids.join(','); const fresh = ids.filter(i => !lastFoundKey.split('|')[1].split(',').includes(i)); if (fresh.length) { lastFoundKey = '|' + ids.concat(lastFoundKey.split('|')[1].split(',')).join(','); const f = act.find(a => a.id === fresh[0]); if (LS('tm2Auto', '1') === '1' && Date.now() / 1000 > lockUntil) { pick(f.symbol); const sg = state.signals.find(s => s.id === f.id); lockUntil = sg ? sg.entryTime + (sg.expiry || 120) : 0; } alertFound([f]); } } // the chart follows the found signal
   }
   // sound + Windows notification the moment a signal is found (can be switched off in ⚙️); the window may be behind PocketOption, so it never depends on focus

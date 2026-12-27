@@ -1770,6 +1770,10 @@ class Engine extends EventEmitter {
     h.nextAt = Date.now() + wait; this.emit('state');
     this._gmHuntT = setTimeout(() => this._gmHuntStep(), wait);
   }
+  // 28.12.2026 (user: the automatic stats must never reset on restart/update, only by hand): lifetime tally per AI model from stratTally (persistent file),
+  // minus the baseline saved at the last MANUAL reset (config.aiBase).
+  aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; return { gemini: one('n_gemini'), claude: one('n_claude'), since: this.config.aiBaseAt || null }; }
+  aiStatsReset() { this._tallyLoad(); const t = k => { const x = this.stratTally[k] || { w: 0, n: 0 }; return { w: x.w, n: x.n }; }; this.config.aiBase = { n_gemini: t('n_gemini'), n_claude: t('n_claude') }; this.config.aiBaseAt = Date.now(); writeJson(this.configFile, this.config); this.emit('state'); return { ok: true }; }
   geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } const dc = this.signals.filter(s => s.strategy === 'n_claude' && (s.result === 'WIN' || s.result === 'LOSS')); return { n: d.length, w, claude: { n: dc.length, w: dc.filter(s => s.result === 'WIN').length }, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
   // 28.12.2026 (approved mockup v2): live table of the selected pairs for the left panel – purity = 100 - CHOP(14), ADX(14), RSI(7), traffic light inputs.
   // fresh = at least 20 candles and a tick (or last candle) not older than 90 s; Gemini only gets fresh pairs.
@@ -2328,7 +2332,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), gmHunt: this.gmHunt || null, tmPairs: this.tmPairs(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), aiTotals: this.aiTotals(), gmHunt: this.gmHunt || null, tmPairs: this.tmPairs(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),
