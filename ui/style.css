@@ -1261,3 +1261,21 @@ body.m-ext #radar, body.m-ext #live, body.m-ext #liveEmpty, body.m-ext #labWait,
 #scrBox .ztbl td.zpn small { display: block; }
 #scrBox .ztb { position: sticky; top: 0; background: var(--bg); z-index: 2; padding-bottom: 4px; }
 #scrBox .zcnt { margin: 2px 0; }
+/* 27.12.2026 (user: unify the whole program, the home screen first): one card pattern, equal size, one rhythm */
+body.v-home #homeCards { grid-auto-rows: 1fr; gap: 8px; margin: 6px 0 12px; }
+.hcard { min-height: 84px; justify-content: space-between; gap: 2px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); box-shadow: none; }
+.hcard .hh { gap: 8px; min-height: 26px; }
+.hcard .hh b { font-size: 14px; font-weight: 700; }
+.hcard .hh i { width: 18px; font-size: 15px; }
+.hcard .hdot { display: none; }
+.hcard .hn { min-width: 22px; height: 22px; border-radius: 11px; font: 800 13px/22px sans-serif; padding: 0 5px; }
+.hcard .hpwr { margin-left: auto; }
+.hcard small { font-size: 11.5px; line-height: 1.3; min-height: 15px; }
+.hcard.hot { box-shadow: none; border-color: #22c55e; background: linear-gradient(180deg, rgba(34,197,94,.10), var(--card)); }
+.hcard.cold { background: var(--card); }
+.hcard.off { opacity: .5; }
+.hcard.act { box-shadow: none; border-color: var(--accent); background: linear-gradient(180deg, rgba(88,166,255,.12), var(--card)); }
+#stats.stats, #stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 2px 0 10px; padding: 0; }
+#stats .stat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 2px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+#stats .stat b { font-size: 15px; } #stats .stat span { font-size: 10px; color: var(--muted); }
+.hgone { grid-column: 1 / -1; }
