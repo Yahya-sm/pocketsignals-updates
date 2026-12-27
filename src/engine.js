@@ -643,7 +643,7 @@ class Engine extends EventEmitter {
     if (!this.settings.scr_on) { // 10.12.2026 (user): the stairs have their own switch and work without the screener
       if (!stOn) return { on: false, stairsOn: false, stairs: this._stairsList([]) };
       const l = this.selectedAssets();
-      return { on: false, stairsOn: true, rows: SCR.ROWS, auto: this.settings.scr_auto !== false, fresh: [], stairs: this._stairsList(l) };
+      return { on: false, stairsOn: true, rows: SCR.ROWS, auto: !!this.settings.scr_auto, fresh: [], stairs: this._stairsList(l) };
     }
     if (this._scrCache && Date.now() - this._scrCache.at < 2000 && this._scrCache.v.stairsOn === stOn) return this._scrCache.v;
     const list = this.selectedAssets(), pair = this._scrPair(list), tf = this.settings.scr_tf || 'M1';
@@ -675,7 +675,7 @@ class Engine extends EventEmitter {
         if (!o || o.dir !== full) this._scrAlSince.set(a.symbol, { dir: full, since: now }); if (full) al.since = this._scrAlSince.get(a.symbol).since; }
       return { symbol: a.symbol, key: a.key, payout: a.payout, name: a.name, otc: !!a.otc, total: r.total, rec: r.rec, up: r.up, down: r.down, pct, adx, adxOk: !!raw && adxOk, adxIn: adx != null && (!adxMin || adx >= adxMin) && (!adxMax || adx <= adxMax), payOk, raw, hot: r.hot, skew: sk && sk.dir ? sk.dir : 0, since: sk && sk.dir ? sk.since : null, al }; });
     const v = { on: true, stairsOn: stOn, pair: pair ? pair.symbol : null, pairName: pair ? pair.name : null, tf, rows: SCR.ROWS, tfs: SCR.TFS.map(t => t[0]), matrix, list: rows,
-      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: this.settings.scr_auto !== false, fresh: this._scrFresh.slice(-10), alOn, stairs: this._stairsList(stOn ? list : []) }; // off: still the user's own settings
+      w: { ...SCR.DEFAULTS, ...opt }, pairs: list.map(a => ({ symbol: a.symbol, name: a.name })), thr, adxMin, adxMax, payMin, alert: !!this.settings.scr_alert, auto: !!this.settings.scr_auto, fresh: this._scrFresh.slice(-10), alOn, stairs: this._stairsList(stOn ? list : []) }; // off: still the user's own settings
     this._scrCache = { at: Date.now(), v };
     return v;
   }
