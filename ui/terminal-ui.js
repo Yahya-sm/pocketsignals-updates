@@ -72,6 +72,7 @@
   const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
   let on = false, root = null, sent = '', sel = LS('tm2Sel', ''), mk = LS('tm2Mk', 'all'), level = Math.min(10, Math.max(1, +LS('tm2Level', 5) || 5));
   const sessStart = Date.now(); // the session counter starts at 0 / 0 every time the window opens; nothing is deleted
+  let lockUntil = 0; // auto switch is blocked while a signal we switched to is still running (user: do not jump to another pair during a trade)
   let chat = [], chatBusy = false, review = null, reviewBusy = false, lastFoundKey = '';
   const hasKey = () => !!(state && state.geminiKeySet);
   const hasAny = () => !!(state && (state.geminiKeySet || state.claudeKeySet));
@@ -93,7 +94,7 @@
   <span style="display:flex;gap:4px"><button class="win" data-w="exit" title="Выйти из Терминала">▦</button><button class="win" data-w="min" title="Свернуть">–</button><button class="win" data-w="close" title="Закрыть">✕</button></span>
 </div>
 <div id="tmMain">
-  <aside id="tmL" class="panel"><button class="find" id="tmFind">✨ Найти сигнал (Gemini)</button><div class="hint">Пары по чистоте графика (100 − CHOP). Нажмите на пару — график переключится.</div><div id="tmList"></div></aside>
+  <aside id="tmL" class="panel"><button class="find" id="tmFind">✨ Найти сигнал (Gemini)</button><button class="find" id="tmAuto" style="margin-top:6px;background:#1F242D;color:var(--tx);font-size:13px"></button><div class="hint">Пары по чистоте графика (100 − CHOP). Нажмите на пару — график переключится.</div><div id="tmList"></div></aside>
   <section id="tmC"><div id="tmChart" class="panel"><div id="tmSlot"></div></div>
     <div id="tmTele"><div class="cell"><small>CHOP (флэт)</small><b class="num" id="vChop">–</b></div><div class="cell"><small>ADX (сила тренда)</small><b class="num" id="vAdx">–</b></div><div class="cell"><small>RSI (7)</small><b class="num" id="vRsi">–</b></div><div class="cell"><small>Порог входа</small><b class="num" id="vThr">–</b></div></div></section>
   <aside id="tmR"><div id="tmSig" class="panel"><div class="h">Сигнал Gemini</div><div id="tmSigBody"></div></div>
@@ -106,7 +107,8 @@
     $('tmSlider').oninput = e => setLevel(e.target.value);
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
-    $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
+    $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
+  $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
   $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
       state.gmHunt = { ...hn, on: want, tries: want ? 0 : hn.tries, found: null, err: null, stopped: !want, checking: want }; termRender();
       Promise.resolve(call({ action: 'geminiHunt', on: want, opts: { level, market: mk } }, 15000)).then(r => { if (want && r && !r.ok) { state.gmHunt = { on: false, err: r }; termRender(); } }); };
@@ -213,6 +215,7 @@
     const list = pairs().filter(p => mk === 'all' || (mk === 'otc') === p.otc);
     setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–'; $('vThr').textContent = thr(level);
+    { const lk = Date.now() / 1000 < lockUntil, on = LS('tm2Auto', '1') === '1'; $('tmAuto').textContent = on ? (lk ? '🔒 Авто-переход: вкл (пока идёт сделка — не прыгает)' : '🔀 Авто-переход на сигнал: вкл') : '⛔ Авто-переход: выкл (только кнопкой)'; }
     const hn = state.gmHunt || {}, fb = $('tmFind'); fb.textContent = hn.on ? '⏹ Остановить поиск' : '✨ Найти сигнал (Gemini)'; fb.classList.toggle('on', !!hn.on);
     // active AI signals come from the signal list itself (not from the hunt state): they survive a restart / a hunt reset and never vanish
     const nowS = Date.now() / 1000, act = (state.signals || []).filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && nowS < s.entryTime + (s.expiry || 120) + 150).slice(0, 3)
@@ -230,7 +233,7 @@
     const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
     const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude')), w = gm.w + cl.w, l = gm.l + cl.l, done = { length: w + l };
     setHtml($('tmStats'), `<div class="row3"><div><small>Плюсы</small><b class="num up">${w}</b></div><div><small>Минусы</small><b class="num dn">${l}</b></div><div><small>Винрейт</small><b class="num">${done.length ? Math.round(100 * w / done.length) + '%' : '–'}</b></div></div><div class="hint num" style="margin-top:8px;line-height:1.7">✨ Gemini: ${gm.w}+ / ${gm.l}− (${gm.p})<br>🧠 Claude: ${cl.w}+ / ${cl.l}− (${cl.p})</div>`);
-    { const ids = act.filter(a => { const sg = state.signals.find(s => s.id === a.id); return sg && sg.entryTime > nowS - 20; }).map(a => a.id); if (lastFoundKey === '') lastFoundKey = '|' + ids.join(','); const fresh = ids.filter(i => !lastFoundKey.split('|')[1].split(',').includes(i)); if (fresh.length) { lastFoundKey = '|' + ids.concat(lastFoundKey.split('|')[1].split(',')).join(','); const f = act.find(a => a.id === fresh[0]); pick(f.symbol); alertFound([f]); } } // the chart follows the found signal
+    { const ids = act.filter(a => { const sg = state.signals.find(s => s.id === a.id); return sg && sg.entryTime > nowS - 20; }).map(a => a.id); if (lastFoundKey === '') lastFoundKey = '|' + ids.join(','); const fresh = ids.filter(i => !lastFoundKey.split('|')[1].split(',').includes(i)); if (fresh.length) { lastFoundKey = '|' + ids.concat(lastFoundKey.split('|')[1].split(',')).join(','); const f = act.find(a => a.id === fresh[0]); if (LS('tm2Auto', '1') === '1' && Date.now() / 1000 > lockUntil) { pick(f.symbol); const sg = state.signals.find(s => s.id === f.id); lockUntil = sg ? sg.entryTime + (sg.expiry || 120) : 0; } alertFound([f]); } } // the chart follows the found signal
   }
   // sound + Windows notification the moment a signal is found (can be switched off in ⚙️); the window may be behind PocketOption, so it never depends on focus
   function alertFound(list) {
