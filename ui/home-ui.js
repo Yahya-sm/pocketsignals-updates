@@ -338,7 +338,7 @@
   });
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
-    el.hidden = view !== 'home' || !V || !V.n; blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
+    el.hidden = view !== 'home' || !V || !V.n || gmOnly(); blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
     const word = V.rel < 0.8 ? T('спокойный – цены двигаются меньше обычного', 'ruhig – weniger Bewegung als sonst', 'calm – less movement than usual') : V.rel > 1.25 ? T('активный – цены двигаются сильнее обычного', 'lebhaft – mehr Bewegung als sonst', 'active – more movement than usual') : T('обычный', 'normal', 'normal');
     const C = V.cfg || { n: 5, dir: true, setup: true, x: 1.5 };
     // thin pointed arrows (21.12.2026, user: no triangles)
