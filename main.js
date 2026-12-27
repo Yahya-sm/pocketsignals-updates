@@ -327,6 +327,7 @@ function createWindow() {
     skipTaskbar: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, title: 'PocketSignals',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
+  win.webContents.on('context-menu', (_e, p) => { if (p.isEditable || p.selectionText) Menu.buildFromTemplate([{ role: 'cut', label: 'Вырезать', enabled: p.isEditable }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить', enabled: p.isEditable }, { role: 'selectAll', label: 'Выделить всё' }]).popup(); });
   win.setAlwaysOnTop(true, 'screen-saver'); // stays above full-screen apps and browser windows too
   win.setVisibleOnAllWorkspaces(true);
   win.loadURL(`http://127.0.0.1:${port}/?desktop=1`);
@@ -455,7 +456,6 @@ function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.webContents.e
   });
   // 27.12.2026 (user: «копируется, но не вставляется»): the app has no menu, so Ctrl+V / right-click paste did not work in the fields.
   ipcMain.handle('clip-read', () => String(clipboard.readText() || '').slice(0, 2000));
-  win.webContents.on('context-menu', (_e, p) => { if (p.isEditable || p.selectionText) Menu.buildFromTemplate([{ role: 'cut', label: 'Вырезать', enabled: p.isEditable }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить', enabled: p.isEditable }, { role: 'selectAll', label: 'Выделить всё' }]).popup(); });
   ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
   ipcMain.on('version', e => { e.returnValue = app.getVersion(); });
   // The mini view reports the height its content needs.
