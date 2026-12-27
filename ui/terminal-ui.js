@@ -4,7 +4,8 @@
   if (!window.desktop || !window.desktop.termMode) return; // only in the PC app
   const T = (ru, de, en) => (LANG === 'de' ? de : LANG === 'en' ? en : ru);
   let on = false, mode = 'radar', sent = '';
-  try { mode = localStorage.getItem('tmMode') || 'radar'; } catch {}
+  let tmFilt = 'all';
+  try { mode = localStorage.getItem('tmMode') || 'strat'; if (mode === 'sigs') mode = 'strat'; tmFilt = localStorage.getItem('tmFilt') || 'all'; } catch {}
   let root = null;
   // ---- Gemini assistant (27.12.2026): the key is stored by the engine (never in the page); requests go through the engine ----
   let curSym = '', gmAuto = true, gmBusy = false, gmPause = 0, aiOpen = false, aiKeyOpen = false, chat = [], chatBusy = false, report = null, reportBusy = false;
@@ -34,8 +35,15 @@
       const gf = e.target.closest('[data-gmfind]');
       if (gf) { if (gmFind.busy) return; if (!hasKey()) { gmFind.res = { ok: false, error: 'no_key' }; termRender(); return; } gmFind = { busy: true, res: null }; termRender();
         Promise.resolve(call({ action: 'geminiFind' }, 60000)).then(r => { gmFind = { busy: false, res: r || { ok: false, error: 'net' } }; }).catch(() => { gmFind = { busy: false, res: { ok: false, error: 'net' } }; }).finally(termRender); return; }
+      const fl = e.target.closest('[data-filt]'); if (fl) { tmFilt = fl.dataset.filt; try { localStorage.setItem('tmFilt', tmFilt); } catch {} termRender(); return; }
       const m = e.target.closest('[data-tm]'); if (m) { mode = m.dataset.tm; try { localStorage.setItem('tmMode', mode); } catch {} termRender(); return; }
       const r = e.target.closest('[data-tsym]'); if (r) { curSym = r.dataset.tsym; call({ action: 'openPO', symbol: r.dataset.tsym, lang: LANG, note: r.dataset.tnote || '' }); }
+    });
+    root.addEventListener('change', e => {
+      const sw = e.target.closest('[data-sw]'), ad = e.target.closest('#tmAdd'); if (!sw && !ad) return;
+      const S = state.settings, set = new Set(S.strategies || []);
+      if (sw) { sw.checked ? set.add(sw.dataset.sw) : set.delete(sw.dataset.sw); } else { if (!ad.value) return; set.add(ad.value); tmFilt = ad.value; }
+      const list = [...set]; state.settings = { ...S, strategies: list }; call({ action: 'settings', patch: { strategies: list } }); termRender();
     });
     new ResizeObserver(dock).observe(root.querySelector('#tmSlot'));
     window.addEventListener('resize', () => setTimeout(dock, 60));
@@ -60,8 +68,11 @@
 
   const arrow = d => (d === 'up' || d === 'CALL') ? '<span class="tu">▲</span>' : (d === 'down' || d === 'PUT') ? '<span class="td">▼</span>' : '<span class="t0">–</span>';
 
+  const stratName = (key, o) => { const n = o || (state.settings && (state.settings.allStrategies || []).find(x => x.key === key) || {}).names; return (n && (n[LANG] || n.ru)) || (typeof n === 'string' ? n : '') || key; };
+  const sigStrat = s => s.strategy || '?';
+  function statBy(key) { const d = state.signals.filter(s => (s.result === 'WIN' || s.result === 'LOSS') && (key === 'all' || sigStrat(s) === key)); const w = d.filter(s => s.result === 'WIN').length; return { n: d.length, w, p: d.length ? Math.round(100 * w / d.length) : null }; }
   function leftHtml() {
-    const seg = `<button data-tm="radar" class="${mode === 'radar' ? 'on' : ''}">${T('Радар', 'Radar', 'Radar')}</button><button data-tm="sigs" class="${mode === 'sigs' ? 'on' : ''}">${T('Сигналы', 'Signale', 'Signals')}</button>`;
+    const seg = `<button data-tm="strat" class="${mode === 'strat' ? 'on' : ''}">${T('Стратегии', 'Strategien', 'Strategies')}</button><button data-tm="radar" class="${mode === 'radar' ? 'on' : ''}">${T('Радар', 'Radar', 'Radar')}</button>`;
     let rows = '';
     if (mode === 'radar') {
       const R = state.radar || {};
@@ -73,7 +84,12 @@
         }).join('') || `<div class="tmempty">${T('Подходящих пар сейчас нет', 'Keine passenden Paare', 'No matching pairs now')}</div>`;
       }
     } else {
-      rows = state.signals.filter(s => !s.result).slice(0, 30).map(s => `<button class="tmrow" data-tsym="${esc(s.symbol)}"><span><b>${esc(s.name || s.symbol)}</b><small>${esc(s.strategyName && (s.strategyName[LANG] || s.strategyName.ru) || s.strategy || '')}</small></span>${arrow(s.dir)}</button>`).join('') || `<div class="tmempty">${T('Открытых сигналов нет', 'Keine offenen Signale', 'No open signals')}</div>`;
+      const S = state.settings || {}, on = S.strategies || [], open = state.signals.filter(s => !s.result);
+      const row = (key, name, checked, canToggle) => { const st = statBy(key), n = key === 'all' ? open.length : open.filter(s => sigStrat(s) === key).length;
+        return `<div class="tmsr ${tmFilt === key ? 'sel' : ''}">${canToggle ? `<input type="checkbox" data-sw="${esc(key)}" ${checked ? 'checked' : ''} title="Включить или выключить стратегию">` : '<span class="tmsp"></span>'}<button data-filt="${esc(key)}"><b>${esc(name)}</b><small>${n} ${T('откр.', 'offen', 'open')} · ${st.n ? st.p + ' % (' + st.n + ')' : T('нет итогов', 'keine Daten', 'no results')}</small></button></div>`; };
+      rows = row('all', T('Все стратегии', 'Alle', 'All strategies'), true, false) + on.map(k => row(k, stratName(k), true, true)).join('') + row('n_gemini', '✨ Gemini', true, false);
+      const rest = (S.allStrategies || []).filter(x => !on.includes(x.key));
+      if (rest.length) rows += `<select id="tmAdd"><option value="">+ ${T('Включить стратегию…', 'Strategie einschalten…', 'Turn on a strategy…')}</option>${rest.map(x => `<option value="${esc(x.key)}">${esc(stratName(x.key, x.names))}</option>`).join('')}</select>`;
     }
     return { seg, rows };
   }
@@ -155,10 +171,12 @@
     setHtml(root.querySelector('#tmGm'), gmFindHtml()); setHtml(root.querySelector('#tmSeg'), L.seg); setHtml(root.querySelector('#tmList'), L.rows);
     const st = state.stats || {}, losses = (st.total || 0) - (st.wins || 0);
     setHtml(root.querySelector('#tmStats'), `<div class="tmst"><div><small>${T('Плюсы', 'Gewinne', 'Wins')}</small><b class="tu">${st.wins || 0}</b></div><div><small>${T('Минусы', 'Verluste', 'Losses')}</small><b class="td">${losses}</b></div><div><small>${T('Винрейт', 'Quote', 'Win rate')}</small><b>${st.rate == null ? '–' : st.rate + '%'}</b></div></div>`);
-    const open = state.signals.filter(s => !s.result).slice(0, 6);
-    setHtml(root.querySelector('#tmSigs'), `<div class="tmh">${T('Открытые сигналы', 'Offene Signale', 'Open signals')}</div>` + (open.map(s => `<button class="tmsig" data-tsym="${esc(s.symbol)}"><b>${esc(s.name || s.symbol)}</b> ${arrow(s.dir)}<small>${esc(s.strategyName && (s.strategyName[LANG] || s.strategyName.ru) || s.strategy || '')} · ${typeof fmtExp === 'function' ? fmtExp(s.expiry) : (s.expiry || '')}</small>${hintHtml(s.id)}</button>`).join('') || `<div class="tmempty">${T('Сигналов нет', 'Keine Signale', 'No signals')}</div>`));
-    const done = state.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 10);
-    setHtml(root.querySelector('#tmDone'), `<div class="tmh">${T('Последние результаты', 'Letzte Ergebnisse', 'Recent results')}</div>` + done.map(s => `<div class="tmdn"><span>${esc(s.name || s.symbol)} ${arrow(s.dir)}</span><span>${s.result === 'WIN' ? '✅' : '❌'}</span></div>`).join(''));
+    const f = s => tmFilt === 'all' || sigStrat(s) === tmFilt, fname = tmFilt === 'all' ? T('все стратегии', 'alle', 'all strategies') : (tmFilt === 'n_gemini' ? '✨ Gemini' : stratName(tmFilt));
+    const open = state.signals.filter(s => !s.result && f(s)).slice(0, 8);
+    setHtml(root.querySelector('#tmSigs'), `<div class="tmh">${T('Открытые сигналы', 'Offene Signale', 'Open signals')} · ${esc(fname)}</div>` + (open.map(s => `<button class="tmsig" data-tsym="${esc(s.symbol)}"><b>${esc(s.name || s.symbol)}</b> ${arrow(s.dir)}<small>${esc(s.strategyName && (s.strategyName[LANG] || s.strategyName.ru) || s.strategy || '')} · ${typeof fmtExp === 'function' ? fmtExp(s.expiry) : (s.expiry || '')}</small>${hintHtml(s.id)}</button>`).join('') || `<div class="tmempty">${T('Сигналов нет', 'Keine Signale', 'No signals')}</div>`));
+    const done = state.signals.filter(s => (s.result === 'WIN' || s.result === 'LOSS') && f(s)).slice(0, 10);
+    const keys = [...new Set(state.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').map(sigStrat))].map(k => ({ k, ...statBy(k) })).sort((a, b) => b.n - a.n).slice(0, 8);
+    setHtml(root.querySelector('#tmDone'), `<div class="tmh">${T('По стратегиям', 'Nach Strategie', 'By strategy')}</div>` + (keys.map(x => `<div class="tmdn"><span>${esc(x.k === 'n_gemini' ? '✨ Gemini' : stratName(x.k))}</span><span>${x.p} % (${x.n})</span></div>`).join('') || `<div class="tmempty">${T('Итогов пока нет', 'Noch keine', 'No results yet')}</div>`) + `<div class="tmh">${T('Последние результаты', 'Letzte Ergebnisse', 'Recent results')} · ${esc(fname)}</div>` + done.map(s => `<div class="tmdn"><span>${esc(s.name || s.symbol)} ${arrow(s.dir)}</span><span>${s.result === 'WIN' ? '✅' : '❌'}</span></div>`).join(''));
   }
   window.termRender = termRender;
 

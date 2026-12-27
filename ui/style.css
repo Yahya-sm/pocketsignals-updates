@@ -1323,3 +1323,9 @@ body.termon #aiBtn { display: inline-block; }
 #tmGm { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .gmfind { width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid #3b5bdb; background: #1d2a55; color: #fff; font-weight: 600; cursor: pointer; } .gmfind[disabled] { opacity: .6; cursor: wait; }
 .gmres { background: #1a2233; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; } .gmres small, .gmst small { color: var(--muted, #8b949e); font-size: 11px; }
+
+/* 27.12.2026 Terminal: strategy selector */
+.tmsr { display: flex; align-items: center; gap: 6px; border-radius: 8px; border: 1px solid transparent; margin-bottom: 4px; } .tmsr.sel { background: #1a2233; border-color: #1b8f7a; }
+.tmsr button { flex: 1; text-align: left; background: transparent; border: 0; color: inherit; padding: 6px 4px; cursor: pointer; } .tmsr button b { display: block; font-size: 13px; } .tmsr button small { color: var(--muted, #8b949e); font-size: 11px; }
+.tmsr input[type=checkbox], .tmsp { width: 16px; margin-left: 6px; flex: none; }
+#tmAdd { width: 100%; margin-top: 6px; background: #0b0f18; color: #e6edf3; border: 1px solid var(--line, #243049); border-radius: 8px; padding: 7px; }
