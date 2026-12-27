@@ -14,6 +14,8 @@
 #tm2 input{-webkit-app-region:no-drag}
 #tmTop{height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 12px;-webkit-app-region:drag}
 #tmTop .brand{display:flex;align-items:center;gap:10px;min-width:300px}
+#tmTop .dep{display:flex;flex-direction:column;line-height:1.15;padding-left:10px;border-left:1px solid var(--line);font-variant-numeric:tabular-nums}
+#tmTop .dep b{font-size:15px;font-family:"Cascadia Mono",Consolas,monospace}#tmTop .dep small{font-size:11px;color:var(--tx2)}
 #tmTop .tick{font-weight:700}
 #tmTop .pay{background:rgba(0,230,118,.15);color:var(--up);border-radius:6px;padding:2px 8px;font-size:12px}
 #tmBal{flex:1;display:flex;align-items:center;gap:12px;justify-content:center}
@@ -81,7 +83,7 @@
     root = document.createElement('div'); root.id = 'tm2'; root.hidden = true;
     root.innerHTML = `
 <div id="tmTop" class="panel">
-  <div class="brand"><b>PocketSignals</b><span class="tick" id="tmTk">–</span><span class="pay num" id="tmPy">–</span></div>
+  <div class="brand"><b>PocketSignals</b><span class="tick" id="tmTk">–</span><span class="pay num" id="tmPy">–</span><span class="dep" id="tmDep"></span></div>
   <div id="tmBal"><span class="hint">Баланс</span><span class="hint">Частота</span><input id="tmSlider" type="range" min="1" max="10" value="${level}"><span class="hint">Точность</span><span id="tmBalLbl" class="num"></span></div>
   <div class="seg" id="tmMk"><button data-m="all">Все</button><button data-m="real">Реал</button><button data-m="otc">OTC</button></div>
   <button class="ai" id="tmAiBtn">✨ AI Чат</button><button id="tmGear" title="Настройки">⚙️</button>
@@ -183,6 +185,11 @@
     const $ = id => root.querySelector('#' + id), c = cur();
     if (!sel && c) sel = c.symbol;
     $('tmTk').textContent = c ? c.name : '–'; $('tmPy').textContent = c ? c.payout + '%' : '–';
+    // deposit tile as in the old program: deposit (settings.deposit, default 1000) + net of the user's own trades; today / total
+    try { const dep = Number(state.settings && state.settings.deposit) || 1000, tr = (state.signals || []).filter(s => s.mine && s.trade && typeof tradeNet === 'function' && tradeNet(s) != null);
+      const d0 = new Date(); d0.setHours(0, 0, 0, 0); const all = tr.reduce((a, s) => a + tradeNet(s), 0), td = tr.filter(s => (s.trade.at || s.entryTime) * 1000 >= d0.getTime()).reduce((a, s) => a + tradeNet(s), 0);
+      const col = v => v > 0 ? 'var(--up)' : v < 0 ? 'var(--dn)' : 'inherit', sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+      setHtml($('tmDep'), `<b style="color:${col(all)}">${(dep + all).toFixed(2)} Fr.</b><small>сегодня <span style="color:${col(td)}">${sg(td)}</span> · всего <span style="color:${col(all)}">${sg(all)}</span></small>`); } catch {}
     $('tmBalLbl').textContent = `${level} · ${lblOf(level)}`;
     [...$('tmMk').children].forEach(b => b.classList.toggle('on', b.dataset.m === mk));
     const list = pairs().filter(p => mk === 'all' || (mk === 'otc') === p.otc);
