@@ -1823,7 +1823,7 @@ class Engine extends EventEmitter {
         properties: { symbol: { type: 'string' }, direction: { type: 'string', enum: ['CALL', 'PUT'] }, confidence: { type: 'integer' }, expiry_min: { type: 'integer' }, market_type: { type: 'string' }, reason: { type: 'string' } } } } } };
       const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(60000),
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 4000, fallbacks: 'default', system, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content: user }] }) });
+        body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 4000, fallbacks: 'default', system, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content: user }] }) });
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) return { ok: false, error: 'bad_key' };
       if (res.status === 429) return { ok: false, error: 'limit' };
