@@ -869,7 +869,7 @@ function soldAlerts(SD) {
   keys.forEach(k => soldSeen.add(k)); if (soldSeen.size > 3000) soldSeen = new Set(keys);
   if (!fresh.length || (window.psModOn && !window.psModOn('sold'))) return;
   const p = fresh[0];
-  if (state.settings.auto_po) autoOpenPair(p.symbol, `${p.dir === 'up' ? '▲' : '▼'} ${LANG === 'ru' ? p.ru : p.en}`, p.dir === 'up'); // the one general switch, no own button
+  if (state.settings.auto_po || state.settings.sold_auto) autoOpenPair(p.symbol, `${p.dir === 'up' ? '▲' : '▼'} ${LANG === 'ru' ? p.ru : p.en}`, p.dir === 'up'); // general switch (all) or the own ⇄ of this strategy
   if (!SD.alert || isFocusMuted()) return;
   ringAlert(`${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`, `${LANG === 'ru' ? p.ru : p.en}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, p, SD.sound || 'bell');
 }
@@ -884,7 +884,7 @@ function bigAlerts(BD) {
   keys.forEach(k => bigSeen.add(k)); if (bigSeen.size > 3000) bigSeen = new Set(keys);
   if (!fresh.length || (window.psModOn && !window.psModOn('bigc'))) return;
   const p = fresh[0], name = LANG === 'ru' ? p.ru : p.en;
-  if (state.settings.auto_po) autoOpenPair(p.symbol, `${p.dir === 'up' ? '▲' : '▼'} ${name}`, p.dir === 'up');
+  if (state.settings.auto_po || state.settings.big_auto) autoOpenPair(p.symbol, `${p.dir === 'up' ? '▲' : '▼'} ${name}`, p.dir === 'up');
   if (!BD.alert || isFocusMuted()) return;
   ringAlert(`${p.name} ${p.dir === 'up' ? '▲ CALL' : '▼ PUT'}`, `${name}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''}`, p, 'bell');
 }
@@ -1484,7 +1484,7 @@ function onSignal(s) {
   else if (window.Notification && Notification.permission === 'granted' && document.hidden)
     new Notification(`${s.dir} ${s.name}`, { body, icon: 'icon.png' });
   // Auto switch PocketOption to the newest signal (at most once every 10 s).
-  if (state && state.settings.auto_po && !autoPaused && (isDesktop || isAndroid) && Date.now() - lastAuto > 10000) { lastAuto = Date.now(); setTimeout(() => openPO(s.id, undefined, true), 300); }
+  if (state && (state.settings.auto_po || (state.settings.strat_auto || []).includes(s.strategy)) && !autoPaused && (isDesktop || isAndroid) && Date.now() - lastAuto > 10000) { lastAuto = Date.now(); setTimeout(() => openPO(s.id, undefined, true), 300); }
 }
 document.addEventListener('click', () => { if (!isAndroid && window.Notification && Notification.permission === 'default') Notification.requestPermission(); }, { once: true });
 // Phone: a double tap on an empty spot of the signals page goes back to PocketOption (user, 08.11.2026; the PocketOption tab

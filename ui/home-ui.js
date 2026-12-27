@@ -65,6 +65,17 @@
     try { toast(T('Настройки по умолчанию включены', 'Standard wiederhergestellt', 'Defaults restored')); } catch {}
   }, true);
 
+  // 27.12.2026 (user): every strategy has its own ⇄ – the PocketOption chart switches only on signals of the strategies where it is on
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-hauto]'); if (!b || !state) return; e.preventDefault(); e.stopImmediatePropagation();
+    const k = b.dataset.hauto, S0 = state.settings || (state.settings = {}); let patch;
+    if (k === 'sold') { S0.sold_auto = !S0.sold_auto; patch = { sold_auto: S0.sold_auto }; }
+    else if (k === 'bigc') { S0.big_auto = !S0.big_auto; patch = { big_auto: S0.big_auto }; }
+    else { const n = k.slice(6), set = new Set(S0.strat_auto || []); if (set.has(n)) set.delete(n); else set.add(n); S0.strat_auto = [...set]; patch = { strat_auto: S0.strat_auto }; }
+    call({ action: 'settings', patch });
+    if (typeof toast === 'function') toast(T('Автопереключение графика', 'Auto-Wechsel', 'Auto chart switch') + ': ' + ((k === 'sold' ? S0.sold_auto : k === 'bigc' ? S0.big_auto : (S0.strat_auto || []).includes(k.slice(6))) ? T('вкл', 'an', 'on') : T('выкл', 'aus', 'off')));
+    renderBar();
+  }, true);
   // 10.12.2026 (user): every strategy can also be removed from the main screen (✕ on a switched-off card) and brought back.
   let gone = []; try { gone = JSON.parse(localStorage.getItem('psGone') || '[]'); } catch {}
   let goneOpen = false; // 17.12.2026 (user): the removed list is folded away
@@ -331,6 +342,7 @@
     const real = state && state.lab && state.lab.account === 'REAL';
     setHtml(el, `<button type="button" class="mback" data-hhome="1" aria-label="${T('Назад', 'Zurück', 'Back')}">←</button><b>${esc(nameOf(mod))}</b>
       ${mod.startsWith('strat:') || mod === 'stairs' || mod === 'sold' || mod === 'bigc' ? (() => { const on = mod === 'bigc' ? !!(state.patRadar && state.patRadar.bigc && state.patRadar.bigc.on) : mod === 'sold' ? !!(state.patRadar && state.patRadar.sold && state.patRadar.sold.on) : mod === 'stairs' ? !!(state.screener && state.screener.stairsOn) : (state.settings.strategies || []).includes(mod.slice(6)); return `<button type="button" class="hpwr${on ? ' on' : ''}" data-hpwr="${esc(mod)}" title="${pwrTip(on)}">⏻</button>`; })() : ''}
+      ${mod.startsWith('strat:') || mod === 'sold' || mod === 'bigc' ? (() => { const S0 = state.settings || {}, on = !!S0.auto_po || (mod === 'sold' ? !!S0.sold_auto : mod === 'bigc' ? !!S0.big_auto : (S0.strat_auto || []).includes(mod.slice(6))); return `<button type="button" class="mauto${on ? ' on' : ''}" data-hauto="${esc(mod)}" title="${T('Переключать график PocketOption на сигнал только этой стратегии', 'PocketOption nur bei Signalen dieser Strategie umschalten', 'Switch the PocketOption chart only on signals of this strategy')}${S0.auto_po ? ' (' + T('сейчас включено для всех в «Общие»', 'gerade für alle an', 'currently on for all in General') + ')' : ''}">⇄</button>`; })() : ''}
       ${mod.startsWith('strat:') ? `<button type="button" class="mgear${window.stratSetIsOpen && window.stratSetIsOpen() ? ' on' : ''}" data-hset="1" title="${T('Настройки стратегии', 'Strategie-Einstellungen', 'Strategy settings')}">⚙</button>` : ''}
       <div class="seg acct mini"><button data-acct="DEMO" class="${!real ? 'on' : ''}">${t('acct_demo')}</button><button data-acct="REAL" class="${real ? 'on real' : ''}">${t('acct_real')}</button></div>
       ${mod === 'fav' || mod === 'ml' || mod === 'obs' ? '' : `<button type="button" class="mdef" data-hdef="${esc(mod)}">↺ ${T('По умолчанию — больше сигналов', 'Standard – mehr Signale', 'Defaults – more signals')}</button>`}`);
