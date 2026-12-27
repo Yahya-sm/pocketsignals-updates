@@ -64,11 +64,11 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };
-      case 'gmLevel': return fromDesktop ? engine.setGmLevel(msg.level, !!msg.manual) : { ok: false, error: 'desktop' };
-      case 'gmAuto': return fromDesktop ? engine.setGmAuto(!!msg.on) : { ok: false, error: 'desktop' };
-      case 'aiStatsReset': return fromDesktop ? engine.aiStatsReset() : { ok: false, error: 'desktop' };
+      case 'gmLevel': return engine.setGmLevel(msg.level, !!msg.manual); // no key involved: a phone/browser on the LAN may use these
+      case 'gmAuto': return engine.setGmAuto(!!msg.on);
+      case 'aiStatsReset': return engine.aiStatsReset();
       case 'geminiKey': return fromDesktop ? engine.setGeminiKey(msg.key) : { ok: false, error: 'desktop' };
-      case 'geminiHunt': return fromDesktop ? engine.geminiHunt(!!msg.on, msg.opts) : { ok: false, error: 'desktop' };
+      case 'geminiHunt': return engine.geminiHunt(!!msg.on, msg.opts); // the key itself stays desktop-only (geminiKey), the search only uses it
       case 'geminiFind': return fromDesktop ? engine.geminiFind() : { ok: false, error: 'desktop' };
       case 'gemini': return fromDesktop ? engine.geminiAsk(msg) : { ok: false, error: 'desktop' };
       case 'claudeKey': return fromDesktop ? engine.setClaudeKey(msg.key) : { ok: false, error: 'desktop' };

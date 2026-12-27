@@ -304,7 +304,7 @@
   function renderGm() {
     const el = document.getElementById('gmBox'); if (!el) return;
     const on = view === 'mod' && mod === 'gm'; el.hidden = !on; if (!on || !state) return;
-    if (el.contains(document.activeElement) && document.activeElement.type === 'range') return; // do not rebuild while the slider is dragged
+    if (el.contains(document.activeElement) && ['range', 'password', 'text'].includes(document.activeElement.type)) return; // do not rebuild while the slider is dragged
     if (state && state.gmAuto && state.gmLevel) { try { localStorage.setItem('tm2Level', String(state.gmLevel)); } catch {} }
     const H = state.gmHunt || {}, tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, lvl = state.gmAuto && state.gmLevel ? state.gmLevel : gmLvl(), now = Date.now() / 1000;
     // a NEW signal opens its pair on the chart (not while another AI signal is still running – no jumping during a trade)
@@ -318,6 +318,7 @@
       return `<div class="mlres ${up ? 'up' : 'dn'}" data-gmopen="${esc(x.symbol)}" data-gmdir="${x.dir}"><span>${esc(x.name)} ${up ? '▲ CALL' : '▼ PUT'} · ${x.strategy === 'n_claude' ? '🧠' : '✨'} ${x.gmConf || x.strength || ''}% · ${Math.round((x.expiry || 60) / 60)} ${T('мин', 'Min', 'min')}</span><span class="gmnum">${num}</span></div>`; }).join('');
     const st = H.on ? `<small>🔎 ${H.checking ? T('Сканирую пары…', 'Scanne…', 'Scanning…') : (H.sieve && !H.sieve.passed) ? T('Рынок в шуме', 'Markt verrauscht', 'Noisy market') : T('Сигнала пока нет', 'Noch kein Signal', 'No signal yet')} · ${T('попытка', 'Versuch', 'try')} ${H.tries || 1}${H.nextAt ? ' · ' + Math.max(0, Math.round((H.nextAt - Date.now()) / 1000)) + ' s' : ''}${H.sieve ? ' · ' + T('сито', 'Sieb', 'sieve') + ' ' + H.sieve.passed + '/' + H.sieve.checked : ''}</small>` : H.err ? `<small>⚠ ${esc((H.err.error === 'no_key' ? T('Нет ключа Gemini: введите его в Терминале (⚙️)', 'Kein Gemini-Key: im Terminal (⚙️) eintragen', 'No Gemini key: enter it in the Terminal (⚙️)') : H.err.error === 'bad_key' ? T('Ключ отклонён', 'Key abgelehnt', 'Key rejected') : H.err.error === 'limit' ? T('Лимит Google', 'Google-Limit', 'Google limit') : (H.err.error || '') + ' ' + (H.err.detail || '')))}</small>` : '';
     setHtml(el, `<div class="mlb"><details data-spoil="gm" open><summary><b>✨ Gemini</b>${H.on ? ' …' : ''}</summary>
+      ${state.geminiKeySet ? '' : `<div class="mlrow"><input type="password" id="gmKeyIn" placeholder="${T('Ключ Gemini (хранится только на этом устройстве)', 'Gemini-Key (bleibt auf diesem Gerät)', 'Gemini key (stays on this device)')}" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="chip mini" data-gmkey="1">${T('Сохранить', 'Speichern', 'Save')}</button></div>`}
       <div class="mlrow"><button type="button" class="chip${H.on ? ' active' : ''}" data-gmgo="1">${H.on ? T('⏹ Остановить поиск', 'Stopp', 'Stop') : T('✨ Найти сигнал', 'Signal suchen', 'Find signal')}</button></div>
       <div class="mlrow"><input type="range" min="1" max="10" value="${lvl}" data-gmlvl="1" style="flex:1"><button type="button" class="chip mini" data-gmreset5="1" title="5">${lvl} • ${gmLbl(lvl)}</button><button type="button" class="chip mini${state.gmAuto ? ' active' : ''}" data-gmauto="1" title="${T('Сам двигает ползунок 2–8; когда сигналов нет, ослабляет', 'Bewegt den Regler 2–8 selbst', 'Moves the slider 2–8 itself; relaxes when nothing is found')}">⚡ ${T('Автобаланс', 'Autobalance', 'Auto balance')}</button></div>
       ${st}${rows}
@@ -328,10 +329,11 @@
   }
   document.addEventListener('input', e => { const r = e.target.closest && e.target.closest('[data-gmlvl]'); if (!r) return; try { localStorage.setItem('tm2Level', r.value); } catch {} call({ action: 'gmLevel', level: +r.value, manual: true }); const b = r.parentNode.querySelector('[data-gmreset5]'); if (b) b.textContent = r.value + ' • ' + gmLbl(+r.value); });
   document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('#gmBox [data-gmgo],#gmBox [data-gmopen],#gmBox [data-gmreset],#gmBox [data-gmreset5],#gmBox [data-gmauto]'); if (!b) return;
+    const b = e.target.closest && e.target.closest('#gmBox [data-gmgo],#gmBox [data-gmopen],#gmBox [data-gmreset],#gmBox [data-gmreset5],#gmBox [data-gmauto],#gmBox [data-gmkey]'); if (!b) return;
     if (b.dataset.gmgo) { const want = !(state.gmHunt && state.gmHunt.on); state.gmHunt = { ...(state.gmHunt || {}), on: want, tries: 0, found: null, err: null, checking: want }; call({ action: 'geminiHunt', on: want, opts: { level: gmLvl(), market: 'all' } }); }
     else if (b.dataset.gmopen) { if (window.scrOpenPair) window.scrOpenPair(b.dataset.gmopen, { dir: b.dataset.gmdir, note: '✨ Gemini', sec: 0 }); }
     else if (b.dataset.gmreset5) { try { localStorage.setItem('tm2Level', '5'); } catch {} call({ action: 'gmLevel', level: 5, manual: true }); }
+    else if (b.dataset.gmkey) { const i = document.getElementById('gmKeyIn'), v = i && i.value.trim(); if (v) { i.value = ''; call({ action: 'geminiKey', key: v }); } }
     else if (b.dataset.gmauto) { const want = !(state && state.gmAuto); state.gmAuto = want; call({ action: 'gmAuto', on: want }); }
     else if (b.dataset.gmreset) { call({ action: 'aiStatsReset' }); }
     renderGm();
