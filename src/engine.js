@@ -1816,6 +1816,8 @@ class Engine extends EventEmitter {
     if (pos >= 1 - edge && rs >= 100 - lo) return { ok: true, setup: 'OTC_REVERSION', dir: 'PUT', why: 'выше границы Bollinger, RSI в экстремуме' };
     return { ok: false, why: 'нет выхода к зоне входа' };
   }
+  // Entry = start of the next minute that is at least 15 s away, so the user has time to see the signal (28.12.2026: entry used to be ~6 s in the PAST).
+  _gmEntry() { const n = Date.now() / 1000; let e = (Math.floor(n / 60) + 1) * 60; if (e - n < 15) e += 60; return e; }
   async _claudeJson(system, user) {
     const key = this.config.claudeKey; if (!key) return { ok: false, error: 'no_key' };
     try {
@@ -1868,7 +1870,7 @@ class Engine extends EventEmitter {
           if (!p || !data.some(d => d.symbol === p.symbol) || (p.direction !== 'CALL' && p.direction !== 'PUT') || !(conf > 0)) continue;
           if (conf < thr) { dropped++; continue; }
           const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const before = this.signals.length, strat = model === 'claude' ? 'n_claude' : 'n_gemini', tag = Date.now();
-          this._emitSignal({ asset: p.symbol, strategy: strat, dir: p.direction === 'CALL' ? 1 : -1, tf: 'M1', strength: conf, expiry: exp * 60, candle: c[c.length - 1], reason: `${p.market_type || ''}: ${String(p.reason || '').slice(0, 140)}`, bar: model[0] + tag, whyKey: model[0] + tag });
+          this._emitSignal({ asset: p.symbol, strategy: strat, dir: p.direction === 'CALL' ? 1 : -1, tf: 'M1', strength: conf, expiry: exp * 60, entry: this._gmEntry(), candle: c[c.length - 1], reason: `${p.market_type || ''}: ${String(p.reason || '').slice(0, 140)}`, bar: model[0] + tag, whyKey: model[0] + tag });
           if (this.signals.length > before) { this.signals[0].pattern = String(p.market_type || '?'); this.signals[0].gmConf = conf; this.signals[0].aiModel = model; made.push({ id: this.signals[0].id, model, symbol: p.symbol, name: this.signals[0].name, dir: p.direction, confidence: conf, expiry_min: exp, market_type: String(p.market_type || ''), reason: String(p.reason || ''), created: Date.now() }); }
         }
       }
