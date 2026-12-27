@@ -46,7 +46,7 @@
 #tmSt{padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
 #tm2 .big{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
-#tm2 .big{gap:4px;padding:8px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;font-size:12px}#tm2 .cnt{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-top:2px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
+#tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;font-size:12px}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
 #tm2 .dir{font-size:16px;font-weight:800}#tm2 .up{color:var(--up)}#tm2 .dn{color:var(--dn)}
 #tm2 .tags{display:flex;flex-wrap:wrap;gap:6px}#tm2 .tag2{background:#10151d;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--tx2)}
 #tm2 .bar{height:6px;border-radius:3px;background:#10151d;overflow:hidden}#tm2 .bar i{display:block;height:100%;background:var(--up)}
@@ -193,11 +193,9 @@
       else if (a > -12) { line = `<div class="cnt" style="color:${col}">ВХОДИТЕ СЕЙЧАС ${up ? '▲' : '▼'} · ещё ${Math.max(0, b)} с</div>`; frame = `border-color:${col};box-shadow:0 0 18px ${up ? 'rgba(0,230,118,.5)' : 'rgba(255,82,82,.5)'}`; }
       else line = `<div style="display:flex;justify-content:space-between"><span class="hint">До конца экспирации</span><b class="num">${Math.max(0, b)} с</b></div>`;
     }
-    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="Нажмите, чтобы открыть пару на графике" style="cursor:pointer;${missed ? 'opacity:.6;' : ''}${frame}">
-<div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span></div>
-<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span><span class="hint">${esc(p.market_type || '')}</span></div>${line}
-<div class="hint sgr">${esc(p.reason || '')}</div>
-<button class="gobtn" data-go="${esc(p.symbol)}">→ Открыть ${esc(p.name || p.symbol)}</button></div>`;
+    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc(p.reason || '')} (нажмите, чтобы открыть пару)" style="cursor:pointer;${missed ? 'opacity:.6;' : ''}${frame}">
+<div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span><button class="gobtn" data-go="${esc(p.symbol)}">→</button></div>
+<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span></div>${line}</div>`;
   }
 
   function termRender() {
@@ -230,9 +228,12 @@
     else if (hn.stopped) body = `<div class="empty">Поиск остановлен (попыток: ${hn.tries || 0}).</div>`;
     else body = `<div class="empty">Нажмите «Найти сигнал», чтобы просканировать ${list.filter(p => p.fresh).length || pairs().filter(p => p.fresh).length} пар</div>`;
     setHtml($('tmSigBody'), body);
+    // BIG numbers = the user's OWN trades (seen in PocketOption); below = automatic virtual trades of the program per AI model
+    const mineT = state.signals.filter(s => s.mine && s.trade && (s.trade.result === 'WIN' || s.trade.result === 'LOSS') && (s.trade.at || s.entryTime) * 1000 >= sessStart), mw = mineT.filter(s => s.trade.result === 'WIN').length, ml = mineT.length - mw;
     const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
-    const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude')), w = gm.w + cl.w, l = gm.l + cl.l, done = { length: w + l };
-    setHtml($('tmStats'), `<div class="row3"><div><small>Плюсы</small><b class="num up">${w}</b></div><div><small>Минусы</small><b class="num dn">${l}</b></div><div><small>Винрейт</small><b class="num">${done.length ? Math.round(100 * w / done.length) + '%' : '–'}</b></div></div><div class="hint num" style="margin-top:8px;line-height:1.7">✨ Gemini: ${gm.w}+ / ${gm.l}− (${gm.p})<br>🧠 Claude: ${cl.w}+ / ${cl.l}− (${cl.p})</div>`);
+    const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude'));
+    const rowA = (n, x) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><span><b class="up">${x.w}+</b> / <b class="dn">${x.l}−</b> · ${x.p}</span></div>`;
+    setHtml($('tmStats'), `<div class="hint" style="margin-bottom:4px">Мои сделки</div><div class="row3"><div><small>Плюсы</small><b class="num up">${mw}</b></div><div><small>Минусы</small><b class="num dn">${ml}</b></div><div><small>Винрейт</small><b class="num">${mineT.length ? Math.round(100 * mw / mineT.length) + '%' : '–'}</b></div></div><div class="hint" style="margin:10px 0 4px">Автоматические сделки программы (виртуальные)</div><div class="num" style="line-height:1.7;font-size:13px">${rowA('✨ Gemini', gm)}${rowA('🧠 Claude', cl)}</div>`);
     { const ids = act.filter(a => { const sg = state.signals.find(s => s.id === a.id); return sg && sg.entryTime > nowS - 20; }).map(a => a.id); if (lastFoundKey === '') lastFoundKey = '|' + ids.join(','); const fresh = ids.filter(i => !lastFoundKey.split('|')[1].split(',').includes(i)); if (fresh.length) { lastFoundKey = '|' + ids.concat(lastFoundKey.split('|')[1].split(',')).join(','); const f = act.find(a => a.id === fresh[0]); if (LS('tm2Auto', '1') === '1' && Date.now() / 1000 > lockUntil) { pick(f.symbol); const sg = state.signals.find(s => s.id === f.id); lockUntil = sg ? sg.entryTime + (sg.expiry || 120) : 0; } alertFound([f]); } } // the chart follows the found signal
   }
   // sound + Windows notification the moment a signal is found (can be switched off in ⚙️); the window may be behind PocketOption, so it never depends on focus
