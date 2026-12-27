@@ -87,7 +87,7 @@
       ? `<div class="aik"><small>✓ Ключ Gemini сохранён на этом ПК.</small> <a href="#" data-ai="keychg">сменить</a></div>`
       : '';
     const keyForm = (!hasKey() || aiKeyOpen)
-      ? `<div class="aikf"><input id="aiKey" type="password" autocomplete="off" placeholder="API Key Gemini"><button data-ai="keysave">Сохранить</button><small>Ключ берётся на <a href="#" data-ai="keylink">aistudio.google.com/app/apikey</a>. Он хранится только на этом ПК. Данные пары (свечи, индикаторы) уходят в Google при каждом запросе.</small></div>` : '';
+      ? `<div class="aikf"><input id="aiKey" type="password" autocomplete="off" placeholder="API Key Gemini"><button data-ai="keypaste">Вставить</button><button data-ai="keysave">Сохранить</button><small>Ключ берётся на <a href="#" data-ai="keylink">aistudio.google.com/app/apikey</a>. Он хранится только на этом ПК. Данные пары (свечи, индикаторы) уходят в Google при каждом запросе.</small></div>` : '';
     const bubbles = chat.map(m => `<div class="aib ${m.me ? 'me' : ''}">${esc(m.text)}</div>`).join('') + (chatBusy ? '<div class="aib">✨ печатает…</div>' : '');
     return `<div class="aih"><b>✨ AI-ассистент</b><button data-ai="close">✕</button></div>${key}${keyForm}
       <label class="aiauto"><input type="checkbox" data-ai="auto" ${gmAuto ? 'checked' : ''}> Авто-подсказки на каждом сигнале</label>
@@ -121,6 +121,7 @@
       const k = b.dataset.ai;
       if (k === 'close') { aiOpen = false; aiDraw(); }
       else if (k === 'keychg') { aiKeyOpen = true; aiDraw(true); }
+      else if (k === 'keypaste') { const i = document.getElementById('aiKey'); if (i) { i.focus(); await paste(i); } }
       else if (k === 'keylink') { window.desktop.openExternal('https://aistudio.google.com/app/apikey'); }
       else if (k === 'keysave') { const i = document.getElementById('aiKey'), v = i ? i.value.trim() : ''; if (!v) return; i.value = ''; await call({ action: 'geminiKey', key: v }); aiKeyOpen = false; for (const x of Object.keys(hints)) delete hints[x]; gmPause = 0; aiDraw(true); }
       else if (k === 'report') { reportBusy = true; report = null; aiDraw(true); const r = await Promise.resolve(call({ action: 'gemini', mode: 'session' }, 30000)).catch(() => null); report = r && r.ok ? r.text : '⚠ ' + gmErr(r); reportBusy = false; aiDraw(true); }
@@ -128,6 +129,9 @@
       else if (k === 'send') { const q = document.getElementById('aiQ'); const t = q ? q.value : ''; if (q) q.value = ''; aiAsk(t); }
     });
     d.addEventListener('change', e => { const b = e.target.closest('[data-ai="auto"]'); if (b) { gmAuto = b.checked; try { localStorage.setItem('gmAuto', gmAuto ? '1' : '0'); } catch {} termRender(); } });
+    // paste fallback: the window has no menu, so Ctrl+V may do nothing – read the clipboard through the app and insert it ourselves
+    const paste = async inp => { const t = window.desktop.clipRead ? await window.desktop.clipRead() : ''; if (!t) return; const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, b = inp.selectionEnd == null ? a : inp.selectionEnd; inp.value = inp.value.slice(0, a) + t + inp.value.slice(b); const c = a + t.length; try { inp.setSelectionRange(c, c); } catch {} };
+    d.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V' || e.key === 'м' || e.key === 'М') && e.target.tagName === 'INPUT') { e.preventDefault(); paste(e.target); } });
     d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'aiQ') { const t = e.target.value; e.target.value = ''; aiAsk(t); } });
   }
 

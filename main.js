@@ -1,6 +1,6 @@
 // Desktop app: a phone-sized, always-on-top window with the signal list,
 // plus a PocketOption window that the PO button switches to the signal's asset.
-const { app, BrowserWindow, shell, ipcMain, screen, Menu, Tray, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, screen, Menu, Tray, nativeImage, dialog, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -453,6 +453,9 @@ function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.webContents.e
     if (cmd === 'pin') { const on = !win.isAlwaysOnTop(); win.setAlwaysOnTop(on, 'screen-saver'); win.webContents.send('pinned', on); }
     if (cmd === 'opacity') { const o = win.getOpacity(); win.setOpacity(o > 0.9 ? 0.85 : o > 0.7 ? 0.65 : 1); }
   });
+  // 27.12.2026 (user: «копируется, но не вставляется»): the app has no menu, so Ctrl+V / right-click paste did not work in the fields.
+  ipcMain.handle('clip-read', () => String(clipboard.readText() || '').slice(0, 2000));
+  win.webContents.on('context-menu', (_e, p) => { if (p.isEditable || p.selectionText) Menu.buildFromTemplate([{ role: 'cut', label: 'Вырезать', enabled: p.isEditable }, { role: 'copy', label: 'Копировать' }, { role: 'paste', label: 'Вставить', enabled: p.isEditable }, { role: 'selectAll', label: 'Выделить всё' }]).popup(); });
   ipcMain.on('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
   ipcMain.on('version', e => { e.returnValue = app.getVersion(); });
   // The mini view reports the height its content needs.

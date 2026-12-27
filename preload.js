@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
   win: cmd => ipcRenderer.send('win', cmd),
+  clipRead: () => ipcRenderer.invoke('clip-read'),
   termMode: on => ipcRenderer.send('term-mode', !!on),
   termDock: rect => ipcRenderer.send('term-dock', rect || null),
   openExternal: url => ipcRenderer.send('open-external', url),
