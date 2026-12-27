@@ -11,16 +11,29 @@
   try { gmAuto = localStorage.getItem('gmAuto') !== '0'; } catch {}
   const hints = {}, ERR = { no_key: 'введите API-ключ', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей по паре', few: 'мало закрытых сигналов для разбора (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', model: 'модель Gemini недоступна', desktop: 'доступно только в окне программы на ПК' };
   const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
+  let gmFind = { busy: false, res: null };
+  function gmFindHtml() {
+    const gs = state.geminiStats || { n: 0, w: 0, requests: 0 }, st = state.stats || {};
+    const pct = (w, n) => n ? Math.round(100 * w / n) + ' %' : '–';
+    let h = `<button class="gmfind" data-gmfind="1" ${gmFind.busy ? 'disabled' : ''}>${gmFind.busy ? '✨ Gemini ищет…' : '✨ Найти сигнал (Gemini)'}</button>`;
+    const r = gmFind.res;
+    if (r) h += r.ok ? `<div class="gmres">${r.picks.length ? r.picks.map(p => `<div><b class="${p.dir === 'CALL' ? 'tu' : 'td'}">${p.dir === 'CALL' ? '▲' : '▼'}</b> ${esc(p.symbol)} · ${esc(p.confidence)}<br><small>${esc(p.reason)}</small></div>`).join('') : '<div>Сигнала нет</div>'}${r.note ? `<small>${esc(r.note)}</small>` : ''}<small>Проверено пар: ${r.checked}</small></div>` : `<div class="gmres">⚠ ${esc(gmErr(r))}</div>`;
+    h += `<div class="gmst"><small>Gemini: ${gs.n} закрыто, ${gs.w} побед — ${pct(gs.w, gs.n)}${gs.n < 100 ? ' (мало данных, нужно от 100)' : ''}<br>Остальные стратегии: ${pct(st.wins || 0, st.total || 0)} (${st.total || 0})</small></div>`;
+    return h;
+  }
   const hasKey = () => !!(state && state.geminiKeySet);
   const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
 
   function build() {
     root = document.createElement('div'); root.id = 'term'; root.hidden = true;
-    root.innerHTML = '<aside id="tmL"><div class="tmseg" id="tmSeg"></div><div id="tmList"></div></aside>' +
+    root.innerHTML = '<aside id="tmL"><div id="tmGm"></div><div class="tmseg" id="tmSeg"></div><div id="tmList"></div></aside>' +
       '<section id="tmC"><div id="tmSlot"></div></section>' +
       '<aside id="tmR"><div id="tmStats"></div><div id="tmSigs"></div><div id="tmDone"></div></aside>';
     document.body.appendChild(root);
     root.addEventListener('click', e => {
+      const gf = e.target.closest('[data-gmfind]');
+      if (gf) { if (gmFind.busy) return; if (!hasKey()) { gmFind.res = { ok: false, error: 'no_key' }; termRender(); return; } gmFind = { busy: true, res: null }; termRender();
+        Promise.resolve(call({ action: 'geminiFind' }, 60000)).then(r => { gmFind = { busy: false, res: r || { ok: false, error: 'net' } }; }).catch(() => { gmFind = { busy: false, res: { ok: false, error: 'net' } }; }).finally(termRender); return; }
       const m = e.target.closest('[data-tm]'); if (m) { mode = m.dataset.tm; try { localStorage.setItem('tmMode', mode); } catch {} termRender(); return; }
       const r = e.target.closest('[data-tsym]'); if (r) { curSym = r.dataset.tsym; call({ action: 'openPO', symbol: r.dataset.tsym, lang: LANG, note: r.dataset.tnote || '' }); }
     });
@@ -139,7 +152,7 @@
     if (!on || !root || !state) return;
     hintTick();
     const L = leftHtml();
-    setHtml(root.querySelector('#tmSeg'), L.seg); setHtml(root.querySelector('#tmList'), L.rows);
+    setHtml(root.querySelector('#tmGm'), gmFindHtml()); setHtml(root.querySelector('#tmSeg'), L.seg); setHtml(root.querySelector('#tmList'), L.rows);
     const st = state.stats || {}, losses = (st.total || 0) - (st.wins || 0);
     setHtml(root.querySelector('#tmStats'), `<div class="tmst"><div><small>${T('Плюсы', 'Gewinne', 'Wins')}</small><b class="tu">${st.wins || 0}</b></div><div><small>${T('Минусы', 'Verluste', 'Losses')}</small><b class="td">${losses}</b></div><div><small>${T('Винрейт', 'Quote', 'Win rate')}</small><b>${st.rate == null ? '–' : st.rate + '%'}</b></div></div>`);
     const open = state.signals.filter(s => !s.result).slice(0, 6);

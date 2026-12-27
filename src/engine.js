@@ -1691,6 +1691,35 @@ class Engine extends EventEmitter {
       return text ? { ok: true, text } : { ok: false, error: 'empty' };
     } catch (e) { return { ok: false, error: 'net', detail: String(e && e.message || e).slice(0, 120) }; }
   }
+  // 27.12.2026 (user: «Gemini ищет сигнал только по моему запросу»): one request per button press. Gemini sees compact data of the selected pairs
+  // and picks up to 3 (or none). Every pick is a normal signal (strategy n_gemini, entry = next candle) settled by the usual tracker, stats via geminiStats().
+  geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; return { n: d.length, w, requests: this.geminiReq || 0 }; }
+  async geminiFind() {
+    if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
+    if (this._gmFind) return { ok: false, error: 'busy' };
+    this._gmFind = true;
+    try {
+      const pay = Number(this.settings.min_payout) || 0;
+      const list = this.selectedAssets().filter(a => !pay || a.payout >= pay).slice(0, 14), data = [];
+      for (const a of list) { const c = this._gmCtx(a.symbol); if (c) data.push({ symbol: a.symbol, pair: a.name, payout: a.payout, price: c.price, regime: c.regime, rsi7: c.rsi7, adx: c.adx, chop: c.chop, last20_ohlc: c.candles_ohlc_last15 }); }
+      if (!data.length) return { ok: false, error: 'nodata' };
+      const r = await this._gmCall('You pick 1-minute binary-option signals for a charting program (virtual signals, the user decides). From the pairs choose AT MOST 3 where a CALL or PUT for the NEXT 1-minute candle looks best given momentum, mean-reversion and regime. If nothing looks good return no picks - that is a valid answer. Return STRICT JSON: {"picks":[{"symbol":string,"dir":"CALL"|"PUT","confidence":"low"|"medium"|"high","reason":"max 14 Russian words"}],"note":"one Russian sentence"}. Use only the symbols given. No guarantees.',
+        JSON.stringify({ time: new Date().toISOString(), pairs: data }), { json: true, max: 900 });
+      this.geminiReq = (this.geminiReq || 0) + 1;
+      if (!r.ok) return r;
+      let out; try { out = JSON.parse(r.text.replace(/^```(json)?|```$/gm, '').trim()); } catch { return { ok: false, error: 'format' }; }
+      const made = [];
+      for (const p of (out.picks || []).slice(0, 3)) {
+        if (!p || !data.some(d => d.symbol === p.symbol) || (p.dir !== 'CALL' && p.dir !== 'PUT')) continue;
+        const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const last = c[c.length - 1];
+        const before = this.signals.length;
+        this._emitSignal({ asset: p.symbol, strategy: 'n_gemini', dir: p.dir === 'CALL' ? 1 : -1, tf: 'M1', strength: p.confidence === 'high' ? 90 : p.confidence === 'medium' ? 70 : 50, expiry: 60, candle: last, reason: `Gemini (${p.confidence}): ${String(p.reason || '').slice(0, 140)}`, bar: 'g' + Date.now(), whyKey: 'g' + Date.now() });
+        if (this.signals.length > before) made.push({ symbol: p.symbol, dir: p.dir, confidence: p.confidence, reason: String(p.reason || '') });
+      }
+      this.emit('state');
+      return { ok: true, picks: made, note: String(out.note || ''), checked: data.length, stats: this.geminiStats() };
+    } finally { this._gmFind = false; }
+  }
   async geminiAsk(m) {
     const PERSONA = 'You are an assistant for technical analysis inside a signal-display program. Answer in Russian, briefly, using only the numbers given. You never promise profit and never give guarantees: it is not financial advice, the user decides.';
     if (m.mode === 'verdict') {
@@ -2130,7 +2159,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),

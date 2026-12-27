@@ -20,6 +20,7 @@ const META = {
   n_strongtrend: [L('Сильный тренд: вход в начале', 'Starker Trend: Einstieg am Anfang', 'Strong trend: entry at the start'), 'trend'],
   n_deeprev: [L('Разворот после глубокого падения (M15/M5/M1)', 'Umkehr nach tiefem Fall (M15/M5/M1)', 'Reversal after a deep fall (M15/M5/M1)'), 'rev'],
   n_stochenv: [L('Stoch + Envelopes', 'Stoch + Envelopes'), 'rev'],
+  n_gemini: [L('✨ Gemini (по запросу)', '✨ Gemini (auf Anfrage)', '✨ Gemini (on request)'), 'ai'],
   n_adxonly: [L('Только ADX (эксперимент)', 'Nur ADX (Experiment)', 'ADX only (experiment)'), 'trend'],
   n_impulse: [L('Ранний импульс (живой)', 'Früher Impuls (live)', 'Early impulse (live)'), 'trend'],
   n_bbrsi: [L('Bollinger + RSI 2 (возврат к средней)', 'Bollinger + RSI 2 (Rückkehr zur Mitte)', 'Bollinger + RSI 2 (mean reversion)'), 'rev'],

@@ -65,6 +65,7 @@ function startServer(engine, { port = 7777, onOpenPO } = {}) {
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };
       case 'geminiKey': return fromDesktop ? engine.setGeminiKey(msg.key) : { ok: false, error: 'desktop' };
+      case 'geminiFind': return fromDesktop ? engine.geminiFind() : { ok: false, error: 'desktop' };
       case 'gemini': return fromDesktop ? engine.geminiAsk(msg) : { ok: false, error: 'desktop' };
       case 'claudeKey': return fromDesktop ? engine.setClaudeKey(msg.key) : { ok: false, error: 'desktop' };
       case 'claudePick': return fromDesktop ? engine.claudePick(String(msg.lang || 'ru')) : { ok: false, error: 'desktop' };

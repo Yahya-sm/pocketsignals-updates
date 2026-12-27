@@ -1318,3 +1318,8 @@ body.termon #aiBtn { display: inline-block; }
 .aichips { display: flex; flex-wrap: wrap; gap: 6px; } .aichips button { font-size: 11px; padding: 4px 8px; }
 .aiin { display: flex; gap: 6px; } .aiin input { flex: 1; min-width: 0; }
 .tmgm { margin-top: 6px; font-size: 12px; color: #e6edf3; } .gd { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; } .gd.approve { background: #00e676; } .gd.caution { background: #ffb300; } .gd.reject { background: #ff5252; }
+
+/* 27.12.2026 Gemini: find a signal on request */
+#tmGm { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.gmfind { width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid #3b5bdb; background: #1d2a55; color: #fff; font-weight: 600; cursor: pointer; } .gmfind[disabled] { opacity: .6; cursor: wait; }
+.gmres { background: #1a2233; border-radius: 8px; padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; } .gmres small, .gmst small { color: var(--muted, #8b949e); font-size: 11px; }
