@@ -73,6 +73,8 @@
   const sessStart = Date.now(); // the session counter starts at 0 / 0 every time the window opens; nothing is deleted
   let chat = [], chatBusy = false, review = null, reviewBusy = false, lastFoundKey = '';
   const hasKey = () => !!(state && state.geminiKeySet);
+  const hasAny = () => !!(state && (state.geminiKeySet || state.claudeKeySet));
+  const badge = m => m === 'claude' ? '🧠 Claude' : '✨ Gemini';
   const lblOf = v => v <= 3 ? 'Агрессив' : v <= 7 ? 'Золотая середина' : 'Снайпер';
   const thr = v => (55 + v * 3) + ' %';
   const light = p => p.chop != null && p.chop > 61.8 ? ['🔴', 'Шум / Флэт', 'var(--dn)'] : p.otc ? ['🟡', 'OTC Канал', 'var(--warn)'] : ['🟢', 'Чистый тренд', 'var(--up)'];
@@ -103,7 +105,7 @@
     $('tmSlider').oninput = e => setLevel(e.target.value);
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
-    $('tmFind').onclick = () => { if (!hasKey()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
+    $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
       state.gmHunt = { ...hn, on: want, tries: want ? 0 : hn.tries, found: null, err: null, stopped: !want, checking: want }; termRender();
       Promise.resolve(call({ action: 'geminiHunt', on: want, opts: { level, market: mk } }, 15000)).then(r => { if (want && r && !r.ok) { state.gmHunt = { on: false, err: r }; termRender(); } }); };
     $('tmAiBtn').onclick = () => openDrawer('chat');
@@ -131,11 +133,15 @@
     b.innerHTML = `<label>Баланс «Частота ↔ Точность» (дубль ползунка)<input id="tmSlider2" type="range" min="1" max="10" value="${level}" style="accent-color:var(--up)"></label>
 <label>Минимальная выплата брокера, %<input type="number" id="tmMinPay" value="${esc(String(S.min_payout ?? 80))}" min="50" max="95"></label>
 <label>Gemini API Key ${key ? '(сохранён на этом ПК)' : ''}<span class="inrow"><input type="password" id="tmKey" placeholder="${key ? 'введите новый, чтобы заменить' : 'вставьте ключ'}" autocomplete="off"><button id="tmKeyPaste">Вставить</button><button id="tmKeySave">Сохранить</button></span></label>
-<div class="hint">Ключ хранится только на этом ПК. Данные пары (свечи, индикаторы) уходят в Google при каждом запросе. Ключ берётся на aistudio.google.com/app/apikey</div>`;
+<label>Claude API Key ${state && state.claudeKeySet ? '(сохранён на этом ПК)' : '(необязательно, для сравнения Gemini и Claude)'}<span class="inrow"><input type="password" id="tmCKey" placeholder="${state && state.claudeKeySet ? 'введите новый, чтобы заменить' : 'вставьте ключ'}" autocomplete="off"><button id="tmCKeyPaste">Вставить</button><button id="tmCKeySave">Сохранить</button></span></label>
+<div class="hint">Ключи хранятся только на этом ПК. Данные пары (свечи, индикаторы) уходят в Google (Gemini) и, если задан ключ Claude, в Anthropic, но только когда сито кода пропустило пары. Ключ берётся на aistudio.google.com/app/apikey</div>`;
     b.querySelector('#tmSlider2').oninput = e => setLevel(e.target.value);
     b.querySelector('#tmMinPay').onchange = e => { const v = Math.min(95, Math.max(50, +e.target.value || 80)); e.target.value = v; call({ action: 'settings', patch: { min_payout: v } }); };
     b.querySelector('#tmKeyPaste').onclick = async () => { const i = b.querySelector('#tmKey'); i.focus(); await paste(i); };
     b.querySelector('#tmKeySave').onclick = async () => { const i = b.querySelector('#tmKey'), v = i.value.trim(); if (!v) return; i.value = ''; await call({ action: 'geminiKey', key: v }); setTimeout(drawSettings, 400); };
+    b.querySelector('#tmCKeyPaste').onclick = async () => { const i = b.querySelector('#tmCKey'); i.focus(); await paste(i); };
+    b.querySelector('#tmCKeySave').onclick = async () => { const i = b.querySelector('#tmCKey'), v = i.value.trim(); if (!v) return; i.value = ''; await call({ action: 'claudeKey', key: v }); setTimeout(drawSettings, 400); };
+    b.querySelector('#tmCKey').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V' || e.key === 'м' || e.key === 'М')) { e.preventDefault(); paste(e.target); } };
     b.querySelector('#tmKey').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V' || e.key === 'м' || e.key === 'М')) { e.preventDefault(); paste(e.target); } };
   }
   function drawChat() {
@@ -173,7 +179,7 @@
     let line = '';
     if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<div style="display:flex;justify-content:space-between"><span class="hint">Результат</span><b>${sg.result === 'WIN' ? '✅ плюс' : '❌ минус'}</b></div>`;
     else if (sg.entryTime) { const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now); line = `<div style="display:flex;justify-content:space-between"><span class="hint">${a > 0 ? 'Вход (след. свеча) через' : 'До конца экспирации'}</span><b class="num">${a > 0 ? a : Math.max(0, b)} с</b></div>`; }
-    return `<div class="big"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(p.name || p.symbol)}</b><span class="tag2">${esc(p.market_type || '')}</span></div>
+    return `<div class="big"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(p.name || p.symbol)}</b><span class="tag2">${badge(p.model)} · ${esc(p.market_type || '')}</span></div>
 <div class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</div>
 <div><small class="hint">Уверенность</small> <b class="num">${p.confidence}%</b><div class="bar"><i style="width:${Math.min(100, p.confidence)}%"></i></div></div>
 <div style="display:flex;justify-content:space-between"><span class="hint">Экспирация</span><b class="num">${p.expiry_min} мин</b></div>${line}
@@ -197,15 +203,16 @@
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–'; $('vThr').textContent = thr(level);
     const hn = state.gmHunt || {}, fb = $('tmFind'); fb.textContent = hn.on ? '⏹ Остановить поиск' : '✨ Найти сигнал (Gemini)'; fb.classList.toggle('on', !!hn.on);
     let body = '';
-    if (hn.on) body = `<div class="empty">🔎 ${hn.checking ? 'Gemini сканирует пары…' : 'Сигнала пока нет, жду следующую свечу'}<div class="hint" style="margin-top:8px">Попытка ${hn.tries || 1}${hn.nextAt ? ' · следующая через ' + Math.max(0, Math.round((hn.nextAt - Date.now()) / 1000)) + ' с' : ''}. Поиск идёт, пока не найдётся сигнал.</div>${hn.note ? `<div class="hint" style="margin-top:6px">${esc(hn.note)}</div>` : ''}${hn.lastErr ? `<div class="hint" style="margin-top:6px">⚠ ${esc(gmErr(hn.lastErr))}</div>` : ''}</div>`;
+    if (hn.on) body = `<div class="empty">🔎 ${hn.checking ? 'Gemini сканирует пары…' : (hn.sieve && !hn.sieve.passed) ? 'Рынок в шуме, подходящих сетапов нет' : 'Сигнала пока нет, жду следующую свечу'}<div class="hint" style="margin-top:8px">Попытка ${hn.tries || 1}${hn.nextAt ? ' · следующая через ' + Math.max(0, Math.round((hn.nextAt - Date.now()) / 1000)) + ' с' : ''}. Поиск идёт, пока не найдётся сигнал.</div>${hn.sieve ? `<div class="hint" style="margin-top:6px">Сито кода: прошло ${hn.sieve.passed} из ${hn.sieve.checked}${hn.sieve.passed ? '' : ' — ' + Object.entries(hn.sieve.rejected || {}).map(([k, v]) => k + ' ' + v).join(', ')}</div>` : ''}${hn.note ? `<div class="hint" style="margin-top:6px">${esc(hn.note)}</div>` : ''}${hn.lastErr ? `<div class="hint" style="margin-top:6px">⚠ ${esc(gmErr(hn.lastErr))}</div>` : ''}</div>`;
     else if (hn.found && hn.found.length) body = hn.found.map(sigCard).join('') + (hn.note ? `<div class="hint">Сводка рынка: ${esc(hn.note)}</div>` : '') + `<div class="hint">Попыток: ${hn.tries}. Вход на следующую свечу.</div>`;
     else if (hn.err) body = `<div class="empty">⚠ ${esc(gmErr(hn.err))}</div>`;
     else if (hn.giveUp) body = `<div class="empty">За ${hn.tries} попыток сигнала не нашлось. Нажмите «Найти сигнал» ещё раз.</div>`;
     else if (hn.stopped) body = `<div class="empty">Поиск остановлен (попыток: ${hn.tries || 0}).</div>`;
     else body = `<div class="empty">Нажмите «Найти сигнал», чтобы просканировать ${list.filter(p => p.fresh).length || pairs().filter(p => p.fresh).length} пар</div>`;
     setHtml($('tmSigBody'), body);
-    const done = state.signals.filter(s => s.strategy === 'n_gemini' && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), w = done.filter(s => s.result === 'WIN').length, l = done.length - w;
-    setHtml($('tmStats'), `<div class="row3"><div><small>Плюсы</small><b class="num up">${w}</b></div><div><small>Минусы</small><b class="num dn">${l}</b></div><div><small>Винрейт</small><b class="num">${done.length ? Math.round(100 * w / done.length) + '%' : '–'}</b></div></div>`);
+    const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
+    const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude')), w = gm.w + cl.w, l = gm.l + cl.l, done = { length: w + l };
+    setHtml($('tmStats'), `<div class="row3"><div><small>Плюсы</small><b class="num up">${w}</b></div><div><small>Минусы</small><b class="num dn">${l}</b></div><div><small>Винрейт</small><b class="num">${done.length ? Math.round(100 * w / done.length) + '%' : '–'}</b></div></div><div class="hint num" style="margin-top:8px;line-height:1.7">✨ Gemini: ${gm.w}+ / ${gm.l}− (${gm.p})<br>🧠 Claude: ${cl.w}+ / ${cl.l}− (${cl.p})</div>`);
     if (hn.found && hn.found.length && !hn.on) { const key = hn.found.map(f => f.id).join(','); if (key !== lastFoundKey) { lastFoundKey = key; pick(hn.found[0].symbol); } } // the chart follows the found signal
   }
   window.termRender = termRender;
