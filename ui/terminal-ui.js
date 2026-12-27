@@ -16,9 +16,13 @@
   function gmFindHtml() {
     const gs = state.geminiStats || { n: 0, w: 0, requests: 0 }, st = state.stats || {};
     const pct = (w, n) => n ? Math.round(100 * w / n) + ' %' : '–';
-    let h = `<button class="gmfind" data-gmfind="1" ${gmFind.busy ? 'disabled' : ''}>${gmFind.busy ? '✨ Gemini ищет…' : '✨ Найти сигнал (Gemini)'}</button>`;
-    const r = gmFind.res;
-    if (r) h += r.ok ? `<div class="gmres">${r.picks.length ? r.picks.map(p => `<div><b class="${p.dir === 'CALL' ? 'tu' : 'td'}">${p.dir === 'CALL' ? '▲' : '▼'}</b> ${esc(p.symbol)} · ${esc(p.confidence)}<br><b>${esc(p.pattern || '')}</b><br><small>${esc(p.reason)}</small></div>`).join('') : '<div>Сигнала нет</div>'}${r.note ? `<small>${esc(r.note)}</small>` : ''}<small>Проверено пар: ${r.checked}</small></div>` : `<div class="gmres">⚠ ${esc(gmErr(r))}</div>`;
+    const hn = state.gmHunt || {}, on = !!hn.on;
+    let h = `<button class="gmfind${on ? ' on' : ''}" data-gmfind="1">${on ? '⏹ Остановить поиск' : '✨ Искать сигнал (Gemini)'}</button>`;
+    if (on) h += `<div class="gmres">🔎 ${hn.checking ? 'Gemini проверяет пары…' : 'Сигнала пока нет, жду следующую свечу'}<small>Попытка ${hn.tries}${hn.nextAt ? ' · следующая через ' + Math.max(0, Math.round((hn.nextAt - Date.now()) / 1000)) + ' с' : ''}. Поиск идёт, пока не найдётся сигнал.</small>${hn.note ? `<small>${esc(hn.note)}</small>` : ''}${hn.lastErr ? `<small>⚠ ${esc(gmErr(hn.lastErr))}</small>` : ''}</div>`;
+    else if (hn.found && hn.found.length) h += `<div class="gmres"><b>Найдено:</b>${hn.found.map(p => `<div><b class="${p.dir === 'CALL' ? 'tu' : 'td'}">${p.dir === 'CALL' ? '▲' : '▼'}</b> ${esc(p.symbol)} · ${esc(p.confidence)}<br><b>${esc(p.pattern || '')}</b><br><small>${esc(p.reason)}</small></div>`).join('')}<small>Попыток: ${hn.tries}. Вход на следующую свечу.</small></div>`;
+    else if (hn.err) h += `<div class="gmres">⚠ ${esc(gmErr(hn.err))}</div>`;
+    else if (hn.giveUp) h += `<div class="gmres">За ${hn.tries} попыток сигнала не нашлось. Нажмите ещё раз, чтобы искать дальше.</div>`;
+    else if (hn.stopped) h += `<div class="gmres">Поиск остановлен (попыток: ${hn.tries || 0}).</div>`;
     h += `<div class="gmst"><small>Gemini: ${gs.n} закрыто, ${gs.w} побед — ${pct(gs.w, gs.n)}${gs.n < 100 ? ' (мало данных, нужно от 100)' : ''}${(gs.patterns || []).length ? '<br>' + gs.patterns.map(x => esc(x.k) + ': ' + x.w + '/' + x.n).join(' · ') : ''}<br>Остальные стратегии: ${pct(st.wins || 0, st.total || 0)} (${st.total || 0})</small></div>`;
     return h;
   }
@@ -33,8 +37,9 @@
     document.body.appendChild(root);
     root.addEventListener('click', e => {
       const gf = e.target.closest('[data-gmfind]');
-      if (gf) { if (gmFind.busy) return; if (!hasKey()) { gmFind.res = { ok: false, error: 'no_key' }; termRender(); return; } gmFind = { busy: true, res: null }; termRender();
-        Promise.resolve(call({ action: 'geminiFind' }, 60000)).then(r => { gmFind = { busy: false, res: r || { ok: false, error: 'net' } }; }).catch(() => { gmFind = { busy: false, res: { ok: false, error: 'net' } }; }).finally(termRender); return; }
+      if (gf) { const hn = state.gmHunt || {}; if (!hn.on && !hasKey()) { call({ action: 'geminiHunt', on: true }); aiOpen = true; aiKeyOpen = true; if (!document.getElementById('tmAi')) aiBuild(); aiDraw(true); return; }
+        const want = !hn.on; state.gmHunt = { ...hn, on: want, tries: want ? 0 : hn.tries, found: null, err: null, stopped: !want, checking: want }; termRender();
+        Promise.resolve(call({ action: 'geminiHunt', on: want }, 15000)).then(r => { if (want && r && !r.ok) { state.gmHunt = { on: false, err: r }; termRender(); } }); return; }
       const fl = e.target.closest('[data-filt]'); if (fl) { tmFilt = fl.dataset.filt; try { localStorage.setItem('tmFilt', tmFilt); } catch {} termRender(); return; }
       const m = e.target.closest('[data-tm]'); if (m) { mode = m.dataset.tm; try { localStorage.setItem('tmMode', mode); } catch {} termRender(); return; }
       const r = e.target.closest('[data-tsym]'); if (r) { curSym = r.dataset.tsym; call({ action: 'openPO', symbol: r.dataset.tsym, lang: LANG, note: r.dataset.tnote || '' }); }
@@ -179,6 +184,7 @@
     setHtml(root.querySelector('#tmDone'), `<div class="tmh">${T('По стратегиям', 'Nach Strategie', 'By strategy')}</div>` + (keys.map(x => `<div class="tmdn"><span>${esc(x.k === 'n_gemini' ? '✨ Gemini' : stratName(x.k))}</span><span>${x.p} % (${x.n})</span></div>`).join('') || `<div class="tmempty">${T('Итогов пока нет', 'Noch keine', 'No results yet')}</div>`) + `<div class="tmh">${T('Последние результаты', 'Letzte Ergebnisse', 'Recent results')} · ${esc(fname)}</div>` + done.map(s => `<div class="tmdn"><span>${esc(s.name || s.symbol)} ${arrow(s.dir)}</span><span>${s.result === 'WIN' ? '✅' : '❌'}</span></div>`).join(''));
   }
   window.termRender = termRender;
+  setInterval(() => { if (on && root && state && state.gmHunt && state.gmHunt.on) setHtml(root.querySelector('#tmGm'), gmFindHtml()); }, 1000);
 
   function addBtn() {
     const w = document.getElementById('winctl'); if (!w || document.getElementById('termBtn')) return;

@@ -1749,6 +1749,27 @@ class Engine extends EventEmitter {
       hi30: r(Math.max(...c.slice(-30).map(k => k.high)), 6), lo30: r(Math.min(...c.slice(-30).map(k => k.low)), 6),
       last30_ohlc: c.slice(-30).map(k => [k.open, k.high, k.low, k.close].map(v => +v.toFixed(6))) };
   }
+  // 27.12.2026 (user: «пока не найдёт сигнал, должен искать; "нет сигнала" – не ответ»): the button starts a hunt: one Gemini check per closed candle
+  // until at least one signal is found, the user stops it, or 40 tries pass (a key / model error stops it at once).
+  geminiHunt(on) {
+    if (!on) { this._gmHuntOn = false; clearTimeout(this._gmHuntT); this.gmHunt = { ...(this.gmHunt || {}), on: false, stopped: true }; this.emit('state'); return { ok: true }; }
+    if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
+    if (this._gmHuntOn) return { ok: true };
+    this._gmHuntOn = true; this.gmHunt = { on: true, tries: 0, note: '', found: null, err: null, started: Date.now(), nextAt: 0 };
+    this._gmHuntStep(); return { ok: true };
+  }
+  async _gmHuntStep() {
+    if (!this._gmHuntOn) return; const h = this.gmHunt; h.tries++; h.nextAt = 0; h.checking = true; this.emit('state');
+    let r; try { r = await this.geminiFind(); } catch (e) { r = { ok: false, error: 'net' }; }
+    if (!this._gmHuntOn) return; h.checking = false;
+    if (r.ok && r.picks.length) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, found: r.picks, note: r.note || '' }; this.emit('state'); return; }
+    if (!r.ok && ['bad_key', 'no_key', 'model', 'desktop'].includes(r.error)) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, err: { error: r.error, detail: r.detail } }; this.emit('state'); return; }
+    if (h.tries >= 40) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, giveUp: true }; this.emit('state'); return; }
+    h.note = r.ok ? (r.note || '') : ''; h.lastErr = r.ok ? null : { error: r.error, detail: r.detail };
+    let wait = 60000 - (Date.now() % 60000) + 4000; if (!r.ok && r.error === 'limit') wait = Math.max(wait, 65000);
+    h.nextAt = Date.now() + wait; this.emit('state');
+    this._gmHuntT = setTimeout(() => this._gmHuntStep(), wait);
+  }
   geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } return { n: d.length, w, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
   async geminiFind() {
     if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
@@ -2216,7 +2237,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), gmHunt: this.gmHunt || null, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),
