@@ -46,7 +46,7 @@
 #tmSt{padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
 #tm2 .big{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
-#tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;font-size:12px}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
+#tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;align-items:center;font-size:12px}#tm2 .cd{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;font-family:"Cascadia Mono",Consolas,monospace}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
 #tm2 .dir{font-size:16px;font-weight:800}#tm2 .up{color:var(--up)}#tm2 .dn{color:var(--dn)}
 #tm2 .tags{display:flex;flex-wrap:wrap;gap:6px}#tm2 .tag2{background:#10151d;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--tx2)}
 #tm2 .bar{height:6px;border-radius:3px;background:#10151d;overflow:hidden}#tm2 .bar i{display:block;height:100%;background:var(--up)}
@@ -71,7 +71,7 @@
   const ERR = { no_key: 'введите API-ключ Gemini в ⚙️', limit: 'лимит запросов Gemini, попробуйте позже', bad_key: 'Gemini отклонил ключ — проверьте его', net: 'нет интернета или Gemini недоступен', nodata: 'нет свежих свечей ни по одной паре', few: 'мало закрытых виртуальных сделок (нужно от 3)', api: 'ошибка Gemini', format: 'ответ Gemini в неверном формате', empty: 'пустой ответ Gemini', model: 'модель Gemini недоступна', desktop: 'доступно только в окне программы на ПК', busy: 'идёт предыдущий запрос' };
   const gmErr = r => (ERR[r && r.error] || 'ошибка') + (r && r.detail ? ' (' + r.detail + ')' : '');
   let on = false, root = null, sent = '', sel = LS('tm2Sel', ''), mk = LS('tm2Mk', 'all'), level = Math.min(10, Math.max(1, +LS('tm2Level', 5) || 5));
-  const sessStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); })(); // 28.12.2026: stats count TODAY (from local midnight); they no longer drop to 0 at every window restart
+  let sessStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return Math.max(d.getTime(), Number(LS('tm2ResetAt', 0)) || 0); })(); // 28.12.2026: stats count TODAY (from local midnight); they no longer drop to 0 at every window restart
   let lockUntil = 0; // auto switch is blocked while a signal we switched to is still running (user: do not jump to another pair during a trade)
   let chat = [], chatBusy = false, review = null, reviewBusy = false, lastFoundKey = '';
   const hasKey = () => !!(state && state.geminiKeySet);
@@ -98,7 +98,7 @@
   <section id="tmC"><div id="tmChart" class="panel"><div id="tmSlot"></div></div>
     <div id="tmTele"><div class="cell"><small>CHOP (флэт)</small><b class="num" id="vChop">–</b></div><div class="cell"><small>ADX (сила тренда)</small><b class="num" id="vAdx">–</b></div><div class="cell"><small>RSI (7)</small><b class="num" id="vRsi">–</b></div><div class="cell"><small>Порог входа</small><b class="num" id="vThr">–</b></div></div></section>
   <aside id="tmR"><div id="tmSig" class="panel"><div class="h">Сигнал Gemini</div><div id="tmSigBody"></div></div>
-    <div id="tmSt" class="panel"><div class="h">Статистика сессии</div><div id="tmStats"></div><button id="tmRep">📊 Анализ сессии</button><div id="tmRepBox" class="hint" style="white-space:pre-wrap"></div></div></aside>
+    <div id="tmSt" class="panel"><div class="h">Статистика сессии</div><div id="tmStats"></div><button id="tmReset" title="Счётчик начнётся с нуля. Сами сделки не удаляются.">↺ Сбросить статистику</button><button id="tmRep">📊 Анализ сессии</button><div id="tmRepBox" class="hint" style="white-space:pre-wrap"></div></div></aside>
 </div>
 <div class="drawer" id="tmChat"><div class="hd"><b>✨ AI Чат</b><button data-x="chat">✕</button></div><div class="hint" id="tmChatCtx"></div><div class="chat" id="tmChatLog"></div><div class="inrow"><input id="tmQ" placeholder="Спросите про текущий график"><button id="tmGo">➤</button></div></div>
 <div class="drawer" id="tmSet"><div class="hd"><b>⚙️ Настройки</b><button data-x="set">✕</button></div><div class="set" id="tmSetBody"></div></div>`;
@@ -107,7 +107,8 @@
     $('tmSlider').oninput = e => setLevel(e.target.value);
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
-    $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
+    $('tmReset').onclick = () => { const d = new Date(); d.setHours(0, 0, 0, 0); sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} termRender(); };
+  $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
   $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
   $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
       state.gmHunt = { ...hn, on: want, tries: want ? 0 : hn.tries, found: null, err: null, stopped: !want, checking: want }; termRender();
@@ -185,17 +186,16 @@
     const sg = state.signals.find(s => s.id === p.id) || {}, up = p.dir === 'CALL', now = Date.now() / 1000, col = up ? 'var(--up)' : 'var(--dn)';
     const lead = sg.entryTime && sg.created ? sg.entryTime - sg.created / 1000 : 99, missed = lead < 8; // found less than 8 s before the entry candle: cannot be taken in time
     let line = '', frame = '';
-    if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<div style="display:flex;justify-content:space-between"><span class="hint">Результат</span><b>${sg.result === 'WIN' ? '✅ плюс' : '❌ минус'}</b></div>`;
+    if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<span class="cd" style="color:${sg.result === 'WIN' ? 'var(--up)' : 'var(--dn)'}">${sg.result === 'WIN' ? '✅' : '❌'}</span>`;
     else if (sg.entryTime) {
-      const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now);
-      if (missed) line = `<div class="hint">⏱ Найден слишком поздно, не успеть (считается в статистике)</div>`;
-      else if (a > 0) { line = `<div class="cnt" style="color:${col}">ВХОД в ${hhmmss(sg.entryTime)} · через ${a} с</div>`; frame = `border-color:${col};box-shadow:0 0 14px ${up ? 'rgba(0,230,118,.35)' : 'rgba(255,82,82,.35)'}`; }
-      else if (a > -12) { line = `<div class="cnt" style="color:${col}">ВХОДИТЕ СЕЙЧАС ${up ? '▲' : '▼'} · ещё ${Math.max(0, b)} с</div>`; frame = `border-color:${col};box-shadow:0 0 18px ${up ? 'rgba(0,230,118,.5)' : 'rgba(255,82,82,.5)'}`; }
-      else line = `<div style="display:flex;justify-content:space-between"><span class="hint">До конца экспирации</span><b class="num">${Math.max(0, b)} с</b></div>`;
+      const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now), glow = up ? 'rgba(0,230,118,' : 'rgba(255,82,82,';
+      if (missed) line = `<span class="cd" style="color:var(--tx2)">–</span>`;
+      else if (a > 0) { line = `<span class="cd" style="color:${col}">${a}</span>`; frame = `border-color:${col};box-shadow:0 0 14px ${glow}.35)`; }
+      else { line = `<span class="cd" style="color:${a > -12 ? col : 'var(--tx2)'}">${Math.max(0, b)}</span>`; if (a > -12) frame = `border-color:${col};box-shadow:0 0 18px ${glow}.5)`; }
     }
     return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc(p.reason || '')} (нажмите, чтобы открыть пару)" style="cursor:pointer;${missed ? 'opacity:.6;' : ''}${frame}">
 <div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span><button class="gobtn" data-go="${esc(p.symbol)}">→</button></div>
-<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span></div>${line}</div>`;
+<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span>${line}</div></div>`;
   }
 
   function termRender() {
