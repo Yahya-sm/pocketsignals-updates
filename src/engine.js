@@ -1693,7 +1693,63 @@ class Engine extends EventEmitter {
   }
   // 27.12.2026 (user: «Gemini ищет сигнал только по моему запросу»): one request per button press. Gemini sees compact data of the selected pairs
   // and picks up to 3 (or none). Every pick is a normal signal (strategy n_gemini, entry = next candle) settled by the usual tracker, stats via geminiStats().
-  geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; return { n: d.length, w, requests: this.geminiReq || 0 }; }
+  // 27.12.2026 (user: «все торговые ситуации дай ему, потом отберём, что работает»): the catalog Gemini must pick from; its id is stored in the signal.
+  static get GM_PATTERNS() { return [
+    ['pullback_up', 'Откат в восходящем тренде: EMA21>EMA50, цена коснулась EMA21 снизу вверх и свеча закрылась вверх -> CALL'],
+    ['pullback_down', 'Откат в нисходящем тренде: EMA21<EMA50, цена коснулась EMA21 сверху и свеча закрылась вниз -> PUT'],
+    ['overbought_reversal', 'Перекупленность: RSI7>80 или Stoch>85 и последняя свеча медвежья/с длинной верхней тенью -> PUT'],
+    ['oversold_reversal', 'Перепроданность: RSI7<20 или Stoch<15 и последняя свеча бычья/с длинной нижней тенью -> CALL'],
+    ['bb_upper_rejection', 'Отскок от верхней границы Bollinger: цена выше/на границе и закрылась обратно внутрь -> PUT'],
+    ['bb_lower_rejection', 'Отскок от нижней границы Bollinger: цена ниже/на границе и закрылась обратно внутрь -> CALL'],
+    ['bb_squeeze_break_up', 'Пробой вверх после сужения Bollinger (узкий коридор, затем большая бычья свеча) -> CALL'],
+    ['bb_squeeze_break_down', 'Пробой вниз после сужения Bollinger -> PUT'],
+    ['range_top_fade', 'Флэт (ADX<20): цена у верхней границы диапазона последних 30 свечей -> PUT'],
+    ['range_bottom_fade', 'Флэт (ADX<20): цена у нижней границы диапазона последних 30 свечей -> CALL'],
+    ['breakout_up', 'Пробой максимума последних 20 свечей большой свечой с телом > 1.5 ATR -> CALL'],
+    ['breakout_down', 'Пробой минимума последних 20 свечей большой свечой -> PUT'],
+    ['pin_bar_bull', 'Бычий пин-бар: нижняя тень > 2 тел, закрытие в верхней трети -> CALL'],
+    ['pin_bar_bear', 'Медвежий пин-бар: верхняя тень > 2 тел, закрытие в нижней трети -> PUT'],
+    ['engulfing_bull', 'Бычье поглощение: бычья свеча полностью перекрыла тело предыдущей медвежьей -> CALL'],
+    ['engulfing_bear', 'Медвежье поглощение -> PUT'],
+    ['morning_star', 'Утренняя звезда: медвежья, малое тело, бычья свеча с закрытием выше середины первой -> CALL'],
+    ['evening_star', 'Вечерняя звезда (зеркально) -> PUT'],
+    ['inside_bar_break_up', 'Внутренний бар и пробой его максимума -> CALL'],
+    ['inside_bar_break_down', 'Внутренний бар и пробой его минимума -> PUT'],
+    ['tweezer_bottom', 'Пинцет у дна: две свечи с почти равными минимумами, вторая бычья -> CALL'],
+    ['tweezer_top', 'Пинцет у вершины: две свечи с почти равными максимумами, вторая медвежья -> PUT'],
+    ['series_exhaustion_down', 'Серия 4+ медвежьих свечей подряд, затем свеча-пауза/разворот вверх -> CALL'],
+    ['series_exhaustion_up', 'Серия 4+ бычьих свечей подряд, затем свеча-пауза/разворот вниз -> PUT'],
+    ['trend_continuation_up', 'Сильный тренд вверх (ADX>25, EMA21>EMA50, цена выше обеих), серия бычьих свечей -> CALL'],
+    ['trend_continuation_down', 'Сильный тренд вниз (ADX>25, EMA21<EMA50, цена ниже обеих) -> PUT'],
+    ['ema_cross_up', 'Пересечение EMA9 снизу вверх EMA21 при росте ADX -> CALL'],
+    ['ema_cross_down', 'Пересечение EMA9 сверху вниз EMA21 при росте ADX -> PUT'],
+    ['macd_cross_up', 'MACD пересёк сигнальную линию снизу вверх ниже нуля -> CALL'],
+    ['macd_cross_down', 'MACD пересёк сигнальную линию сверху вниз выше нуля -> PUT'],
+    ['stoch_cross_up', 'Stochastic: K пересекает D вверх в зоне <20 -> CALL'],
+    ['stoch_cross_down', 'Stochastic: K пересекает D вниз в зоне >80 -> PUT'],
+    ['rsi_divergence_bull', 'Бычья дивергенция: цена обновила минимум, RSI нет -> CALL'],
+    ['rsi_divergence_bear', 'Медвежья дивергенция: цена обновила максимум, RSI нет -> PUT'],
+    ['double_bottom', 'Двойное дно: два близких минимума и подтверждающая бычья свеча -> CALL'],
+    ['double_top', 'Двойная вершина: два близких максимума и подтверждающая медвежья свеча -> PUT'],
+    ['impulse_exhaustion', 'Импульс 3+ крупных свечей в одну сторону, затем свеча с уменьшением тела -> против импульса'],
+    ['mean_reversion_extreme', 'Цена далеко от EMA21 (> 2.5 ATR) и первая свеча возврата -> в сторону EMA21'],
+    ['support_bounce', 'Отскок от уровня, который уже держал цену 2+ раза (подтверждённый разворот на свече) -> от уровня'],
+    ['resistance_bounce', 'Отскок от сопротивления, которое уже держало цену 2+ раза -> PUT'],
+    ['momentum_acceleration', 'Каждая следующая свеча больше предыдущей в одну сторону (ускорение) без длинных теней -> по направлению'],
+    ['gap_fill', 'Резкий скачок свечи (гэп/спайк > 2 ATR) и первая свеча возврата -> в сторону заполнения'],
+    ['low_vol_avoid', 'Очень низкая волатильность (ATR малый, тела < 0.3 ATR): сигнала нет'],
+  ]; }
+  _gmRich(symbol) {
+    const c = this._freshM1(symbol); if (!c || c.length < 60) return null;
+    const n = c.length, cl = c.map(k => k.close), a = this.assets.get(symbol), r = (v, d = 5) => v == null ? null : +Number(v).toFixed(d);
+    const rs = I.rsi(cl, 7), ax = I.adx(c, 14), at = I.atr(c, 14), st = I.stoch(c, 5, 3, 3), bb = I.bollinger(cl, 20, 2), e9 = I.ema(cl, 9), e21 = I.ema(cl, 21), e50 = I.ema(cl, 50), md = I.macd(cl, 12, 26, 9), rg = I.regime(c, n - 1, this.settings) || {};
+    const i = n - 1, b = bb[i];
+    return { symbol, pair: a ? a.name : symbol, payout: a ? a.payout : null, price: r(cl[i], 6), regime: rg.regime || null, rsi7: r(rs[i], 0), adx: ax[i] && ax[i].adx != null ? r(ax[i].adx, 0) : null, atr: r(at[i], 6),
+      stoch_k: r(st.k[i], 0), stoch_d: r(st.d[i], 0), ema9: r(e9[i], 6), ema21: r(e21[i], 6), ema50: r(e50[i], 6), macd_hist: r(md.hist[i], 7), bb_pos: b ? r((cl[i] - b.lo) / (b.up - b.lo || 1), 2) : null, bb_width: b ? r(b.width, 5) : null,
+      hi30: r(Math.max(...c.slice(-30).map(k => k.high)), 6), lo30: r(Math.min(...c.slice(-30).map(k => k.low)), 6),
+      last30_ohlc: c.slice(-30).map(k => [k.open, k.high, k.low, k.close].map(v => +v.toFixed(6))) };
+  }
+  geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } return { n: d.length, w, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
   async geminiFind() {
     if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
     if (this._gmFind) return { ok: false, error: 'busy' };
@@ -1701,20 +1757,21 @@ class Engine extends EventEmitter {
     try {
       const pay = Number(this.settings.min_payout) || 0;
       const list = this.selectedAssets().filter(a => !pay || a.payout >= pay).slice(0, 14), data = [];
-      for (const a of list) { const c = this._gmCtx(a.symbol); if (c) data.push({ symbol: a.symbol, pair: a.name, payout: a.payout, price: c.price, regime: c.regime, rsi7: c.rsi7, adx: c.adx, chop: c.chop, last20_ohlc: c.candles_ohlc_last15 }); }
+      for (const a of list) { const c = this._gmRich(a.symbol); if (c) data.push(c); }
       if (!data.length) return { ok: false, error: 'nodata' };
-      const r = await this._gmCall('You pick 1-minute binary-option signals for a charting program (virtual signals, the user decides). From the pairs choose AT MOST 3 where a CALL or PUT for the NEXT 1-minute candle looks best given momentum, mean-reversion and regime. If nothing looks good return no picks - that is a valid answer. Return STRICT JSON: {"picks":[{"symbol":string,"dir":"CALL"|"PUT","confidence":"low"|"medium"|"high","reason":"max 14 Russian words"}],"note":"one Russian sentence"}. Use only the symbols given. No guarantees.',
-        JSON.stringify({ time: new Date().toISOString(), pairs: data }), { json: true, max: 900 });
+      const cat = Engine.GM_PATTERNS.map(([id, d]) => `${id}: ${d}`).join('\n');
+      const r = await this._gmCall('You find 1-minute binary-option signals for a charting program (virtual signals, the user decides). For every pair check whether one of the CATALOG situations is present RIGHT NOW on the last closed candle, using the given numbers (indicators and last 30 candles [open,high,low,close]). Pick AT MOST 3 pairs with the clearest situation; if none is clearly present return no picks - that is a valid and common answer. Never invent a situation outside the catalog and never say vague things like "possible correction". Return STRICT JSON: {"picks":[{"symbol":string,"dir":"CALL"|"PUT","pattern":"<catalog id>","confidence":"low"|"medium"|"high","facts":"the concrete numbers that confirm the pattern, max 20 Russian words"}],"note":"one Russian sentence"}. The direction must follow the catalog entry. Entry is the NEXT 1-minute candle, expiry 1 minute. CATALOG:\n' + cat,
+        JSON.stringify({ time: new Date().toISOString(), pairs: data }), { json: true, max: 1500 });
       this.geminiReq = (this.geminiReq || 0) + 1;
       if (!r.ok) return r;
       let out; try { out = JSON.parse(r.text.replace(/^```(json)?|```$/gm, '').trim()); } catch { return { ok: false, error: 'format' }; }
       const made = [];
       for (const p of (out.picks || []).slice(0, 3)) {
-        if (!p || !data.some(d => d.symbol === p.symbol) || (p.dir !== 'CALL' && p.dir !== 'PUT')) continue;
+        if (!p || !data.some(d => d.symbol === p.symbol) || (p.dir !== 'CALL' && p.dir !== 'PUT') || p.pattern === 'low_vol_avoid' || !Engine.GM_PATTERNS.some(x => x[0] === p.pattern)) continue;
         const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const last = c[c.length - 1];
         const before = this.signals.length;
-        this._emitSignal({ asset: p.symbol, strategy: 'n_gemini', dir: p.dir === 'CALL' ? 1 : -1, tf: 'M1', strength: p.confidence === 'high' ? 90 : p.confidence === 'medium' ? 70 : 50, expiry: 60, candle: last, reason: `Gemini (${p.confidence}): ${String(p.reason || '').slice(0, 140)}`, bar: 'g' + Date.now(), whyKey: 'g' + Date.now() });
-        if (this.signals.length > before) made.push({ symbol: p.symbol, dir: p.dir, confidence: p.confidence, reason: String(p.reason || '') });
+        this._emitSignal({ asset: p.symbol, strategy: 'n_gemini', dir: p.dir === 'CALL' ? 1 : -1, tf: 'M1', strength: p.confidence === 'high' ? 90 : p.confidence === 'medium' ? 70 : 50, expiry: 60, candle: last, reason: `${(Engine.GM_PATTERNS.find(x => x[0] === p.pattern) || [])[1] ? p.pattern : p.pattern}: ${String(p.facts || '').slice(0, 160)}`, bar: 'g' + Date.now(), whyKey: 'g' + Date.now() });
+        if (this.signals.length > before) { this.signals[0].pattern = p.pattern; this.signals[0].gmConf = p.confidence; made.push({ symbol: p.symbol, dir: p.dir, confidence: p.confidence, pattern: p.pattern, reason: String(p.facts || '') }); }
       }
       this.emit('state');
       return { ok: true, picks: made, note: String(out.note || ''), checked: data.length, stats: this.geminiStats() };

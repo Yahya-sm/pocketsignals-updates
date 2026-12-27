@@ -18,8 +18,8 @@
     const pct = (w, n) => n ? Math.round(100 * w / n) + ' %' : '–';
     let h = `<button class="gmfind" data-gmfind="1" ${gmFind.busy ? 'disabled' : ''}>${gmFind.busy ? '✨ Gemini ищет…' : '✨ Найти сигнал (Gemini)'}</button>`;
     const r = gmFind.res;
-    if (r) h += r.ok ? `<div class="gmres">${r.picks.length ? r.picks.map(p => `<div><b class="${p.dir === 'CALL' ? 'tu' : 'td'}">${p.dir === 'CALL' ? '▲' : '▼'}</b> ${esc(p.symbol)} · ${esc(p.confidence)}<br><small>${esc(p.reason)}</small></div>`).join('') : '<div>Сигнала нет</div>'}${r.note ? `<small>${esc(r.note)}</small>` : ''}<small>Проверено пар: ${r.checked}</small></div>` : `<div class="gmres">⚠ ${esc(gmErr(r))}</div>`;
-    h += `<div class="gmst"><small>Gemini: ${gs.n} закрыто, ${gs.w} побед — ${pct(gs.w, gs.n)}${gs.n < 100 ? ' (мало данных, нужно от 100)' : ''}<br>Остальные стратегии: ${pct(st.wins || 0, st.total || 0)} (${st.total || 0})</small></div>`;
+    if (r) h += r.ok ? `<div class="gmres">${r.picks.length ? r.picks.map(p => `<div><b class="${p.dir === 'CALL' ? 'tu' : 'td'}">${p.dir === 'CALL' ? '▲' : '▼'}</b> ${esc(p.symbol)} · ${esc(p.confidence)}<br><b>${esc(p.pattern || '')}</b><br><small>${esc(p.reason)}</small></div>`).join('') : '<div>Сигнала нет</div>'}${r.note ? `<small>${esc(r.note)}</small>` : ''}<small>Проверено пар: ${r.checked}</small></div>` : `<div class="gmres">⚠ ${esc(gmErr(r))}</div>`;
+    h += `<div class="gmst"><small>Gemini: ${gs.n} закрыто, ${gs.w} побед — ${pct(gs.w, gs.n)}${gs.n < 100 ? ' (мало данных, нужно от 100)' : ''}${(gs.patterns || []).length ? '<br>' + gs.patterns.map(x => esc(x.k) + ': ' + x.w + '/' + x.n).join(' · ') : ''}<br>Остальные стратегии: ${pct(st.wins || 0, st.total || 0)} (${st.total || 0})</small></div>`;
     return h;
   }
   const hasKey = () => !!(state && state.geminiKeySet);
