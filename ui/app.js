@@ -128,6 +128,7 @@ function render() {
   renderLive();
   if (window.labRender) window.labRender();
   if (window.scrRender) window.scrRender();
+  if (window.termRender) window.termRender();
   if (window.dayRender) window.dayRender();
   if (window.homeRender) window.homeRender();
   if (window.mtfRender) window.mtfRender(); if (window.extRender) window.extRender();

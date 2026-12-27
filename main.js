@@ -408,16 +408,38 @@ app.whenReady().then(async () => {
   engine.start();
   ({ port } = await startServer(engine, { port: PORT, onOpenPO: openPocketOption }));
 
+  // 26.12.2026 (user): whole-screen window (work area) and back; not on top while big, so PocketOption can be reached
+  function fullOn() {
+    fullPrev = { b: win.getBounds(), top: win.isAlwaysOnTop() }; const wa = screen.getDisplayMatching(fullPrev.b).workArea; win.setAlwaysOnTop(false); win.setResizable(true); win.setMinimumSize(320, 480);
+    win.setBounds(wa); setTimeout(() => { if (win && fullPrev) win.setBounds(wa); }, 200); // second call: Windows sometimes ignores the first one on a transparent window
+  }
+  function fullOff() { if (!fullPrev) return; win.setBounds(fullPrev.b); win.setAlwaysOnTop(fullPrev.top, 'screen-saver'); fullPrev = null; }
+  // 27.12.2026 (user): Terminal – the real PocketOption window is docked over the middle slot of the main window.
+  let termOn = false, termFullSet = false, termTries = 0;
+  function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.setParent(null); poWin.setResizable(true); poWin.setMovable(true); } }
+  function termDock(rect) {
+    if (!win || !termOn) return;
+    if (!poWin || poWin.isDestroyed()) { if (termTries++ < 10) { openPocketOption(null, null); setTimeout(() => termDock(rect), 600); } return; }
+    termTries = 0;
+    if (poWin.isMaximized()) poWin.unmaximize();
+    if (poWin.isMinimized()) poWin.restore();
+    poWin.setParent(win); poWin.setResizable(true);
+    const cb = win.getContentBounds();
+    poWin.setBounds({ x: cb.x + rect.x, y: cb.y + rect.y, width: rect.w, height: rect.h });
+    poWin.setResizable(false); poWin.setMovable(false); poWin.show();
+  }
+  ipcMain.on('term-mode', (_e, on) => {
+    if (!win) return;
+    if (on) { termOn = true; if (!fullPrev) { fullOn(); termFullSet = true; } if (!poWin || poWin.isDestroyed()) openPocketOption(null, null); }
+    else { termOn = false; termUndock(); if (termFullSet && fullPrev) fullOff(); termFullSet = false; }
+  });
+  ipcMain.on('term-dock', (_e, rect) => { if (!rect) { termUndock(); return; } termDock(rect); });
   ipcMain.on('win', (_e, cmd) => {
     if (!win) return;
     if (cmd === 'min') win.minimize();
     if (cmd === 'mini') setCompact(true, true);
     if (cmd === 'close') win.close();
-    if (cmd === 'full') { // 26.12.2026 (user): whole-screen window (work area) and back; not on top while big, so PocketOption can be reached
-      if (fullPrev) { win.setBounds(fullPrev.b); win.setAlwaysOnTop(fullPrev.top, 'screen-saver'); fullPrev = null; }
-      else { fullPrev = { b: win.getBounds(), top: win.isAlwaysOnTop() }; const wa = screen.getDisplayMatching(fullPrev.b).workArea; win.setAlwaysOnTop(false); win.setResizable(true); win.setMinimumSize(320, 480);
-        win.setBounds(wa); setTimeout(() => { if (win && fullPrev) win.setBounds(wa); }, 200); } // second call: Windows sometimes ignores the first one on a transparent window
-    }
+    if (cmd === 'full') { if (fullPrev) fullOff(); else fullOn(); }
     if (cmd === 'pin') { const on = !win.isAlwaysOnTop(); win.setAlwaysOnTop(on, 'screen-saver'); win.webContents.send('pinned', on); }
     if (cmd === 'opacity') { const o = win.getOpacity(); win.setOpacity(o > 0.9 ? 0.85 : o > 0.7 ? 0.65 : 1); }
   });
