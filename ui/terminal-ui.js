@@ -12,15 +12,15 @@
 #tm2 button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--chip);border-radius:8px;padding:6px 12px;-webkit-app-region:no-drag}
 #tm2 button:hover{border-color:#3d4550}
 #tm2 input{-webkit-app-region:no-drag}
-#tmTop{height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 12px;-webkit-app-region:drag}
-#tmTop .brand{display:flex;align-items:center;gap:10px;min-width:300px}
+#tmTop{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;-webkit-app-region:drag}
+#tmTop .brand{display:flex;align-items:center;gap:10px}
 #tmTop .dep{display:flex;flex-direction:column;line-height:1.15;padding-left:10px;border-left:1px solid var(--line);font-variant-numeric:tabular-nums}
 #tmTop .dep b{font-size:15px;font-family:"Cascadia Mono",Consolas,monospace}#tmTop .dep small{font-size:11px;color:var(--tx2)}
 #tmTop .tick{font-weight:700}
 #tmTop .pay{background:rgba(0,230,118,.15);color:var(--up);border-radius:6px;padding:2px 8px;font-size:12px}
-#tmBal{flex:1;display:flex;align-items:center;gap:12px;justify-content:center}
-#tmBal input{width:260px;accent-color:var(--up)}
-#tmBalLbl{min-width:150px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--chip);border:1px solid var(--line);text-align:center}#tmAutoBal{padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:var(--tx2);font-weight:600;cursor:pointer}#tmAutoBal.on{background:rgba(255,179,0,.18);border-color:#FFB300;color:#FFB300}
+#tmBal{flex:1;display:flex;align-items:center;gap:8px;justify-content:center;white-space:nowrap}
+#tmBal input{width:150px;accent-color:var(--up)}
+#tmBalLbl,#tmAutoBal{padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--chip);color:inherit;font:inherit;font-weight:400;cursor:pointer;white-space:nowrap}#tmAutoBal{color:var(--tx2)}#tmAutoBal.on{background:rgba(255,179,0,.18);border-color:#FFB300;color:#FFB300}
 #tm2 .hint{color:var(--tx2);font-size:11px}
 #tm2 .seg{display:flex;gap:4px}#tm2 .seg button.on{background:#1b8f7a;border-color:#1b8f7a;color:#fff}
 #tm2 .ai{background:#1d2a55;border-color:#3b5bdb}
