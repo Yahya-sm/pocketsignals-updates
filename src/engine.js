@@ -1678,7 +1678,7 @@ class Engine extends EventEmitter {
     const key = this.config.geminiKey; if (!key) return { ok: false, error: 'no_key' };
     try {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
-        method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        method: 'POST', signal: AbortSignal.timeout(max > 800 ? 50000 : 20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
           generationConfig: { temperature: 0.3, maxOutputTokens: max, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
       });
@@ -1703,12 +1703,17 @@ class Engine extends EventEmitter {
       catch { return { ok: false, error: 'format' }; }
     }
     if (m.mode === 'session') {
-      const done = this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 30);
+      const done = this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 200);
       if (done.length < 3) return { ok: false, error: 'few' };
-      const rows = done.map(s => ({ pair: s.name, dir: s.dir, strategy: (s.strategyName && (s.strategyName.ru || s.strategyName)) || s.strategy, regime: s.regime || null, result: s.result === 'WIN' ? '+' : '-' }));
+      const nm = s => String((s.strategyName && (s.strategyName.ru || s.strategyName)) || s.strategy || '?');
+      const hourOf = s => new Date(s.created || 0).getHours();
+      const agg = keyFn => { const o = {}; for (const s of done) { const k = keyFn(s); (o[k] = o[k] || { n: 0, w: 0 }); o[k].n++; if (s.result === 'WIN') o[k].w++; }
+        return Object.entries(o).map(([k, v]) => ({ k, n: v.n, wins: v.w, winrate_pct: Math.round(100 * v.w / v.n) })).sort((a, b) => b.n - a.n).slice(0, 25); };
       const w = done.filter(s => s.result === 'WIN').length;
-      return this._gmCall(PERSONA + ' Analyse the finished virtual trades. Answer with EXACTLY three short numbered points: 1) the main leak (strategy or regime that loses most); 2) the source of the best win rate; 3) one concrete advice (what to switch off or tighten). If data is too small to conclude, say so.',
-        JSON.stringify({ total: done.length, wins: w, trades: rows }), { max: 500 });
+      const summary = { total: done.length, wins: w, winrate_pct: Math.round(100 * w / done.length), break_even_note: 'a binary option with ~85-92% payout needs about 52-54% wins to break even',
+        by_strategy: agg(nm), by_regime: agg(s => s.regime || 'unknown'), by_direction: agg(s => s.dir), by_pair: agg(s => s.name), by_hour_of_day: agg(s => hourOf(s) + ':00'), by_expiry_sec: agg(s => String(s.expiry || '?')) };
+      return this._gmCall(PERSONA + ' You analyse a user\'s finished VIRTUAL signal results (no real money). Each slice has n (trades) and winrate. Slices with n below 20 are statistically weak: say so and do not draw conclusions from them. A 5-point winrate difference on ~100 trades can be pure chance. Write in Russian, structured: 1) overall result vs break-even; 2) where the leak is (worst slices with n>=20); 3) where it is strongest and whether n is big enough to trust it; 4) 2-3 concrete settings changes worth testing next (switch off / tighten / restrict by regime or hour), each with the data behind it; 5) what is NOT proven. Be specific with numbers, no generic advice, no promises of profit.',
+        JSON.stringify(summary), { max: 1500 });
     }
     if (m.mode === 'chat') {
       const ctx = this._gmCtx(m.symbol), st = this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 50), w = st.filter(s => s.result === 'WIN').length;

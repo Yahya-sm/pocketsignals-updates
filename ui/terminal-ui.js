@@ -124,7 +124,7 @@
       else if (k === 'keypaste') { const i = document.getElementById('aiKey'); if (i) { i.focus(); await paste(i); } }
       else if (k === 'keylink') { window.desktop.openExternal('https://aistudio.google.com/app/apikey'); }
       else if (k === 'keysave') { const i = document.getElementById('aiKey'), v = i ? i.value.trim() : ''; if (!v) return; i.value = ''; await call({ action: 'geminiKey', key: v }); aiKeyOpen = false; for (const x of Object.keys(hints)) delete hints[x]; gmPause = 0; aiDraw(true); }
-      else if (k === 'report') { reportBusy = true; report = null; aiDraw(true); const r = await Promise.resolve(call({ action: 'gemini', mode: 'session' }, 30000)).catch(() => null); report = r && r.ok ? r.text : '⚠ ' + gmErr(r); reportBusy = false; aiDraw(true); }
+      else if (k === 'report') { reportBusy = true; report = null; aiDraw(true); const r = await Promise.resolve(call({ action: 'gemini', mode: 'session' }, 55000)).catch(() => null); report = r && r.ok ? r.text : '⚠ ' + gmErr(r); reportBusy = false; aiDraw(true); }
       else if (k === 'chip') aiAsk(b.dataset.q);
       else if (k === 'send') { const q = document.getElementById('aiQ'); const t = q ? q.value : ''; if (q) q.value = ''; aiAsk(t); }
     });
