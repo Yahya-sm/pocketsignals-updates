@@ -1751,51 +1751,70 @@ class Engine extends EventEmitter {
   }
   // 27.12.2026 (user: «пока не найдёт сигнал, должен искать; "нет сигнала" – не ответ»): the button starts a hunt: one Gemini check per closed candle
   // until at least one signal is found, the user stops it, or 40 tries pass (a key / model error stops it at once).
-  geminiHunt(on) {
+  geminiHunt(on, opts) {
     if (!on) { this._gmHuntOn = false; clearTimeout(this._gmHuntT); this.gmHunt = { ...(this.gmHunt || {}), on: false, stopped: true }; this.emit('state'); return { ok: true }; }
     if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
     if (this._gmHuntOn) return { ok: true };
-    this._gmHuntOn = true; this.gmHunt = { on: true, tries: 0, note: '', found: null, err: null, started: Date.now(), nextAt: 0 };
+    this._gmOpts = opts || {}; this._gmHuntOn = true; this.gmHunt = { on: true, tries: 0, note: '', found: null, err: null, started: Date.now(), nextAt: 0 };
     this._gmHuntStep(); return { ok: true };
   }
   async _gmHuntStep() {
     if (!this._gmHuntOn) return; const h = this.gmHunt; h.tries++; h.nextAt = 0; h.checking = true; this.emit('state');
-    let r; try { r = await this.geminiFind(); } catch (e) { r = { ok: false, error: 'net' }; }
+    let r; try { r = await this.geminiFind(this._gmOpts); } catch (e) { r = { ok: false, error: 'net' }; }
     if (!this._gmHuntOn) return; h.checking = false;
-    if (r.ok && r.picks.length) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, found: r.picks, note: r.note || '' }; this.emit('state'); return; }
+    if (r.ok && r.picks.length) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, found: r.picks, note: r.summary || '', thr: r.thr, level: r.level, checked: r.checked }; this.emit('state'); return; }
     if (!r.ok && ['bad_key', 'no_key', 'model', 'desktop'].includes(r.error)) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, err: { error: r.error, detail: r.detail } }; this.emit('state'); return; }
     if (h.tries >= 40) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, giveUp: true }; this.emit('state'); return; }
-    h.note = r.ok ? (r.note || '') : ''; h.lastErr = r.ok ? null : { error: r.error, detail: r.detail };
+    h.note = r.ok ? (r.summary || '') + (r.dropped ? ` (отсеяно по порогу: ${r.dropped})` : '') : ''; if (r.ok) h.checked = r.checked; h.lastErr = r.ok ? null : { error: r.error, detail: r.detail };
     let wait = 60000 - (Date.now() % 60000) + 4000; if (!r.ok && r.error === 'limit') wait = Math.max(wait, 65000);
     h.nextAt = Date.now() + wait; this.emit('state');
     this._gmHuntT = setTimeout(() => this._gmHuntStep(), wait);
   }
   geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } return { n: d.length, w, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
-  async geminiFind() {
+  // 28.12.2026 (approved mockup v2): live table of the selected pairs for the left panel – purity = 100 - CHOP(14), ADX(14), RSI(7), traffic light inputs.
+  // fresh = at least 20 candles and a tick (or last candle) not older than 90 s; Gemini only gets fresh pairs.
+  tmPairs() {
+    const now = Date.now(); if (this._tmP && now - this._tmP.t < 3000) return this._tmP.v;
+    const out = [];
+    for (const a of this.selectedAssets()) {
+      try {
+        const c = this._freshM1(a.symbol); if (!c || c.length < 20) continue;
+        const n = c.length, cl = c.map(k => k.close), rs = I.rsi(cl, 7), ax = I.adx(c, 14);
+        let tr = 0, hi = -Infinity, lo = Infinity; for (let i = Math.max(1, n - 14); i < n; i++) { tr += Math.max(c[i].high - c[i].low, Math.abs(c[i].high - c[i - 1].close), Math.abs(c[i].low - c[i - 1].close)); hi = Math.max(hi, c[i].high); lo = Math.min(lo, c[i].low); }
+        const chop = hi > lo && tr > 0 ? Math.min(100, Math.max(0, Math.round(100 * Math.log10(tr / (hi - lo)) / Math.log10(14)))) : null;
+        const t = this.ticks.get(a.symbol), lt = t && t.length ? t[t.length - 1][0] : null, age = lt ? Math.round(now / 1000 - lt) : Math.round(now / 1000 - c[n - 1].time);
+        out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout || 0, price: cl[n - 1], chop, adx: ax[n - 1] && ax[n - 1].adx != null ? Math.round(ax[n - 1].adx) : null, rsi: rs[n - 1] == null ? null : Math.round(rs[n - 1]), purity: chop == null ? null : 100 - chop, n, age, fresh: n >= 20 && age <= (lt ? 90 : 150) });
+      } catch {}
+    }
+    out.sort((x, y) => (y.purity ?? -1) - (x.purity ?? -1)); this._tmP = { t: now, v: out }; return out;
+  }
+  // One batch request (system prompt from the approved spec). opts: { level 1-10, market all|real|otc, minPay }. Signals are virtual (no trades).
+  async geminiFind(opts = {}) {
     if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
     if (this._gmFind) return { ok: false, error: 'busy' };
     this._gmFind = true;
     try {
-      const pay = Number(this.settings.min_payout) || 0;
-      const list = this.selectedAssets().filter(a => !pay || a.payout >= pay).slice(0, 14), data = [];
-      for (const a of list) { const c = this._gmRich(a.symbol); if (c) data.push(c); }
+      const level = Math.min(10, Math.max(1, Math.round(Number(opts.level) || 5))), thr = 55 + level * 3, minPay = Number(opts.minPay);
+      const pay = Number.isFinite(minPay) ? minPay : (Number(this.settings.min_payout) || 0), mk = opts.market === 'real' || opts.market === 'otc' ? opts.market : 'all';
+      const list = this.tmPairs().filter(p => p.fresh && (!pay || p.payout >= pay) && (mk === 'all' || (mk === 'otc') === p.otc)).slice(0, 20), data = [];
+      for (const p of list) { const c = this._gmRich(p.symbol); if (c) data.push({ symbol: p.symbol, pair: p.name, market: p.otc ? 'OTC' : 'REAL', payout: p.payout, price: c.price, chop: p.chop, adx: p.adx, rsi7: p.rsi, atr: c.atr, ema21: c.ema21, ema50: c.ema50, bb_pos: c.bb_pos, bb_width: c.bb_width, last15_ohlc: c.last30_ohlc.slice(-15) }); }
       if (!data.length) return { ok: false, error: 'nodata' };
-      const cat = Engine.GM_PATTERNS.map(([id, d]) => `${id}: ${d}`).join('\n');
-      const r = await this._gmCall('You find 1-minute binary-option signals for a charting program (virtual signals, the user decides). For every pair check whether one of the CATALOG situations is present RIGHT NOW on the last closed candle, using the given numbers (indicators and last 30 candles [open,high,low,close]). Pick AT MOST 3 pairs with the clearest situation; if none is clearly present return no picks - that is a valid and common answer. Never invent a situation outside the catalog and never say vague things like "possible correction". Return STRICT JSON: {"picks":[{"symbol":string,"dir":"CALL"|"PUT","pattern":"<catalog id>","confidence":"low"|"medium"|"high","facts":"the concrete numbers that confirm the pattern, max 20 Russian words"}],"note":"one Russian sentence"}. The direction must follow the catalog entry. Entry is the NEXT 1-minute candle, expiry 1 minute. CATALOG:\n' + cat,
-        JSON.stringify({ time: new Date().toISOString(), pairs: data }), { json: true, max: 1500 });
+      const sys = 'Ты — профессиональный алгоритм-аналитик финансовых рынков (экспирация 1–3 минуты). Тебе передан JSON-массив с текущими данными по нескольким валютным и OTC-парам (последние 15 минутных свечей OHLC, индикаторы CHOP, ADX, RSI, Bollinger Bands и текущий уровень строгости пользователя balance_level от 1 до 10).\n\nТвоя задача — просканировать все переданные пары и выбрать ОДНУ (максимум две) пару с самой чистой и предсказуемой точкой входа прямо сейчас, отсеяв рыночный шум.\n\nПРАВИЛА ОТБОРА:\n1. Жёстко отбраковывай «пилу» и боковик: если CHOP > 61.8 или последние 3–4 свечи имеют крошечные тела (< 25% от длины свечи) — такую пару не брать.\n2. Для реального рынка: ищи вход по тренду на откате к EMA21 с подтверждением отскока.\n3. Для OTC-активов: ищи статистический возврат к среднему (Mean Reversion) — выход за границу Боллинджера + экстремальный RSI(7) (>78 или <22) + длинная тень отскока (>= 40% свечи) или затухание серии из 4–6 одноцветных свечей.\n4. Если ни на одной паре нет качественного входа под текущий balance_level — честно верни пустой список, не выдумывай сигнал.\n\nФОРМАТ ОТВЕТА (СТРОГО ВАЛИДНЫЙ JSON БЕЗ MARKDOWN И ЛИШНЕГО ТЕКСТА):\n{"best_signals":[{"symbol":"ТИКЕР_ПАРЫ","direction":"CALL"|"PUT","confidence":75-95,"expiry_min":1|2|3,"market_type":"TREND"|"OTC_REVERSION","reason":"краткое точное объяснение на русском (до 12 слов)"}],"market_summary":"одно короткое предложение об общей ситуации на рынке сейчас"}';
+      const r = await this._gmCall(sys, JSON.stringify({ time: new Date().toISOString(), balance_level: level, pairs: data }), { json: true, max: 1500 });
       this.geminiReq = (this.geminiReq || 0) + 1;
       if (!r.ok) return r;
       let out; try { out = JSON.parse(r.text.replace(/^```(json)?|```$/gm, '').trim()); } catch { return { ok: false, error: 'format' }; }
-      const made = [];
-      for (const p of (out.picks || []).slice(0, 3)) {
-        if (!p || !data.some(d => d.symbol === p.symbol) || (p.dir !== 'CALL' && p.dir !== 'PUT') || p.pattern === 'low_vol_avoid' || !Engine.GM_PATTERNS.some(x => x[0] === p.pattern)) continue;
-        const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const last = c[c.length - 1];
-        const before = this.signals.length;
-        this._emitSignal({ asset: p.symbol, strategy: 'n_gemini', dir: p.dir === 'CALL' ? 1 : -1, tf: 'M1', strength: p.confidence === 'high' ? 90 : p.confidence === 'medium' ? 70 : 50, expiry: 60, candle: last, reason: `${(Engine.GM_PATTERNS.find(x => x[0] === p.pattern) || [])[1] ? p.pattern : p.pattern}: ${String(p.facts || '').slice(0, 160)}`, bar: 'g' + Date.now(), whyKey: 'g' + Date.now() });
-        if (this.signals.length > before) { this.signals[0].pattern = p.pattern; this.signals[0].gmConf = p.confidence; made.push({ symbol: p.symbol, dir: p.dir, confidence: p.confidence, pattern: p.pattern, reason: String(p.facts || '') }); }
+      const made = []; let dropped = 0;
+      for (const p of (Array.isArray(out.best_signals) ? out.best_signals : []).slice(0, 2)) {
+        const conf = Math.round(Number(p && p.confidence)), exp = Math.min(3, Math.max(1, Math.round(Number(p && p.expiry_min) || 1)));
+        if (!p || !data.some(d => d.symbol === p.symbol) || (p.direction !== 'CALL' && p.direction !== 'PUT') || !(conf > 0)) continue;
+        if (conf < thr) { dropped++; continue; }
+        const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const before = this.signals.length;
+        this._emitSignal({ asset: p.symbol, strategy: 'n_gemini', dir: p.direction === 'CALL' ? 1 : -1, tf: 'M1', strength: conf, expiry: exp * 60, candle: c[c.length - 1], reason: `${p.market_type || ''}: ${String(p.reason || '').slice(0, 140)}`, bar: 'g' + Date.now(), whyKey: 'g' + Date.now() });
+        if (this.signals.length > before) { this.signals[0].pattern = String(p.market_type || '?'); this.signals[0].gmConf = conf; made.push({ id: this.signals[0].id, symbol: p.symbol, name: this.signals[0].name, dir: p.direction, confidence: conf, expiry_min: exp, market_type: String(p.market_type || ''), reason: String(p.reason || ''), created: Date.now() }); }
       }
       this.emit('state');
-      return { ok: true, picks: made, note: String(out.note || ''), checked: data.length, stats: this.geminiStats() };
+      return { ok: true, picks: made, dropped, summary: String(out.market_summary || ''), checked: data.length, level, thr, stats: this.geminiStats() };
     } finally { this._gmFind = false; }
   }
   async geminiAsk(m) {
@@ -1808,6 +1827,13 @@ class Engine extends EventEmitter {
       if (!r.ok) return r;
       try { const j = JSON.parse(r.text.replace(/^```(json)?|```$/gm, '').trim()); const v = ['approve', 'caution', 'reject'].includes(j.verdict) ? j.verdict : 'caution'; return { ok: true, verdict: v, reason: String(j.reason || '').split(/\s+/).slice(0, 12).join(' ') }; }
       catch { return { ok: false, error: 'format' }; }
+    }
+    if (m.mode === 'review') { // «📊 Анализ сессии»: last 20 virtual Gemini trades of this session -> advice for the balance slider
+      const since = Number(m.since) || 0, done = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS') && (s.created || 0) >= since).slice(0, 20);
+      if (done.length < 3) return { ok: false, error: 'few' };
+      const rows = done.map(s => ({ pair: s.name, dir: s.dir, market_type: s.pattern || null, confidence: s.gmConf || null, expiry_sec: s.expiry, result: s.result === 'WIN' ? '+' : '-' })), w = done.filter(s => s.result === 'WIN').length;
+      return this._gmCall(PERSONA + ' Analyse the finished virtual trades of the Gemini signal search and advise how to move the user\'s balance slider (1 = frequent/aggressive, 10 = rare/sniper, current value given). Answer in Russian in at most 5 short lines: what the numbers show, whether confidence or market_type separate wins from losses, and a concrete slider value to try with the reason. With fewer than 20 trades say plainly that the sample is too small to be sure.',
+        JSON.stringify({ current_level: Number(m.level) || 5, total: done.length, wins: w, trades: rows }), { max: 700 });
     }
     if (m.mode === 'session') {
       const done = this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS').slice(0, 200);
@@ -2237,7 +2263,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), gmHunt: this.gmHunt || null, radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), gmHunt: this.gmHunt || null, tmPairs: this.tmPairs(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),
