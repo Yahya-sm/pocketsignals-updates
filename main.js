@@ -416,7 +416,15 @@ app.whenReady().then(async () => {
   function fullOff() { if (!fullPrev) return; win.setBounds(fullPrev.b); win.setAlwaysOnTop(fullPrev.top, 'screen-saver'); fullPrev = null; }
   // 27.12.2026 (user): Terminal – the real PocketOption window is docked over the middle slot of the main window.
   let termOn = false, termFullSet = false, termTries = 0;
-  function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.setParentWindow(null); poWin.setResizable(true); poWin.setMovable(true); } }
+  // 27.12.2026 (user): in the Terminal the PocketOption trading panel (Time / Amount / BUY / SELL) is made ~1 cm narrower (zoom 0.8 on its own box).
+const NARROW = "(function(){if(window.__psN){window.__psN.set(true);return;}var el=null,w0=0,on=true,o=null;" +
+  "function find(){var q=document.querySelectorAll('button,a,div,span');for(var i=0;i<q.length;i++){var e=q[i];if(e.children.length<=3&&/^\\s*(BUY|Купить|Kaufen)\\s*$/i.test(e.textContent||''))return e;}return null;}" +
+  "function box(){var b=find();if(!b)return null;var p=b,best=null;for(var k=0;k<9&&p.parentElement;k++){p=p.parentElement;var r=p.getBoundingClientRect();if(r.width>330)break;if(r.width>110&&r.height>180)best=p;}return best;}" +
+  "function undo(){if(el&&o){el.style.zoom=o.z;el.style.width=o.w;el.style.minWidth=o.n;el.style.maxWidth=o.x;el.style.flex=o.f;}}" +
+  "function apply(){if(!on){undo();return;}var b=box();if(!b)return;if(el!==b){undo();el=b;w0=0;o={z:b.style.zoom,w:b.style.width,n:b.style.minWidth,x:b.style.maxWidth,f:b.style.flex};}if(!w0){w0=Math.round(b.getBoundingClientRect().width/(parseFloat(b.style.zoom)||1));}" +
+  "if(b.style.zoom!=='0.8'){b.style.zoom='0.8';b.style.width=w0+'px';b.style.minWidth=w0+'px';b.style.maxWidth=w0+'px';b.style.flex='0 0 '+w0+'px';window.dispatchEvent(new Event('resize'));}}" +
+  "window.__psN={set:function(v){on=!!v;apply();}};setInterval(apply,1500);apply();})()";
+function termUndock() { if (poWin && !poWin.isDestroyed()) { poWin.webContents.executeJavaScript('window.__psN&&window.__psN.set(false)').catch(() => {}); poWin.setParentWindow(null); poWin.setResizable(true); poWin.setMovable(true); } }
   function termDock(rect) {
     if (!win || !termOn) return;
     if (!poWin || poWin.isDestroyed()) { if (termTries++ < 10) { openPocketOption(null, null); setTimeout(() => termDock(rect), 600); } return; }
@@ -427,6 +435,8 @@ app.whenReady().then(async () => {
     const cb = win.getContentBounds();
     poWin.setBounds({ x: cb.x + rect.x, y: cb.y + rect.y, width: rect.w, height: rect.h });
     poWin.setResizable(false); poWin.setMovable(false); poWin.show();
+    poWin.webContents.executeJavaScript(NARROW).catch(() => {});
+    if (!poWin.__psNarrowHooked) { poWin.__psNarrowHooked = true; poWin.webContents.on('did-finish-load', () => { if (termOn) poWin.webContents.executeJavaScript(NARROW).catch(() => {}); }); }
   }
   ipcMain.on('term-mode', (_e, on) => {
     if (!win) return;
