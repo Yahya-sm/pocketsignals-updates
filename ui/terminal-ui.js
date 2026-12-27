@@ -132,9 +132,11 @@
     const S = (state && state.settings) || {}, key = hasKey();
     b.innerHTML = `<label>Баланс «Частота ↔ Точность» (дубль ползунка)<input id="tmSlider2" type="range" min="1" max="10" value="${level}" style="accent-color:var(--up)"></label>
 <label>Минимальная выплата брокера, %<input type="number" id="tmMinPay" value="${esc(String(S.min_payout ?? 80))}" min="50" max="95"></label>
+<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tmSnd" ${LS('tm2Sound', '1') === '1' ? 'checked' : ''}> Звук и уведомление, когда найден сигнал</label>
 <label>Gemini API Key ${key ? '(сохранён на этом ПК)' : ''}<span class="inrow"><input type="password" id="tmKey" placeholder="${key ? 'введите новый, чтобы заменить' : 'вставьте ключ'}" autocomplete="off"><button id="tmKeyPaste">Вставить</button><button id="tmKeySave">Сохранить</button></span></label>
 <label>Claude API Key ${state && state.claudeKeySet ? '(сохранён на этом ПК)' : '(необязательно, для сравнения Gemini и Claude)'}<span class="inrow"><input type="password" id="tmCKey" placeholder="${state && state.claudeKeySet ? 'введите новый, чтобы заменить' : 'вставьте ключ'}" autocomplete="off"><button id="tmCKeyPaste">Вставить</button><button id="tmCKeySave">Сохранить</button></span></label>
 <div class="hint">Ключи хранятся только на этом ПК. Данные пары (свечи, индикаторы) уходят в Google (Gemini) и, если задан ключ Claude, в Anthropic, но только когда сито кода пропустило пары. Ключ берётся на aistudio.google.com/app/apikey</div>`;
+    b.querySelector('#tmSnd').onchange = e => { try { localStorage.setItem('tm2Sound', e.target.checked ? '1' : '0'); } catch {} };
     b.querySelector('#tmSlider2').oninput = e => setLevel(e.target.value);
     b.querySelector('#tmMinPay').onchange = e => { const v = Math.min(95, Math.max(50, +e.target.value || 80)); e.target.value = v; call({ action: 'settings', patch: { min_payout: v } }); };
     b.querySelector('#tmKeyPaste').onclick = async () => { const i = b.querySelector('#tmKey'); i.focus(); await paste(i); };
@@ -174,12 +176,20 @@
     if (on) { termRender(); setTimeout(dock, 300); setTimeout(dock, 1200); } else window.desktop.termDock(null);
   }
 
+  const hhmmss = t => { const d = new Date(t * 1000), z = n => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
   function sigCard(p) {
-    const sg = state.signals.find(s => s.id === p.id) || {}, up = p.dir === 'CALL', now = Date.now() / 1000;
-    let line = '';
+    const sg = state.signals.find(s => s.id === p.id) || {}, up = p.dir === 'CALL', now = Date.now() / 1000, col = up ? 'var(--up)' : 'var(--dn)';
+    const lead = sg.entryTime && sg.created ? sg.entryTime - sg.created / 1000 : 99, missed = lead < 8; // found less than 8 s before the entry candle: cannot be taken in time
+    let line = '', frame = '';
     if (sg.result === 'WIN' || sg.result === 'LOSS') line = `<div style="display:flex;justify-content:space-between"><span class="hint">Результат</span><b>${sg.result === 'WIN' ? '✅ плюс' : '❌ минус'}</b></div>`;
-    else if (sg.entryTime) { const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now); line = `<div style="display:flex;justify-content:space-between"><span class="hint">${a > 0 ? 'Вход (след. свеча) через' : 'До конца экспирации'}</span><b class="num">${a > 0 ? a : Math.max(0, b)} с</b></div>`; }
-    return `<div class="big"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(p.name || p.symbol)}</b><span class="tag2">${badge(p.model)} · ${esc(p.market_type || '')}</span></div>
+    else if (sg.entryTime) {
+      const a = Math.round(sg.entryTime - now), b = Math.round(sg.entryTime + sg.expiry - now);
+      if (missed) line = `<div class="hint">⏱ Найден слишком поздно (меньше 8 с до входа): не успеть. В статистике считается.</div>`;
+      else if (a > 0) { line = `<div style="text-align:center;padding:6px 0"><div class="hint">ВХОД на следующей свече в ${hhmmss(sg.entryTime)}</div><div class="num" style="font-size:30px;font-weight:800;color:${col}">через ${a} с</div></div>`; frame = `border-color:${col};box-shadow:0 0 14px ${up ? 'rgba(0,230,118,.35)' : 'rgba(255,82,82,.35)'}`; }
+      else if (a > -12) { line = `<div style="text-align:center;padding:6px 0"><div class="num" style="font-size:26px;font-weight:800;color:${col}">ВХОДИТЕ СЕЙЧАС ${up ? '▲' : '▼'}</div><div class="hint">до конца экспирации ${Math.max(0, b)} с</div></div>`; frame = `border-color:${col};box-shadow:0 0 18px ${up ? 'rgba(0,230,118,.5)' : 'rgba(255,82,82,.5)'}`; }
+      else line = `<div style="display:flex;justify-content:space-between"><span class="hint">До конца экспирации</span><b class="num">${Math.max(0, b)} с</b></div>`;
+    }
+    return `<div class="big" style="${missed ? 'opacity:.6;' : ''}${frame}"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(p.name || p.symbol)}</b><span class="tag2">${badge(p.model)} · ${esc(p.market_type || '')}</span></div>
 <div class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</div>
 <div><small class="hint">Уверенность</small> <b class="num">${p.confidence}%</b><div class="bar"><i style="width:${Math.min(100, p.confidence)}%"></i></div></div>
 <div style="display:flex;justify-content:space-between"><span class="hint">Экспирация</span><b class="num">${p.expiry_min} мин</b></div>${line}
@@ -213,7 +223,14 @@
     const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
     const gm = sm(fin('n_gemini')), cl = sm(fin('n_claude')), w = gm.w + cl.w, l = gm.l + cl.l, done = { length: w + l };
     setHtml($('tmStats'), `<div class="row3"><div><small>Плюсы</small><b class="num up">${w}</b></div><div><small>Минусы</small><b class="num dn">${l}</b></div><div><small>Винрейт</small><b class="num">${done.length ? Math.round(100 * w / done.length) + '%' : '–'}</b></div></div><div class="hint num" style="margin-top:8px;line-height:1.7">✨ Gemini: ${gm.w}+ / ${gm.l}− (${gm.p})<br>🧠 Claude: ${cl.w}+ / ${cl.l}− (${cl.p})</div>`);
-    if (hn.found && hn.found.length && !hn.on) { const key = hn.found.map(f => f.id).join(','); if (key !== lastFoundKey) { lastFoundKey = key; pick(hn.found[0].symbol); } } // the chart follows the found signal
+    if (hn.found && hn.found.length && !hn.on) { const key = hn.found.map(f => f.id).join(','); if (key !== lastFoundKey) { lastFoundKey = key; pick(hn.found[0].symbol); alertFound(hn.found); } } // the chart follows the found signal
+  }
+  // sound + Windows notification the moment a signal is found (can be switched off in ⚙️); the window may be behind PocketOption, so it never depends on focus
+  function alertFound(list) {
+    if (LS('tm2Sound', '1') !== '1') return;
+    try { if (typeof beep === 'function') beep(typeof soundOf === 'function' ? soundOf('n_gemini') : 'default'); } catch {}
+    try { if (navigator.vibrate) navigator.vibrate([150, 80, 150]); } catch {}
+    try { const f = list[0], sg = state.signals.find(s => s.id === f.id) || {}; if (window.Notification && Notification.permission === 'granted') new Notification(`${f.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${f.dir} · ${f.name || f.symbol}`, { body: `${badge(f.model)} · ${f.confidence}% · ${f.expiry_min} мин${sg.entryTime ? ' · вход в ' + hhmmss(sg.entryTime) : ''}`, icon: 'icon.png' }); } catch {}
   }
   window.termRender = termRender;
   setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length)) termRender(); }, 1000);
