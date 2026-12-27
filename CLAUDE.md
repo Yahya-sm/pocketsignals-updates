@@ -577,3 +577,4 @@ The user speaks **German** (sometimes Russian); answer in German unless asked ot
 - 27.12.2026 (v1.0.410): FIX – v1.0.408/409 did not start: win.webContents.on('context-menu') was registered in whenReady before createWindow() (win undefined). Moved into createWindow() right after new BrowserWindow. Backup ../main.js.bak-*.
 - 27.12.2026 (v1.0.411): Gemini model gemini-2.5-flash -> gemini-3.5-flash-lite (Google: 2.5 closed to new users, 404); 404 -> error 'model'; card hints show short error, full detail only in the AI drawer. Backups ../engine.js.bak-*, ../terminal-ui.js.bak-*.
 - 27.12.2026 (v1.0.412): 400/403 from Gemini now carry HTTP status + Google message in detail (drawer shows it). Backup ../engine.js.bak-*.
+- 27.12.2026 (v1.0.413): Gemini 400 'invalid argument' – removed thinkingConfig.thinkingBudget (not valid for 3.x); 400/403 is 'bad_key' only if Google's message mentions key/permission, else generic api error with detail. Backup ../engine.js.bak-*.

@@ -1680,11 +1680,11 @@ class Engine extends EventEmitter {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
         method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: max, thinkingConfig: { thinkingBudget: 0 }, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
+          generationConfig: { temperature: 0.3, maxOutputTokens: max, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
       });
       if (res.status === 429) return { ok: false, error: 'limit' };
       if (res.status === 404) return { ok: false, error: 'model', detail: '404' };
-      if (res.status === 400 || res.status === 403) { let m = ''; try { const b = await res.json(); m = (b.error && b.error.message) || ''; } catch {} return { ok: false, error: 'bad_key', detail: `${res.status} ${m}`.slice(0, 200) }; }
+      if (res.status === 400 || res.status === 403) { let m = ''; try { const b = await res.json(); m = (b.error && b.error.message) || ''; } catch {} return { ok: false, error: /api key|permission|denied|unauthenticated/i.test(m) ? 'bad_key' : 'api', detail: `${res.status} ${m}`.slice(0, 200) }; }
       if (!res.ok) { let m = ''; try { const b = await res.json(); m = (b.error && b.error.message) || ''; } catch {} return { ok: false, error: 'api', detail: `${res.status} ${m}`.slice(0, 160) }; }
       const body = await res.json().catch(() => ({}));
       const text = ((((body.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('').trim();
