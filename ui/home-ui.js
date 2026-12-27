@@ -298,12 +298,15 @@
   const gmLvl = () => Math.min(10, Math.max(1, +(localStorage.getItem('tm2Level') || 5) || 5));
   const gmLbl = v => v <= 3 ? 'Агрессив' : v <= 7 ? 'Золотая середина' : 'Снайпер';
   window.gmHold = () => { const n = Date.now() / 1000; return !!(state && (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && n < s.entryTime + (s.expiry || 120))); };
+  const labOn = () => { const b = document.querySelector('#tabs button[data-tab=catalog]'); return !!(b && b.classList.contains('active')); };
+  const gmOnly = () => { try { return localStorage.getItem('psGmOnly') !== '0'; } catch { return true; } };
   const gmSeen = new Set(); let gmInit = false;
   function renderGm() {
     const el = document.getElementById('gmBox'); if (!el) return;
     const on = view === 'mod' && mod === 'gm'; el.hidden = !on; if (!on || !state) return;
     if (el.contains(document.activeElement) && document.activeElement.type === 'range') return; // do not rebuild while the slider is dragged
-    const H = state.gmHunt || {}, tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, lvl = gmLvl(), now = Date.now() / 1000;
+    if (state && state.gmAuto && state.gmLevel) { try { localStorage.setItem('tm2Level', String(state.gmLevel)); } catch {} }
+    const H = state.gmHunt || {}, tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, lvl = state.gmAuto && state.gmLevel ? state.gmLevel : gmLvl(), now = Date.now() / 1000;
     // a NEW signal opens its pair on the chart (not while another AI signal is still running – no jumping during a trade)
     { const fresh = (state.signals || []).filter(x => (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.entryTime && x.entryTime - (x.created || 0) / 1000 >= 8 && !gmSeen.has(x.id) && now < x.entryTime + 5);
       if (!gmInit) { (state.signals || []).forEach(x => gmSeen.add(x.id)); gmInit = true; }
@@ -316,19 +319,20 @@
     const st = H.on ? `<small>🔎 ${H.checking ? T('Сканирую пары…', 'Scanne…', 'Scanning…') : (H.sieve && !H.sieve.passed) ? T('Рынок в шуме', 'Markt verrauscht', 'Noisy market') : T('Сигнала пока нет', 'Noch kein Signal', 'No signal yet')} · ${T('попытка', 'Versuch', 'try')} ${H.tries || 1}${H.nextAt ? ' · ' + Math.max(0, Math.round((H.nextAt - Date.now()) / 1000)) + ' s' : ''}${H.sieve ? ' · ' + T('сито', 'Sieb', 'sieve') + ' ' + H.sieve.passed + '/' + H.sieve.checked : ''}</small>` : H.err ? `<small>⚠ ${esc((H.err.error === 'no_key' ? T('Нет ключа Gemini: введите его в Терминале (⚙️)', 'Kein Gemini-Key: im Terminal (⚙️) eintragen', 'No Gemini key: enter it in the Terminal (⚙️)') : H.err.error === 'bad_key' ? T('Ключ отклонён', 'Key abgelehnt', 'Key rejected') : H.err.error === 'limit' ? T('Лимит Google', 'Google-Limit', 'Google limit') : (H.err.error || '') + ' ' + (H.err.detail || '')))}</small>` : '';
     setHtml(el, `<div class="mlb"><details data-spoil="gm" open><summary><b>✨ Gemini</b>${H.on ? ' …' : ''}</summary>
       <div class="mlrow"><button type="button" class="chip${H.on ? ' active' : ''}" data-gmgo="1">${H.on ? T('⏹ Остановить поиск', 'Stopp', 'Stop') : T('✨ Найти сигнал', 'Signal suchen', 'Find signal')}</button></div>
-      <div class="mlrow"><input type="range" min="1" max="10" value="${lvl}" data-gmlvl="1" style="flex:1"><button type="button" class="chip mini" data-gmreset5="1" title="5">${lvl} • ${gmLbl(lvl)}</button></div>
+      <div class="mlrow"><input type="range" min="1" max="10" value="${lvl}" data-gmlvl="1" style="flex:1"><button type="button" class="chip mini" data-gmreset5="1" title="5">${lvl} • ${gmLbl(lvl)}</button><button type="button" class="chip mini${state.gmAuto ? ' active' : ''}" data-gmauto="1" title="${T('Сам двигает ползунок 2–8; когда сигналов нет, ослабляет', 'Bewegt den Regler 2–8 selbst', 'Moves the slider 2–8 itself; relaxes when nothing is found')}">⚡ ${T('Автобаланс', 'Autobalance', 'Auto balance')}</button></div>
       ${st}${rows}
       <div class="mlrow"><small>✨ Gemini: <b>${tt.gemini.w}+ / ${tt.gemini.l}−</b> · ${pc(tt.gemini)}</small></div>
       ${tt.claude.w + tt.claude.l ? `<div class="mlrow"><small>🧠 Claude: <b>${tt.claude.w}+ / ${tt.claude.l}−</b> · ${pc(tt.claude)}</small></div>` : ''}
       <div class="mlrow"><button type="button" class="chip mini" data-gmreset="1">↺ ${T('Сбросить статистику', 'Statistik zurücksetzen', 'Reset stats')}</button></div>
       <small class="volnote">${T('Только сигналы, без автоматических сделок. Счёт виртуальный и не сбрасывается сам.', 'Nur Signale, keine automatischen Trades.', 'Signals only, no automatic trades. Virtual count, never reset automatically.')}</small></details></div>`);
   }
-  document.addEventListener('input', e => { const r = e.target.closest && e.target.closest('[data-gmlvl]'); if (!r) return; try { localStorage.setItem('tm2Level', r.value); } catch {} call({ action: 'gmLevel', level: +r.value }); const b = r.parentNode.querySelector('[data-gmreset5]'); if (b) b.textContent = r.value + ' • ' + gmLbl(+r.value); });
+  document.addEventListener('input', e => { const r = e.target.closest && e.target.closest('[data-gmlvl]'); if (!r) return; try { localStorage.setItem('tm2Level', r.value); } catch {} call({ action: 'gmLevel', level: +r.value, manual: true }); const b = r.parentNode.querySelector('[data-gmreset5]'); if (b) b.textContent = r.value + ' • ' + gmLbl(+r.value); });
   document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('#gmBox [data-gmgo],#gmBox [data-gmopen],#gmBox [data-gmreset],#gmBox [data-gmreset5]'); if (!b) return;
+    const b = e.target.closest && e.target.closest('#gmBox [data-gmgo],#gmBox [data-gmopen],#gmBox [data-gmreset],#gmBox [data-gmreset5],#gmBox [data-gmauto]'); if (!b) return;
     if (b.dataset.gmgo) { const want = !(state.gmHunt && state.gmHunt.on); state.gmHunt = { ...(state.gmHunt || {}), on: want, tries: 0, found: null, err: null, checking: want }; call({ action: 'geminiHunt', on: want, opts: { level: gmLvl(), market: 'all' } }); }
     else if (b.dataset.gmopen) { if (window.scrOpenPair) window.scrOpenPair(b.dataset.gmopen, { dir: b.dataset.gmdir, note: '✨ Gemini', sec: 0 }); }
-    else if (b.dataset.gmreset5) { try { localStorage.setItem('tm2Level', '5'); } catch {} call({ action: 'gmLevel', level: 5 }); }
+    else if (b.dataset.gmreset5) { try { localStorage.setItem('tm2Level', '5'); } catch {} call({ action: 'gmLevel', level: 5, manual: true }); }
+    else if (b.dataset.gmauto) { const want = !(state && state.gmAuto); state.gmAuto = want; call({ action: 'gmAuto', on: want }); }
     else if (b.dataset.gmreset) { call({ action: 'aiStatsReset' }); }
     renderGm();
   });
@@ -366,14 +370,17 @@
       <small class="volnote">${T(`Крупная – в ${String(C.x).replace('.', ',')} раза больше обычной для этой пары (свечи M1). Это не прогноз направления.`, `Groß = ${String(C.x).replace('.', ',')}-mal größer als für das Paar üblich (M1). Keine Richtungsprognose.`, `Big = ${C.x}× the pair’s usual M1 candle. No forecast of direction.`)}</small></details></div>`);
   }
   function renderCards() {
-    const el = document.getElementById('homeCards'); if (!el || !state || (view !== 'home' && !document.body.classList.contains('wide'))) return;
+    const el = document.getElementById('homeCards'); if (!el || !state || (view !== 'home' && !document.body.classList.contains('wide') && !labOn())) return;
     const items = favItems(), favCard = `<button type="button" class="hcard${items.length ? ' hot' : ' cold'}${mod === 'fav' ? ' act' : ''}" data-hmod="fav"><span class="hh"><i>★</i><b>${esc(nameOf('fav'))}</b>${items.length ? `<span class="hn">${items.length}</span>` : ''}</span><small>${fav.length ? `${fav.length} ${T('выбрано', 'gewählt', 'chosen')}` : T('нажмите и выберите', 'antippen', 'tap to choose')}</small><small class="hl2">${esc(items[0] ? `${items[0].name} ${items[0].dir === 'CALL' ? '▲' : '▼'}` : ' ')}</small></button>`;
     const MLs = state.ml || {}, MF = MLs.found, mlCard = `<button type="button" class="hcard${MF ? ' hot' : MLs.on ? '' : ' cold'}${mod === 'ml' ? ' act' : ''}" data-hmod="ml"><span class="hh"><i>⌖</i><b>${esc(nameOf('ml'))}</b></span><small>${MLs.on ? T('ищу…', 'suche…', 'searching…') : MF ? T('найдено', 'gefunden', 'found') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${esc(MF ? `${MF.name} ${MF.dir === 'CALL' ? '▲' : '▼'} ${MF.conf}%` : ' ')}</small></button>`;
     const GH = state.gmHunt || {}, gmAct = (state.signals || []).filter(x => (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.entryTime && Date.now() / 1000 < x.entryTime + (x.expiry || 120) + 150), gmCard = `<button type="button" class="hcard${gmAct.length ? ' hot' : GH.on ? '' : ' cold'}${mod === 'gm' ? ' act' : ''}" data-hmod="gm"><span class="hh"><i>✨</i><b>Gemini</b>${gmAct.length ? `<span class="hn">${gmAct.length}</span>` : ''}</span><small>${GH.on ? T('ищу…', 'suche…', 'searching…') : gmAct.length ? T('есть сигнал', 'Signal da', 'signal') : T('нажмите и ищите', 'antippen', 'tap to search')}</small><small class="hl2">${(() => { const t = state.aiTotals && state.aiTotals.gemini; return t && t.w + t.l ? `${t.w}+ / ${t.l}− · ${Math.round(100 * t.w / (t.w + t.l))}%` : ' '; })()}</small></button>`;
     const all = mods(), hid = all.filter(m => gone.includes(m.k) && !m.on); // switched on elsewhere (Lab, settings) = shown again
-    setHtml(el, favCard + mlCard + gmCard + all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
+    const restHtml = all.filter(m => !hid.includes(m)).map(m => `<button type="button" class="hcard${m.on ? '' : ' off'}${mod === m.k ? ' act' : ''}${m.n != null ? (m.n ? ' hot' : ' cold') : ''}" data-hmod="${esc(m.k)}">
       <span class="hh"><i>${m.ic}</i><b>${esc(m.name)}</b>${m.n ? `<span class="hn">${m.n}</span>` : ''}<em class="hdot" title="${mod === m.k ? T('активный: звук и переключение графика', 'aktiv', 'active') : ''}"></em><span role="button" class="hpwr${m.on ? ' on' : ''}" data-hpwr="${esc(m.k)}" title="${pwrTip(m.on)}">⏻</span>${m.on ? '' : `<span role="button" class="hpwr" data-hdel="${esc(m.k)}" title="${T('Удалить с главного экрана', 'Entfernen', 'Remove')}">✕</span>`}</span>
-      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : ''));
+      <small>${esc(m.l1)}</small><small class="hl2">${esc(m.l2 || ' ')}</small></button>`).join('') + (hid.length ? `<div class="hgone"><button type="button" class="hgtog" data-hgone="1" aria-expanded="${goneOpen}">${goneOpen ? '▾' : '▸'} ${T('Удалённые', 'Entfernt', 'Removed')} (${hid.length})</button>${goneOpen ? `<small>${T('Нажмите, чтобы вернуть:', 'Antippen zum Zurückholen:', 'Tap to restore:')}</small>` + hid.map(m => `<button type="button" class="chip mini" data-hadd="${esc(m.k)}">+ ${esc(m.name)}</button>`).join('') : ''}</div>` : '');
+    // 28.12.2026 (user): the home shows ONLY «✨ Gemini» (plus the stats above); every other strategy / module tile lives in the Lab tab («Каталог»)
+    setHtml(el, gmOnly() ? gmCard : favCard + mlCard + gmCard + restHtml);
+    const lb = document.getElementById('modsBox'); if (lb) { const ab = document.querySelector('#tabs button[data-tab=catalog]'); if (!lb.offsetParent && !(ab && ab.classList.contains('active'))) return; setHtml(lb, `<div class="hhead"><b>${T('Стратегии и модули', 'Strategien und Module', 'Strategies and modules')}</b> <button type="button" class="chip mini${gmOnly() ? '' : ' active'}" data-gmonly="1">${gmOnly() ? T('Вернуть на главный экран', 'Auf den Startbildschirm', 'Show on home screen') : T('Оставить на главном только Gemini', 'Nur Gemini auf dem Startbildschirm', 'Only Gemini on home screen')}</button></div><div class="mgrid">${favCard + mlCard + restHtml}</div>`); }
   }
   function renderBar() {
     const el = document.getElementById('modBar'); if (!el) return;
@@ -424,7 +431,8 @@
   function home() { view = 'home'; mod = null; try { localStorage.removeItem('psMod'); } catch {} showSection('signals'); apply(); }
 
   document.addEventListener('click', e => {
-    const c = e.target.closest('[data-hmod]'); if (c) { e.preventDefault(); open(c.dataset.hmod); return; }
+    const go = e.target.closest('[data-gmonly]'); if (go) { try { localStorage.setItem('psGmOnly', gmOnly() ? '0' : '1'); } catch {} renderCards(); return; }
+    const c = e.target.closest('[data-hmod]'); if (c) { e.preventDefault(); if (c.closest('#modsBox')) { const sb = document.querySelector('#tabs button[data-tab=signals]'); if (sb) sb.click(); } open(c.dataset.hmod); return; }
     if (e.target.closest('[data-hhome]')) { e.preventDefault(); if (window.toggleStratSet) window.toggleStratSet(false); home(); return; }
     if (e.target.closest('[data-hset]')) { e.preventDefault(); if (window.toggleStratSet) window.toggleStratSet(); renderBar(); return; }
     const sub = e.target.closest('[data-hsub]'); if (sub) { e.preventDefault(); const btn = document.querySelector(`#tabs [data-tab="${sub.dataset.hsub}"]`); if (btn) btn.click(); return; }
@@ -456,6 +464,6 @@
 
   { let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (typeof state !== 'undefined' && state && state.settings) apply(); }, 200); }); }
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); renderGm(); if (view === 'home' || document.body.classList.contains('wide')) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); renderGm(); if (view === 'home' || document.body.classList.contains('wide') || labOn()) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();

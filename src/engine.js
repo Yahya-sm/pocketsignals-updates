@@ -784,6 +784,7 @@ class Engine extends EventEmitter {
     // Live ADX on the running signal cards (user, 03.11.2026): every 5 s, so a fading trend is seen before entering.
     // 22.11.2026 (user): radar and patterns re-checked every 5 s on the live candles (state() recomputes both).
     setInterval(() => { this._sampleAdx(); this.emit('state'); }, 5000);
+    setInterval(() => { try { this._gmAutoTick(); } catch {} }, 60000);
     setInterval(() => { try { this._watchdog(); } catch (e) {} }, 60000); // watchdog (22.11.2026), never breaks the engine
     // Price against the signal during the countdown (user, 07.11.2026), once a second.
     setInterval(() => { try { this._bigDiag(); } catch {} const due = this._earlyDue() || this._soldDue() || this._bigDue() || this.poNow() % 60000 < 10000; /* first 10 s of a minute: new candles, show at once */ if (this._samplePrice() || due) this.emit('state'); }, 1000);
@@ -1773,7 +1774,28 @@ class Engine extends EventEmitter {
   // 28.12.2026 (user: the automatic stats must never reset on restart/update, only by hand): lifetime tally per AI model from stratTally (persistent file),
   // minus the baseline saved at the last MANUAL reset (config.aiBase).
   aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; return { gemini: one('n_gemini'), claude: one('n_claude'), since: this.config.aiBaseAt || null }; }
-  setGmLevel(v) { const n = Math.round(Number(v)); this._gmLevelLive = n >= 1 && n <= 10 ? n : undefined; return { ok: true }; } // live balance level (slider / auto balance) for a running search
+  setGmLevel(v, manual) { const n = Math.round(Number(v)); this._gmLevelLive = n >= 1 && n <= 10 ? n : undefined; if (manual && this.config.gmAuto) { this.config.gmAuto = false; writeJson(this.configFile, this.config); } this.emit('state'); return { ok: true }; }
+  // ⚡ Auto balance (28.12.2026, user): the engine moves the balance level 2–8 itself, for every screen (Terminal and the home «✨ Gemini»).
+  // Market mood (noise / sleepy / calm) as in the spec, plus: when a running search finds nothing for a while it RELAXES the level step by step
+  // (more signals), unless the market is noisy or the last 2 AI signals lost (then it protects). A manual level change switches it off.
+  setGmAuto(on) { this.config.gmAuto = !!on; writeJson(this.configFile, this.config); if (on) this._gmAutoTick(); this.emit('state'); return { ok: true }; }
+  _gmAutoTick() {
+    if (!this.config.gmAuto) return;
+    const fp = this.tmPairs().filter(p => p.fresh); if (fp.length < 3) return;
+    const sh = f => fp.filter(f).length / fp.length, vols = fp.map(p => p.vol).filter(v => v != null).sort((a, b) => a - b), med = vols.length ? vols[Math.floor(vols.length / 2)] : 1;
+    const ai = this.signals.filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && (s.result === 'WIN' || s.result === 'LOSS')).sort((a, b) => (b.created || 0) - (a.created || 0));
+    const l2 = ai.length >= 2 && ai[0].result === 'LOSS' && ai[1].result === 'LOSS', l3 = l2 && ai.length >= 3 && ai[2].result === 'LOSS';
+    const lastAny = Math.max(0, ...this.signals.slice(0, 40).map(s => s.created || 0)), idle = lastAny && Date.now() - lastAny > 15 * 60000;
+    const chopS = sh(p => p.chop != null && p.chop > 61.8), spikeS = sh(p => p.vol != null && p.vol > 1.8);
+    let t;
+    if (l2 || chopS >= 0.6 || spikeS >= 0.3) t = (l3 || chopS >= 0.8) ? 8 : 7;
+    else {
+      if (med < 0.6 || (idle && med < 0.9)) t = med < 0.45 ? 2 : 3; else t = med > 1.1 ? 4 : chopS > 0.4 ? 6 : 5;
+      const tries = this.gmHunt && this.gmHunt.on ? (this.gmHunt.tries || 0) : 0; // no signal for N tries (about N minutes): relax by 1 per 4 tries, at most 3 steps
+      t = Math.max(2, t - Math.min(3, Math.floor(tries / 4)));
+    }
+    if (t !== this._gmLevelLive) { this._gmLevelLive = t; this.emit('state'); }
+  } // live balance level (slider / auto balance) for a running search
   aiStatsReset() { this._tallyLoad(); const t = k => { const x = this.stratTally[k] || { w: 0, n: 0 }; return { w: x.w, n: x.n }; }; this.config.aiBase = { n_gemini: t('n_gemini'), n_claude: t('n_claude') }; this.config.aiBaseAt = Date.now(); writeJson(this.configFile, this.config); this.emit('state'); return { ok: true }; }
   geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } const dc = this.signals.filter(s => s.strategy === 'n_claude' && (s.result === 'WIN' || s.result === 'LOSS')); return { n: d.length, w, claude: { n: dc.length, w: dc.filter(s => s.result === 'WIN').length }, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
   // 28.12.2026 (approved mockup v2): live table of the selected pairs for the left panel – purity = 100 - CHOP(14), ADX(14), RSI(7), traffic light inputs.
@@ -2334,7 +2356,7 @@ class Engine extends EventEmitter {
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), aiTotals: this.aiTotals(), gmHunt: this.gmHunt || null, tmPairs: this.tmPairs(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      claudeKeySet: !!this.config.claudeKey, geminiKeySet: !!this.config.geminiKey, geminiStats: this.geminiStats(), aiTotals: this.aiTotals(), gmLevel: this._gmLevelLive || null, gmAuto: !!this.config.gmAuto, gmHunt: this.gmHunt || null, tmPairs: this.tmPairs(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),

@@ -1329,3 +1329,8 @@ body.termon #aiBtn { display: inline-block; }
 .tmsr button { flex: 1; text-align: left; background: transparent; border: 0; color: inherit; padding: 6px 4px; cursor: pointer; } .tmsr button b { display: block; font-size: 13px; } .tmsr button small { color: var(--muted, #8b949e); font-size: 11px; }
 .tmsr input[type=checkbox], .tmsp { width: 16px; margin-left: 6px; flex: none; }
 #tmAdd { width: 100%; margin-top: 6px; background: #0b0f18; color: #e6edf3; border: 1px solid var(--line, #243049); border-radius: 8px; padding: 7px; }
+
+/* 28.12.2026: Lab tab hosts the strategy / module tiles (home shows only Gemini) */
+#modsBox .mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
+#modsBox .hhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+@media (min-width: 700px) { #modsBox .mgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
