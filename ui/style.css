@@ -1279,3 +1279,10 @@ body.v-home #homeCards { grid-auto-rows: 1fr; gap: 8px; margin: 6px 0 12px; }
 #stats .stat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 2px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 #stats .stat b { font-size: 15px; } #stats .stat span { font-size: 10px; color: var(--muted); }
 .hgone { grid-column: 1 / -1; }
+/* 27.12.2026 (user: «нажал поиск сигнала — ищет; стратегии не хочу искать»): the search is the main button, the rest is folded */
+.hcard.hmain { grid-column: 1 / -1; min-height: 92px; justify-content: center; gap: 4px; border-width: 2px; border-color: var(--accent); background: linear-gradient(180deg, rgba(88,166,255,.14), var(--card)); }
+.hcard.hmain .hh b { font-size: 18px; }
+.hcard.hmain .hh i { font-size: 20px; width: 24px; }
+.hcard.hmain small { font-size: 13px; }
+.hcard.hmain.hot { border-color: #22c55e; background: linear-gradient(180deg, rgba(34,197,94,.16), var(--card)); }
+.hmtog { grid-column: 1 / -1; background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 12.5px; text-align: left; padding: 4px 2px; cursor: pointer; }
