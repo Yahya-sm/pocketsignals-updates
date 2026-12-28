@@ -1347,3 +1347,4 @@ body.termon #aiBtn { display: inline-block; }
 #gmBox .gmsrow small{opacity:.65}
 #gmBox .gmset{margin:6px 0}
 #gmBox .gmset>summary{cursor:pointer;font-size:13px;padding:4px 0}
+#gmBox .gmsu{display:block;opacity:.75;font-size:11px;line-height:1.3;margin:-2px 0 6px}

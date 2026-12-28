@@ -46,7 +46,7 @@
 #tmSt{padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
 #tm2 .big{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
-#tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;align-items:center;font-size:12px}#tm2 .cd{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;font-family:"Cascadia Mono",Consolas,monospace}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
+#tm2 .sgs{font-size:11px;color:var(--tx2);line-height:1.25;margin-top:1px}#tm2 .sgs b{color:var(--tx)}#tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;align-items:center;font-size:12px}#tm2 .cd{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;font-family:"Cascadia Mono",Consolas,monospace}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
 #tm2 .big.sgc{background:linear-gradient(135deg,#1c2331 0%,#151a24 100%);border:1px solid #262d3a;border-radius:12px;padding:8px 12px;gap:4px;box-shadow:0 2px 10px rgba(0,0,0,.35);transition:border-color .2s,box-shadow .2s}
 #tm2 .big.sgc:hover{border-color:#3a4558}
 #tm2 .sgh b{font-size:14px;font-weight:600;letter-spacing:.01em}
@@ -205,9 +205,10 @@
       else if (a > 0) { line = `<span class="cd" style="color:${col}">${a}</span>`; frame = `border-color:${col};box-shadow:0 0 14px ${glow}.35)`; }
       else { line = `<span class="cd" style="color:${a > -12 ? col : 'var(--tx2)'}">${Math.max(0, b)}</span>`; if (a > -12) frame = `border-color:${col};box-shadow:0 0 18px ${glow}.5)`; }
     }
-    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc(p.reason || '')} (нажмите, чтобы открыть пару)" style="cursor:pointer;border-left:3px solid ${col};${missed ? 'opacity:.6;' : ''}${frame}">
+    const su = ((state.gmSetups && state.gmSetups.list) || []).find(x => x.id === sg.gmSetup), setupLine = su ? `<div class="sgs" title="${esc(su.d)}"><b>${esc(su.id)}</b> ${esc(su.name)}</div>` : '';
+    return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc((su ? su.name + ' — ' + su.d + '. ' : '') + (p.reason || ''))} (нажмите, чтобы открыть пару)" style="cursor:pointer;border-left:3px solid ${col};${missed ? 'opacity:.6;' : ''}${frame}">
 <div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span><button class="gobtn" data-go="${esc(p.symbol)}" title="Открыть пару">›</button></div>
-<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span>${line}</div></div>`;
+<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span>${line}</div>${setupLine}</div>`;
   }
 
   function termRender() {
