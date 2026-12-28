@@ -324,8 +324,7 @@
       ${st}${rows}
       <div class="mlrow"><small>✨ Gemini: <b>${tt.gemini.w}+ / ${tt.gemini.l}−</b> · ${pc(tt.gemini)}</small></div>
       ${tt.claude.w + tt.claude.l ? `<div class="mlrow"><small>🧠 Claude: <b>${tt.claude.w}+ / ${tt.claude.l}−</b> · ${pc(tt.claude)}</small></div>` : ''}
-      <div class="mlrow"><button type="button" class="chip mini" data-gmreset="1">↺ ${T('Сбросить статистику', 'Statistik zurücksetzen', 'Reset stats')}</button></div>
-      <small class="volnote">${T('Только сигналы, без автоматических сделок. Счёт виртуальный и не сбрасывается сам.', 'Nur Signale, keine automatischen Trades.', 'Signals only, no automatic trades. Virtual count, never reset automatically.')}</small></details></div>`);
+      <div class="mlrow"><button type="button" class="chip mini" data-gmreset="1">↺ ${T('Сбросить статистику', 'Statistik zurücksetzen', 'Reset stats')}</button></div></details></div>`);
   }
   document.addEventListener('input', e => { const r = e.target.closest && e.target.closest('[data-gmlvl]'); if (!r) return; try { localStorage.setItem('tm2Level', r.value); } catch {} call({ action: 'gmLevel', level: +r.value, manual: true }); const b = r.parentNode.querySelector('[data-gmreset5]'); if (b) b.textContent = r.value + ' • ' + gmLbl(+r.value); });
   document.addEventListener('click', e => {
