@@ -300,7 +300,24 @@
   window.gmHold = () => { const n = Date.now() / 1000; return !!(state && (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && n < s.entryTime + (s.expiry || 120))); };
   const labOn = () => { const b = document.querySelector('#tabs button[data-tab=catalog]'); return !!(b && b.classList.contains('active')); };
   const gmOnly = () => { try { return localStorage.getItem('psGmOnly') !== '0'; } catch { return true; } };
-  const gmSeen = new Set(); let gmInit = false;
+  const gmSeen = new Set(); let gmInit = false, gmSetOpen = false;
+  // 29.12.2026: the user picks the setups and timeframes Gemini works with (settings gm_setups / gm_tfs; nothing ticked = free analysis)
+  function gmSetupsBox() {
+    const GS = state.gmSetups || { list: [], on: [], tfs: ['m1', 'm5', 'm15'] }; if (!GS.list.length) return '';
+    const on = new Set(GS.on || []), tf = new Set(GS.tfs || []), bs = (state.aiTotals && state.aiTotals.bySetup) || {}, groups = [];
+    GS.list.forEach(x => { let g = groups.find(y => y.n === x.g); if (!g) groups.push(g = { n: x.g, a: [] }); g.a.push(x); });
+    const row = x => `<label class="gmsrow"><input type="checkbox" data-gmsetup="${x.id}"${on.has(x.id) ? ' checked' : ''}><span><b>${esc(x.name)}</b><small> · ${x.t ? T('тест', 'Test', 'test') + ' OTC ' + x.t[0] + '% / ' + T('реал', 'real', 'real') + ' ' + x.t[1] + '%' : T('не проверялось', 'ungeprüft', 'untested')}${bs[x.id] ? ' · ' + T('у вас', 'bei Ihnen', 'yours') + ' ' + bs[x.id].w + '+/' + bs[x.id].l + '−' : ''}</small></span></label>`;
+    return `<details class="gmset" data-gmset="1"${gmSetOpen ? ' open' : ''}><summary>🎯 ${T('Сетапы и таймфреймы', 'Setups und Zeitrahmen', 'Setups and timeframes')} · ${on.size ? on.size + ' ' + T('выбрано', 'gewählt', 'selected') : T('любые', 'beliebig', 'any')}</summary>
+      <div class="mlrow">${['m1', 'm5', 'm15', 'm30', 'h1'].map(x => `<button type="button" class="chip mini${tf.has(x) ? ' active' : ''}" data-gmtf="${x}">${x.toUpperCase()}</button>`).join('')}</div>
+      <div class="mlrow"><button type="button" class="chip mini" data-gmsall="1">${T('Все', 'Alle', 'All')}</button><button type="button" class="chip mini" data-gmsnone="1">${T('Снять все', 'Keine', 'None')}</button></div>
+      ${groups.map(g => `<div class="hint" style="margin:6px 0 2px">${esc(g.n)}</div>${g.a.map(row).join('')}`).join('')}</details>`;
+  }
+  function gmSetupsSave(setups, tfs) { state.gmSetups = { ...(state.gmSetups || {}), on: setups, tfs }; call({ action: 'settings', patch: { gm_setups: setups, gm_tfs: tfs } }); renderGm(); }
+  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.gmset) gmSetOpen = e.target.open; }, true);
+  document.addEventListener('change', e => { const c = e.target; if (!c.dataset || !c.dataset.gmsetup) return; const GS = state.gmSetups || {}, s = new Set(GS.on || []); c.checked ? s.add(c.dataset.gmsetup) : s.delete(c.dataset.gmsetup); gmSetupsSave([...s], GS.tfs || ['m1', 'm5', 'm15']); });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#gmBox [data-gmtf],#gmBox [data-gmsall],#gmBox [data-gmsnone]'); if (!b) return; const GS = state.gmSetups || {}, tf = new Set(GS.tfs || ['m1', 'm5', 'm15']);
+    if (b.dataset.gmtf) { tf.has(b.dataset.gmtf) ? tf.delete(b.dataset.gmtf) : tf.add(b.dataset.gmtf); if (!tf.size) tf.add('m1'); gmSetupsSave(GS.on || [], [...tf]); }
+    else if (b.dataset.gmsall) gmSetupsSave((GS.list || []).map(x => x.id), [...tf]); else gmSetupsSave([], [...tf]); });
   function renderGm() {
     const el = document.getElementById('gmBox'); if (!el) return;
     const on = view === 'mod' && mod === 'gm'; el.hidden = !on; if (!on || !state) return;
@@ -321,6 +338,7 @@
       ${state.geminiKeySet ? '' : `<div class="mlrow"><input type="password" id="gmKeyIn" placeholder="${T('Ключ Gemini (хранится только на этом устройстве)', 'Gemini-Key (bleibt auf diesem Gerät)', 'Gemini key (stays on this device)')}" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="chip mini" data-gmkey="1">${T('Сохранить', 'Speichern', 'Save')}</button></div>`}
       <div class="mlrow"><button type="button" class="chip${H.on ? ' active' : ''}" data-gmgo="1">${H.on ? T('⏹ Остановить поиск', 'Stopp', 'Stop') : T('✨ Найти сигнал', 'Signal suchen', 'Find signal')}</button></div>
       <div class="mlrow"><input type="range" min="1" max="10" value="${lvl}" data-gmlvl="1" style="flex:1"><button type="button" class="chip mini" data-gmreset5="1" title="5">${lvl} • ${gmLbl(lvl)}</button><button type="button" class="chip mini${state.gmAuto ? ' active' : ''}" data-gmauto="1" title="${T('Сам двигает ползунок 2–8; когда сигналов нет, ослабляет', 'Bewegt den Regler 2–8 selbst', 'Moves the slider 2–8 itself; relaxes when nothing is found')}">⚡ ${T('Автобаланс', 'Autobalance', 'Auto balance')}</button></div>
+      ${gmSetupsBox()}
       ${st}${rows}
       <div class="mlrow"><small>✨ Gemini: <b>${tt.gemini.w}+ / ${tt.gemini.l}−</b> · ${pc(tt.gemini)}</small></div>
       ${tt.claude.w + tt.claude.l ? `<div class="mlrow"><small>🧠 Claude: <b>${tt.claude.w}+ / ${tt.claude.l}−</b> · ${pc(tt.claude)}</small></div>` : ''}
