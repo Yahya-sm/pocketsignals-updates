@@ -1773,7 +1773,7 @@ class Engine extends EventEmitter {
   }
   // 28.12.2026 (user: the automatic stats must never reset on restart/update, only by hand): lifetime tally per AI model from stratTally (persistent file),
   // minus the baseline saved at the last MANUAL reset (config.aiBase).
-  aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; return { gemini: one('n_gemini'), claude: one('n_claude'), since: this.config.aiBaseAt || null }; }
+  aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; const tr = { with: { w: 0, l: 0 }, against: { w: 0, l: 0 }, flat: { w: 0, l: 0 } }; for (const x of this.signals) if ((x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.gmTrend && (x.result === 'WIN' || x.result === 'LOSS') && (x.created || 0) >= (this.config.aiBaseAt || 0)) tr[x.gmTrend.rel][x.result === 'WIN' ? 'w' : 'l']++; return { gemini: one('n_gemini'), claude: one('n_claude'), since: this.config.aiBaseAt || null, trend: tr }; }
   setGmLevel(v, manual) { const n = Math.round(Number(v)); this._gmLevelLive = n >= 1 && n <= 10 ? n : undefined; if (manual && this.config.gmAuto) { this.config.gmAuto = false; writeJson(this.configFile, this.config); } this.emit('state'); return { ok: true }; }
   // ⚡ Auto balance (28.12.2026, user): the engine moves the balance level 2–8 itself, for every screen (Terminal and the home «✨ Gemini»).
   // Market mood (noise / sleepy / calm) as in the spec, plus: when a running search finds nothing for a while it RELAXES the level step by step
@@ -1827,30 +1827,25 @@ class Engine extends EventEmitter {
     if (!(avg(n - 50, n) > 0) || avg(n - 10, n) < (0.35 + L * 0.02) * avg(n - 50, n)) return { ok: false, why: 'мёртвая волатильность' };
     let tiny = 0; for (let i = n - 4; i < n; i++) if (rg(c[i]) > 0 && Math.abs(c[i].close - c[i].open) < 0.25 * rg(c[i])) tiny++;
     if (tiny >= (L >= 6 ? 2 : 3)) return { ok: false, why: 'пила из мелких свечей' };
-    const e21 = I.ema(cl, 21)[n - 1], e50 = I.ema(cl, 50)[n - 1], atr = I.atr(c, 14)[n - 1], bb = I.bollinger(cl, 20, 2)[n - 1], rs = I.rsi(cl, 7)[n - 1], last = c[n - 1], price = cl[n - 1];
-    if (!(atr > 0) || e21 == null || e50 == null) return { ok: false, why: 'нет индикаторов' };
-    if (!p.otc) { // real market: pullback to EMA21 in a trend, last candle closes with the trend
-      const up = e21 > e50 && price > e50, dn = e21 < e50 && price < e50, zone = 1.4 - 0.08 * L;
-      if ((p.adx ?? 0) < 14 + L) return { ok: false, why: 'нет тренда (ADX)' };
-      if (Math.abs(price - e21) > zone * atr) return { ok: false, why: 'цена далеко от EMA21' };
-      if (up && last.close > last.open) return { ok: true, setup: 'TREND', dir: 'CALL', why: 'откат к EMA21 в росте' };
-      if (dn && last.close < last.open) return { ok: true, setup: 'TREND', dir: 'PUT', why: 'откат к EMA21 в падении' };
-      return { ok: false, why: 'нет подтверждения отскока' };
-    }
-    // OTC: mean reversion – Bollinger edge + extreme RSI(7)
-    if (!bb || rs == null) return { ok: false, why: 'нет Bollinger/RSI' };
-    const pos = (price - bb.lo) / ((bb.up - bb.lo) || 1), edge = 0.12 - 0.008 * L, lo = 30 - L * 1.6;
-    if (pos <= edge && rs <= lo) return { ok: true, setup: 'OTC_REVERSION', dir: 'CALL', why: 'ниже границы Bollinger, RSI в экстремуме' };
-    if (pos >= 1 - edge && rs >= 100 - lo) return { ok: true, setup: 'OTC_REVERSION', dir: 'PUT', why: 'выше границы Bollinger, RSI в экстремуме' };
-    return { ok: false, why: 'нет выхода к зоне входа' };
+    return { ok: true, setup: 'FREE', why: '' }; // 28.12.2026: the code only removes garbage (stale / noisy / dead / saw); the setup and the direction are chosen by the AI
   }
   // Entry = start of the next minute that is at least 15 s away, so the user has time to see the signal (28.12.2026: entry used to be ~6 s in the PAST).
   _gmEntry() { const n = Date.now() / 1000; let e = (Math.floor(n / 60) + 1) * 60; if (e - n < 15) e += 60; return e; }
+  // 28.12.2026: multi-timeframe package for the AI (M1 ~60, M5 ~40, M15 ~24 candles + indicators per timeframe)
+  _gmMtf(p) {
+    const m1 = this._freshM1(p.symbol); if (!m1 || m1.length < 50) return null;
+    const rnd = v => v == null || !Number.isFinite(v) ? null : +Number(v).toPrecision(7), pack = (c, n) => c.slice(-n).map(k => [k.open, k.high, k.low, k.close].map(rnd));
+    const ind = c => { if (!c || c.length < 25) return null; const cl = c.map(k => k.close), i = c.length - 1, ax = I.adx(c, 14)[i], bb = I.bollinger(cl, 20, 2)[i];
+      return { ema21: rnd(I.ema(cl, 21)[i]), ema50: c.length >= 50 ? rnd(I.ema(cl, 50)[i]) : null, rsi14: Math.round(I.rsi(cl, 14)[i] ?? 0), adx: ax && ax.adx != null ? Math.round(ax.adx) : null, atr: rnd(I.atr(c, 14)[i]), bb_pos: bb ? +((cl[i] - bb.lo) / (bb.up - bb.lo || 1)).toFixed(2) : null }; };
+    const m5 = I.resample(m1, 5, false), m15 = I.resample(m1, 15, false);
+    return { symbol: p.symbol, pair: p.name, market: p.otc ? 'OTC' : 'REAL', payout: p.payout, chop: p.chop, price: rnd(m1[m1.length - 1].close),
+      m1: { ind: ind(m1), candles: pack(m1, 60) }, m5: { ind: ind(m5), candles: pack(m5, 40) }, m15: { ind: ind(m15), candles: pack(m15, 24) } };
+  }
   async _claudeJson(system, user) {
     const key = this.config.claudeKey; if (!key) return { ok: false, error: 'no_key' };
     try {
-      const schema = { type: 'object', additionalProperties: false, required: ['best_signals', 'market_summary'], properties: { market_summary: { type: 'string' }, best_signals: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['symbol', 'direction', 'confidence', 'expiry_min', 'market_type', 'reason'],
-        properties: { symbol: { type: 'string' }, direction: { type: 'string', enum: ['CALL', 'PUT'] }, confidence: { type: 'integer' }, expiry_min: { type: 'integer' }, market_type: { type: 'string' }, reason: { type: 'string' } } } } } };
+      const schema = { type: 'object', additionalProperties: false, required: ['best_signals', 'market_summary'], properties: { market_summary: { type: 'string' }, best_signals: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['symbol', 'direction', 'confidence', 'expiry_min', 'market_type', 'trend_m1', 'trend_m5', 'trend_m15', 'reason'],
+        properties: { symbol: { type: 'string' }, direction: { type: 'string', enum: ['CALL', 'PUT'] }, confidence: { type: 'integer' }, expiry_min: { type: 'integer' }, market_type: { type: 'string' }, trend_m1: { type: 'string', enum: ['UP', 'DOWN', 'FLAT'] }, trend_m5: { type: 'string', enum: ['UP', 'DOWN', 'FLAT'] }, trend_m15: { type: 'string', enum: ['UP', 'DOWN', 'FLAT'] }, reason: { type: 'string' } } } } } };
       const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(60000),
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' },
         body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 4000, fallbacks: 'default', system, output_config: { effort: 'low', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content: user }] }) });
@@ -1881,10 +1876,10 @@ class Engine extends EventEmitter {
       for (const p of fresh) { const s = this._sieve(p, level); if (s.ok) passed.push({ p, s }); else rej[s.why] = (rej[s.why] || 0) + 1; }
       const sieve = { checked: fresh.length, passed: passed.length, rejected: rej };
       if (!passed.length) return { ok: true, picks: [], dropped: 0, sieve, summary: 'Рынок в шуме, подходящих сетапов нет', checked: fresh.length, level, thr, models: [], stats: this.geminiStats() };
-      const top = passed.slice(0, 3), data = [];
-      for (const { p, s } of top) { const c = this._gmRich(p.symbol); if (c) data.push({ symbol: p.symbol, pair: p.name, market: p.otc ? 'OTC' : 'REAL', payout: p.payout, price: c.price, chop: p.chop, adx: p.adx, rsi7: p.rsi, atr: c.atr, ema21: c.ema21, ema50: c.ema50, bb_pos: c.bb_pos, bb_width: c.bb_width, sieve_setup: s.setup, sieve_direction: s.dir, sieve_note: s.why, last15_ohlc: c.last30_ohlc.slice(-15) }); }
+      const top = passed.slice(0, 5), data = [];
+      for (const { p } of top) { const d = this._gmMtf(p); if (d) data.push(d); }
       if (!data.length) return { ok: false, error: 'nodata' };
-      const sys = 'Ты — профессиональный алгоритм-аналитик финансовых рынков (экспирация 1–3 минуты). Тебе передан JSON-массив пар, которые УЖЕ прошли жёсткое математическое сито кода (шум CHOP, мёртвая волатильность, «пила» отсеяны). Для каждой даны последние 15 минутных свечей OHLC, индикаторы CHOP, ADX, RSI, Bollinger, EMA21/50, подсказка сита (sieve_setup, sieve_direction) и текущий уровень строгости пользователя balance_level от 1 до 10.\n\nТвоя задача — подтвердить или отклонить вход и выбрать ОДНУ (максимум две) пару с самой чистой и предсказуемой точкой входа прямо сейчас.\n\nПРАВИЛА:\n1. Для реального рынка: вход по тренду на откате к EMA21 с подтверждением отскока.\n2. Для OTC: статистический возврат к среднему — выход за границу Боллинджера + экстремальный RSI(7) (>78 или <22) + длинная тень отскока (>= 40% свечи) или затухание серии из 4–6 одноцветных свечей.\n3. Если качественного входа нет — честно верни пустой список, не выдумывай сигнал.\n\nФОРМАТ ОТВЕТА (СТРОГО ВАЛИДНЫЙ JSON БЕЗ MARKDOWN И ЛИШНЕГО ТЕКСТА):\n{"best_signals":[{"symbol":"ТИКЕР_ПАРЫ","direction":"CALL"|"PUT","confidence":75-95,"expiry_min":1|2|3,"market_type":"TREND"|"OTC_REVERSION","reason":"краткое точное объяснение на русском (до 12 слов)"}],"market_summary":"одно короткое предложение об общей ситуации на рынке сейчас"}';
+      const sys = 'Ты — опытный трейдер-аналитик по бинарным опционам (экспирация 1–3 минуты) и делаешь полноценный технический анализ сам. Тебе передан JSON-массив пар. Каждая пара УЖЕ прошла отсев кода только от мусора (нет свежих данных, шум, мёртвая волатильность). Всё остальное решаешь ты: для каждой пары даны свечи OHLC [open,high,low,close] на трёх таймфреймах — m1 (последние ~60), m5 (~40), m15 (~24), от старых к новым, последняя свеча самая свежая; индикаторы на каждом таймфрейме (ema21, ema50, rsi14, adx, atr, bb_pos — положение в полосах Боллинджера 0..1), CHOP, выплата, рынок (REAL или OTC) и balance_level пользователя от 1 (больше сигналов) до 10 (только самые чистые).\n\nЗАДАЧА: сам проанализируй тренд и структуру на 1, 5 и 15 минутах, уровни поддержки/сопротивления, импульсы, откаты, свечные паттерны (пинцет, поглощение, пин-бар, доджи, звезда и другие), положение относительно полос и скользящих — и выбери ОДНУ (максимум две) пару с лучшей точкой входа ПРЯМО СЕЙЧАС на следующей свече.\n\nГЛАВНОЕ ПРАВИЛО: учитывай старшие таймфреймы. Если m1 и m5 идут в одну сторону, не входи против них без явного подтверждения разворота (закрытая свеча разворота, паттерн, реакция на уровень) и обязательно объясни его. Ранний разворот без подтверждения — ошибка. Если ясного входа нет, честно верни пустой список best_signals.\n\nФОРМАТ ОТВЕТА (ТОЛЬКО ВАЛИДНЫЙ JSON, БЕЗ MARKDOWN И ЛИШНЕГО ТЕКСТА):\n{"best_signals":[{"symbol":"ТИКЕР_ПАРЫ","direction":"CALL"|"PUT","confidence":60-95,"expiry_min":1|2|3,"market_type":"TREND"|"PULLBACK"|"REVERSAL"|"RANGE"|"PATTERN","trend_m1":"UP"|"DOWN"|"FLAT","trend_m5":"UP"|"DOWN"|"FLAT","trend_m15":"UP"|"DOWN"|"FLAT","reason":"кратко по-русски (до 18 слов): тренды 1/5/15 минут и почему вход именно такой"}],"market_summary":"одно короткое предложение"}';
       const user = JSON.stringify({ time: new Date().toISOString(), balance_level: level, pairs: data });
       const jobs = [];
       if (hasG) jobs.push(this._gmCall(sys, user, { json: true, max: 1500 }).then(r => ({ model: 'gemini', r })));
@@ -1902,7 +1897,7 @@ class Engine extends EventEmitter {
           if (made.some(m => m.symbol === p.symbol)) continue; // the other model already gave this pair: one signal per pair
           const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const before = this.signals.length, strat = model === 'claude' ? 'n_claude' : 'n_gemini', tag = Date.now();
           this._emitSignal({ asset: p.symbol, strategy: strat, dir: p.direction === 'CALL' ? 1 : -1, tf: 'M1', strength: conf, expiry: exp * 60, entry: this._gmEntry(), candle: c[c.length - 1], reason: `${p.market_type || ''}: ${String(p.reason || '').slice(0, 140)}`, bar: model[0] + tag, whyKey: model[0] + tag });
-          if (this.signals.length > before) { this.signals[0].pattern = String(p.market_type || '?'); this.signals[0].gmConf = conf; this.signals[0].aiModel = model; made.push({ id: this.signals[0].id, model, symbol: p.symbol, name: this.signals[0].name, dir: p.direction, confidence: conf, expiry_min: exp, market_type: String(p.market_type || ''), reason: String(p.reason || ''), created: Date.now() }); }
+          if (this.signals.length > before) { this.signals[0].pattern = String(p.market_type || '?'); this.signals[0].gmConf = conf; this.signals[0].aiModel = model; { const T = x => x === 'UP' || x === 'DOWN' ? x : 'FLAT', t5 = T(p.trend_m5); this.signals[0].gmTrend = { m1: T(p.trend_m1), m5: t5, m15: T(p.trend_m15), rel: t5 === 'FLAT' ? 'flat' : (t5 === 'UP') === (p.direction === 'CALL') ? 'with' : 'against' }; } made.push({ id: this.signals[0].id, model, symbol: p.symbol, name: this.signals[0].name, dir: p.direction, confidence: conf, expiry_min: exp, market_type: String(p.market_type || ''), reason: String(p.reason || ''), created: Date.now() }); }
         }
       }
       this.emit('state');
