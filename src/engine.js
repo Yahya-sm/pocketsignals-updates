@@ -1678,11 +1678,16 @@ class Engine extends EventEmitter {
   async _gmCall(system, user, { json = false, max = 500 } = {}) {
     const key = this.config.geminiKey; if (!key) return { ok: false, error: 'no_key' };
     try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
-        method: 'POST', signal: AbortSignal.timeout(max > 800 ? 50000 : 20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: max, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
-      });
+      let res; // 28.12.2026: «503 model overloaded» is temporary: retry up to 3 times (3 s, 6 s) before giving up
+      for (let at = 0; at < 3; at++) {
+        res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+          method: 'POST', signal: AbortSignal.timeout(max > 800 ? 50000 : 20000), headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: max, ...(json ? { responseMimeType: 'application/json' } : {}) } }),
+        });
+        if (![500, 502, 503, 504].includes(res.status) || at === 2) break;
+        await new Promise(r => setTimeout(r, 3000 * (at + 1)));
+      }
       if (res.status === 429) return { ok: false, error: 'limit' };
       if (res.status === 404) return { ok: false, error: 'model', detail: '404' };
       if (res.status === 400 || res.status === 403) { let m = ''; try { const b = await res.json(); m = (b.error && b.error.message) || ''; } catch {} return { ok: false, error: /api key|permission|denied|unauthenticated/i.test(m) ? 'bad_key' : 'api', detail: `${res.status} ${m}`.slice(0, 200) }; }
@@ -1767,6 +1772,11 @@ class Engine extends EventEmitter {
     if (!r.ok && ['bad_key', 'no_key', 'model', 'desktop'].includes(r.error)) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, err: { error: r.error, detail: r.detail } }; this.emit('state'); return; }
     if (h.tries >= 40) { this._gmHuntOn = false; this.gmHunt = { ...h, on: false, giveUp: true }; this.emit('state'); return; }
     h.note = r.ok ? (r.summary || '') + (r.dropped ? ` (отсеяно по порогу: ${r.dropped})` : '') : ''; if (r.ok) { h.checked = r.checked; h.sieve = r.sieve; h.errs = r.errs || null; } h.lastErr = r.ok ? null : { error: r.error, detail: r.detail };
+    { const e = r.ok ? Object.values(r.errs || {})[0] : { error: r.error, detail: r.detail }, parts = [];
+      if (e && (e.error === 'api' || e.error === 'net')) parts.push(/^5\d\d/.test(e.detail || '') ? 'Gemini перегружен (' + String(e.detail).slice(0, 3) + '), повторяю' : 'нет связи с Gemini');
+      else if (e && e.error === 'limit') parts.push('лимит запросов Gemini'); else if (e && e.error === 'format') parts.push('Gemini ответил не по формату');
+      if (r.ok) { if (r.sieve && r.sieve.checked) parts.push('отсев кода пропустил ' + r.sieve.passed + ' из ' + r.sieve.checked); if (r.noSetup) parts.push('Gemini не видит входа'); if (r.dropped - (r.vetoed ? r.vetoed.length : 0) > 0) parts.push('ниже порога уверенности: ' + (r.dropped - r.vetoed.length)); if (r.vetoed && r.vetoed.length) parts.push('отброшено: идут против минуты и пяти минут (' + r.vetoed.length + ')'); }
+      h.why = parts.join(' · '); }
     let wait = 60000 - (Date.now() % 60000) + 4000; if (!r.ok && r.error === 'limit') wait = Math.max(wait, 65000);
     h.nextAt = Date.now() + wait; this.emit('state');
     this._gmHuntT = setTimeout(() => this._gmHuntStep(), wait);
@@ -1890,11 +1900,12 @@ class Engine extends EventEmitter {
       if (hasG) jobs.push(this._gmCall(sys, user, { json: true, max: 1500 }).then(r => ({ model: 'gemini', r })));
       if (hasC) jobs.push(this._claudeJson(sys, user).then(r => ({ model: 'claude', r })));
       const res = await Promise.all(jobs); this.geminiReq = (this.geminiReq || 0) + 1;
-      const made = [], errs = {}, sums = [], vetoed = []; let dropped = 0;
+      const made = [], errs = {}, sums = [], vetoed = []; let dropped = 0, noSetup = 0;
       for (const { model, r } of res) {
         if (!r.ok) { errs[model] = { error: r.error, detail: r.detail }; continue; }
         let out; try { out = JSON.parse(r.text.replace(/^```(json)?|```$/gm, '').trim()); } catch { errs[model] = { error: 'format' }; continue; }
         if (out.market_summary) sums.push(String(out.market_summary));
+        if (!Array.isArray(out.best_signals) || !out.best_signals.length) noSetup++;
         for (const p of (Array.isArray(out.best_signals) ? out.best_signals : []).slice(0, 2)) {
           const conf = Math.round(Number(p && p.confidence)), exp = Math.min(3, Math.max(1, Math.round(Number(p && p.expiry_min) || 1)));
           if (!p || !data.some(d => d.symbol === p.symbol) || (p.direction !== 'CALL' && p.direction !== 'PUT') || !(conf > 0)) continue;
@@ -1910,7 +1921,7 @@ class Engine extends EventEmitter {
       }
       this.emit('state');
       if (!made.length && Object.keys(errs).length === res.length) { const e = Object.values(errs)[0]; return { ok: false, error: e.error, detail: e.detail }; }
-      return { ok: true, picks: made, dropped, vetoed, sieve, errs, models: res.map(x => x.model), summary: sums[0] || '', checked: fresh.length, level, thr, stats: this.geminiStats() };
+      return { ok: true, picks: made, dropped, vetoed, noSetup, sieve, errs, models: res.map(x => x.model), summary: sums[0] || '', checked: fresh.length, level, thr, stats: this.geminiStats() };
     } finally { this._gmFind = false; }
   }
   async geminiAsk(m) {
