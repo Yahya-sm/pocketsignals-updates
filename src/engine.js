@@ -1923,9 +1923,7 @@ class Engine extends EventEmitter {
           const conf = Math.round(Number(p && p.confidence)), exp = Math.min(3, Math.max(1, Math.round(Number(p && p.expiry_min) || 1)));
           if (!p || !data.some(d => d.symbol === p.symbol) || (p.direction !== 'CALL' && p.direction !== 'PUT') || !(conf > 0)) continue;
           if (conf < thr) { dropped++; continue; }
-          { const mc = this._freshM1(p.symbol), cd = this._gmDirOf(mc), c5 = this._gmDirOf(mc && I.resample(mc, 5, false)), want = p.direction === 'CALL' ? 'UP' : 'DOWN', opp = want === 'UP' ? 'DOWN' : 'UP',
-              aiAgainst = p.trend_m1 === opp && p.trend_m5 === opp, codeAgainst = cd === opp && c5 === opp, strictAgainst = level >= 8 && (cd === opp || c5 === opp) && (cd === opp ? c5 !== want : cd !== want);
-            if (aiAgainst || codeAgainst || strictAgainst) { dropped++; vetoed.push({ symbol: p.symbol, dir: p.direction, code: cd + '/' + c5, ai: (p.trend_m1 || '?') + '/' + (p.trend_m5 || '?') }); continue; } } // the minute and the 5 minutes both go the other way: no signal
+          // 29.12.2026 (user: the trend veto blocks many setups): no veto against the M1+M5 trend any more; the AI decides
           if (made.some(m => m.symbol === p.symbol)) continue; // the other model already gave this pair: one signal per pair
           const c = this._freshM1(p.symbol); if (!c || !c.length) continue; const before = this.signals.length, strat = model === 'claude' ? 'n_claude' : 'n_gemini', tag = Date.now();
           this._emitSignal({ asset: p.symbol, strategy: strat, dir: p.direction === 'CALL' ? 1 : -1, tf: 'M1', strength: conf, expiry: exp * 60, entry: this._gmEntry(), candle: c[c.length - 1], reason: `${p.market_type || ''}: ${String(p.reason || '').slice(0, 140)}`, bar: model[0] + tag, whyKey: model[0] + tag });
