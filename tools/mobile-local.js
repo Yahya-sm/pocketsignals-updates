@@ -26,14 +26,6 @@ window.LocalEngine = {
       case 'settings': engine.updateSettings(msg.patch || {}); return { ok: true };
       case 'strategy': engine.updateStrategy(msg.name, msg.patch, msg.tfs, msg.presets); return { ok: true };
       case 'resetStrategy': engine.resetStrategy(msg.name); return { ok: true };
-      case 'claudeKey': return engine.setClaudeKey(msg.key);
-      // 28.12.2026 (user: on the phone «найти сигнал» switched itself off): the phone engine had no Gemini actions at all (default -> {ok:false}); the search runs on the phone itself
-      case 'geminiKey': return engine.setGeminiKey(msg.key);
-      case 'geminiHunt': return engine.geminiHunt(!!msg.on, msg.opts);
-      case 'gmLevel': return engine.setGmLevel(msg.level, !!msg.manual);
-      case 'gmAuto': return engine.setGmAuto(!!msg.on);
-      case 'aiStatsReset': return engine.aiStatsReset();
-      case 'claudePick': return engine.claudePick(String(msg.lang || 'ru'));
       case 'resetModule': engine.resetModule(String(msg.name || '')); return { ok: true };
       case 'import': return engine.importSettings(msg.data);
       case 'export': return { ok: true, data: engine.exportSettings() };
