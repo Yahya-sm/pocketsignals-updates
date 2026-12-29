@@ -43,7 +43,7 @@
 #tm2 .cell small{color:var(--tx2);font-size:11px}#tm2 .cell b{font-size:18px}
 #tmR{width:320px;flex:none;display:flex;flex-direction:column;gap:8px}
 #tmSig{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto}
-#tmSt{padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
+#tmSt{padding:8px 12px;display:flex;flex-direction:column;gap:10px;flex:none;max-height:45%;overflow:auto}#tmStD>summary::-webkit-details-marker{display:none}#tmStD[open]>summary{margin-bottom:8px}
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
 #tm2 .big{background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
 #tm2 .sgs{font-size:11px;color:var(--tx2);line-height:1.25;margin-top:1px}#tm2 .sgs b{color:var(--tx)}#tm2 .big{gap:2px;padding:6px 10px}#tm2 .sgh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}#tm2 .sgm{display:flex;justify-content:space-between;align-items:center;font-size:12px}#tm2 .cd{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;font-family:"Cascadia Mono",Consolas,monospace}#tm2 .cnt{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}#tm2 .sgr{font-size:11px;line-height:1.3;max-height:2.6em;overflow:hidden}#tm2 .gobtn{margin-left:auto;padding:2px 12px;border-radius:8px;border:1px solid var(--line);background:#10151d;color:var(--tx);font-weight:600;cursor:pointer}#tm2 .gobtn:hover{border-color:var(--up)}
@@ -108,7 +108,7 @@
   <section id="tmC"><div id="tmChart" class="panel"><div id="tmSlot"></div></div>
     <div id="tmTele"><div class="cell"><small>CHOP (флэт)</small><b class="num" id="vChop">–</b></div><div class="cell"><small>ADX (сила тренда)</small><b class="num" id="vAdx">–</b></div><div class="cell"><small>RSI (7)</small><b class="num" id="vRsi">–</b></div><div class="cell"><small>Порог входа</small><b class="num" id="vThr">–</b></div></div></section>
   <aside id="tmR"><div id="tmSig" class="panel"><div class="h">Сигнал Gemini</div><div id="tmSigBody"></div></div>
-    <div id="tmSt" class="panel"><div class="h">Статистика сессии</div><div id="tmStats"></div><button id="tmReset" title="Счётчик начнётся с нуля. Сами сделки не удаляются.">↺ Сбросить статистику</button><button id="tmRep">📊 Анализ сессии</button><div id="tmRepBox" class="hint" style="white-space:pre-wrap"></div></div></aside>
+    <div id="tmSt" class="panel"><details id="tmStD"><summary class="h" style="cursor:pointer;list-style:none">▸ Статистика сессии</summary><div id="tmStats"></div><button id="tmReset" title="Счётчик начнётся с нуля. Сами сделки не удаляются.">↺ Сбросить статистику</button><button id="tmRep">📊 Анализ сессии</button><div id="tmRepBox" class="hint" style="white-space:pre-wrap"></div></details></div></aside>
 </div>
 <div class="drawer" id="tmChat"><div class="hd"><b>✨ AI Чат</b><button data-x="chat">✕</button></div><div class="hint" id="tmChatCtx"></div><div class="chat" id="tmChatLog"></div><div class="inrow"><input id="tmQ" placeholder="Спросите про текущий график"><button id="tmGo">➤</button></div></div>
 <div class="drawer" id="tmSet"><div class="hd"><b>⚙️ Настройки</b><button data-x="set">✕</button></div><div class="set" id="tmSetBody"></div></div>`;
