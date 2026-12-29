@@ -1006,7 +1006,7 @@ class Engine extends EventEmitter {
     // Trend candles in the trend timeframe itself (PocketOption sends at most ~150 candles per request,
     // too few one-minute candles for M10+). Fetched at most once a minute per pair.
     // + the radar's trend TF (radar_ttf, user 21.11.2026) so M10/M15 trends work in the radar too.
-    const rtf = this.settings.radar_on !== false ? Number(this.settings.radar_ttf) || 5 : 0;
+    const rtf = this.settings.radar_on !== false ? (this.settings.radar_ttf === 0 ? 0 : Number(this.settings.radar_ttf) || 5) : 0;
     const ptf = this.settings.pat_on === false ? 1 : this.patTf(); // pattern timeframe M2–M5 (22.11.2026): 150 own candles, patterns need ~110
     const tms = (this.settings.show_m5 !== false || this.settings.trend_filter ? this.trendMinutes : []).concat(rtf && !this.trendMinutes.includes(rtf) ? [rtf] : (rtf && !(this.settings.show_m5 !== false || this.settings.trend_filter) ? [rtf] : [])).concat(ptf > 1 ? [ptf] : []).concat(this.soldOn() && this.soldTf() > 1 ? [this.soldTf()] : []).concat(this.bigOn() && this.bigTf() > 1 ? [this.bigTf()] : []).concat(this.settings.pat_on !== false && this.twPatTf() > 1 ? [this.twPatTf()] : []).concat(this.settings.radar_on !== false || this.settings.pat_on !== false ? [15] : []).concat(this.settings.pat_on !== false && this.settings.tw_trend_on ? [this.twTf()] : []); // M15 trend arrow (22.11.2026)
     if (tms.length) {
@@ -1896,7 +1896,7 @@ class Engine extends EventEmitter {
 
   radar() {
     // 22.11.2026 (user): radar switchable – off = nothing computed, no trend candles loaded, no sound.
-    const s = this.settings, N = Math.max(3, Math.min(60, Number(s.radar_n) || 10)), X = Number(s.radar_x) || 1, K = Math.max(1, Number(s.radar_k) || 3), PAY = Math.max(0, Number(s.radar_pay) || 0), TTF = [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, ATR = Math.max(0, Number(s.radar_atr) || 0), DN = Math.max(1, Math.min(60, Number(s.radar_dn) || N)); // radar_dn: candles for the first arrow // radar_pay: minimum payout % (user 21.11.2026)
+    const s = this.settings, N = Math.max(3, Math.min(60, Number(s.radar_n) || 10)), X = Number(s.radar_x) || 1, K = Math.max(1, Number(s.radar_k) || 3), PAY = Math.max(0, Number(s.radar_pay) || 0), TTF = [0, 2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, ATR = Math.max(0, Number(s.radar_atr) || 0), DN = Math.max(1, Math.min(60, Number(s.radar_dn) || N)); // radar_dn: candles for the first arrow // radar_pay: minimum payout % (user 21.11.2026)
     // 24.11.2026 (user: values jumped back): radar off still reports the user's own settings, not fixed defaults.
     if (s.radar_on === false) { this._freshN = 0; this._lagN = 0; return { run: !!s.radar_run, early: this.radarEarly(), len: Math.max(1, Math.min(10, Math.round(+s.radar_len || 3))), big: Math.max(1, Math.min(5, Math.round(+s.radar_big || 1))), imp: Math.max(0.5, Math.min(4, +s.radar_imp || 1.2)), alt: Math.max(0, Math.min(3, Math.round(+s.radar_alt || 0))), rgf: s.radar_rg || '', on: false, auto: !!s.radar_auto, alert: false, sound: s.radar_sound || 'double', list: [], n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN }; }
     if (s.radar_run) return { ...this._radarRun(), auto: !!s.radar_auto, alert: s.radar_alert !== false, sound: s.radar_sound || 'double', on: true, run: true, n: N, x: X, k: K, pay: PAY, ttf: TTF, atr: ATR, dn: DN };
@@ -1918,7 +1918,7 @@ class Engine extends EventEmitter {
       const size = w.reduce((t, k) => t + k.high - k.low, 0) / w.length / avg, mv = c[c.length - 1].close - c[c.length - DN].open; // first arrow: move over the last DN candles (user 21.11.2026)
       const rgv = (I.regime(c, c.length - 1, s) || {}).regime || ''; rgc[rgv] = (rgc[rgv] || 0) + 1; if (RGF && rgv !== RGF) continue;
       out.push({ symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout, big, n: N, size: +size.toFixed(1), dir: mv > 0 ? 'up' : mv < 0 ? 'down' : '', last: w[w.length - 1].time, since,
-        trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, k: c.slice(-20).map(q => [q.open, q.high, q.low, q.close]), ki: Math.min(19, c.length - 1), atr, rg: rgv, adx: (() => { const ax = I.adx(c, 14), v = ax[ax.length - 1]; return v ? Math.round(v.adx) : null; })() }); // 03.12.2026 (user): ADX in every radar row // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
+        trend: TTF === 0 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, TTF, c)] || '', trend15: TTF === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '', m1n: c.length, k: c.slice(-20).map(q => [q.open, q.high, q.low, q.close]), ki: Math.min(19, c.length - 1), atr, rg: rgv, adx: (() => { const ax = I.adx(c, 14), v = ax[ax.length - 1]; return v ? Math.round(v.adx) : null; })() }); // 03.12.2026 (user): ADX in every radar row // 26.11.2026 (user): regime label (trend / range) in every radar row // + M15 trend always (user 22.11.2026) // higher-TF trend (EMA 9/21), TF chosen by the user (radar_ttf)
     }
     this._logFresh(nFresh, nLag);
     out.sort((p, q) => q.since - p.since || q.big - p.big || q.size - p.size); // newest active pair on top (user 22.11.2026)
@@ -1982,7 +1982,7 @@ class Engine extends EventEmitter {
             for (const id of ids) { const own = OWN.includes(id) && soldE > 0; if (own ? bar + sec - nowS > soldE : OWN.includes(id) || !s.pat_pre || bar + sec - nowS > win) continue; const r = PAT.at(w, w.length - 1, X, id); if (!r || !this._twOk(a.symbol, id, r.dir, c) || (id !== 'bigc' && !this._patModeOk(a.symbol, id, r.dir))) continue; const p = PAT.LIST.find(q => q.id === id);
               if (own) { const E = this._early = this._early || new Set(); if (E.size > 3000) E.clear(); E.add(a.symbol + '|' + id + '|' + bar); if (id === 'bigc') { const L = this._bigSent = this._bigSent || new Map(), key = a.symbol + '|' + bar; if (!L.has(key)) { if (L.size > 500) L.clear(); L.set(key, +(bar + sec - nowS).toFixed(1)); } } }
               out.push({ pre: true, time: bar, adx, sleft: Math.max(0, Math.round(bar + sec - nowS)), k: w.slice(-20).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]), ki: 19, symbol: a.symbol, name: a.name, payout: a.payout, id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: r.dir > 0 ? 'up' : 'down', left: p.life, wr: p.wr, time: bar, at: bar + sec, tf, fav: fav.includes(id), atr, adx,
-                trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
+                trend: Number(s.radar_ttf) === 0 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
                 trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); } } } }
       for (const x of e.act) if (ids.includes(x.id)) { const p = PAT.LIST.find(q => q.id === x.id); DBG.act++;
         // 22.11.2026 (user): late entry = no signal. Entry window = the minute after the pattern candle closed (M1);
@@ -2000,7 +2000,7 @@ class Engine extends EventEmitter {
         const pi = c.findIndex(k => k.time === x.time), k0 = Math.max(0, c.length - 20), dg = v => +v.toPrecision(7);
         const mk = pi >= k0 ? c.slice(k0).map(k => [dg(k.open), dg(k.high), dg(k.low), dg(k.close)]) : null;
         out.push({ k: mk, ki: pi - k0, symbol: a.symbol, name: a.name, payout: a.payout, id: x.id, ru: p.ru, en: p.en, exp: (p.exp || 2) * tf * 60, dir: x.dir > 0 ? 'up' : 'down', left: x.left, wr: p.wr, time: x.time, at: x.time + sec, tf, fav: fav.includes(x.id), atr, adx,
-          trend: { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
+          trend: Number(s.radar_ttf) === 0 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, [2, 3, 4, 5, 10, 15].includes(Number(s.radar_ttf)) ? Number(s.radar_ttf) : 5, c)] || '',
           trend15: Number(s.radar_ttf) === 15 ? '' : { CALL: 'up', PUT: 'down', FLAT: 'flat' }[this.radarTrend(a.symbol, 15, c)] || '' }); }
     } }
     // 23.11.2026 (user): pattern selection – cleanliness of the last pat_clean_n M1 candles >= pat_clean_min % (0 = off) and
