@@ -325,7 +325,7 @@
     if (state && state.gmAuto && state.gmLevel) { try { localStorage.setItem('tm2Level', String(state.gmLevel)); } catch {} }
     const H = state.gmHunt || {}, tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, lvl = state.gmAuto && state.gmLevel ? state.gmLevel : gmLvl(), now = Date.now() / 1000;
     // a NEW signal opens its pair on the chart (not while another AI signal is still running – no jumping during a trade)
-    { const fresh = (state.signals || []).filter(x => (/^n_(gemini|claude|setup)$/.test(x.strategy)) && x.entryTime && x.entryTime - (x.created || 0) / 1000 >= 8 && !gmSeen.has(x.id) && now < x.entryTime + 5);
+    { const fresh = (state.signals || []).filter(x => (/^n_(gemini|claude)$/.test(x.strategy)) && x.entryTime && x.entryTime - (x.created || 0) / 1000 >= 8 && !gmSeen.has(x.id) && now < x.entryTime + 5);
       if (!gmInit) { (state.signals || []).forEach(x => gmSeen.add(x.id)); gmInit = true; }
       else if (fresh.length) { const busy = (state.signals || []).some(x => (/^n_(gemini|claude|setup)$/.test(x.strategy)) && x.id !== fresh[0].id && gmSeen.has(x.id) && x.entryTime && now < x.entryTime + (x.expiry || 120)); fresh.forEach(x => gmSeen.add(x.id)); if (!busy && window.scrOpenPair) window.scrOpenPair(fresh[0].symbol, { dir: fresh[0].dir, note: '✨ Gemini', sec: 0 }); } }
     const pc = o => o.w + o.l ? Math.round(100 * o.w / (o.w + o.l)) + '%' : '–';
