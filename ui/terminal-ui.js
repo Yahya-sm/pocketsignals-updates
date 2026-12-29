@@ -47,6 +47,8 @@ body.termon #tmRadBody #radar{display:block !important;position:static !importan
 #tmRad .rr{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;border-radius:8px;background:var(--bg2,#1b2230);cursor:pointer;border-left:3px solid var(--tx2)}
 #tmRad .rr.up{border-left-color:var(--up)}#tmRad .rr.dn{border-left-color:var(--dn)}
 #tmRad .rr small{opacity:.7;display:block;font-size:11px}
+#tmR .tmmod{padding:8px;max-height:55%;overflow:auto}#tmR .tmmod>summary{cursor:pointer;list-style:none}
+body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !important}
 #tmSig{flex:1;padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto}
 #tmSt{padding:8px 12px;display:flex;flex-direction:column;gap:10px;flex:none;max-height:45%;overflow:auto}#tmStD>summary::-webkit-details-marker{display:none}#tmStD[open]>summary{margin-bottom:8px}
 #tm2 .h{font-size:12px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
@@ -105,7 +107,7 @@ body.termon #tmRadBody #radar{display:block !important;position:static !importan
   <aside id="tmL" class="panel"><button class="find" id="tmAuto" style="background:#1F242D;color:var(--tx);font-size:13px"></button><div class="hint">Пары по чистоте графика (100 − CHOP). Нажмите на пару — график переключится.</div><div id="tmList"></div></aside>
   <section id="tmC"><div id="tmChart" class="panel"><div id="tmSlot"></div></div>
     <div id="tmTele"><div class="cell"><small>CHOP (флэт)</small><b class="num" id="vChop">–</b></div><div class="cell"><small>ADX (сила тренда)</small><b class="num" id="vAdx">–</b></div><div class="cell"><small>RSI (7)</small><b class="num" id="vRsi">–</b></div></div></section>
-  <aside id="tmR"><div id="tmRad" class="panel"><div id="tmRadBody"></div></div><div id="tmSig" class="panel"><div class="h">Сигналы</div><div id="tmSigBody"></div></div>
+  <aside id="tmR"><div id="tmRad" class="panel"><div id="tmRadBody"></div></div><details id="tmSold" class="panel tmmod"><summary class="h">▸ Три солдата</summary><div id="tmSoldBody"></div></details><details id="tmBig" class="panel tmmod"><summary class="h">▸ Большая свеча</summary><div id="tmBigBody"></div></details><div id="tmSig" class="panel"><div class="h">Сигналы</div><div id="tmSigBody"></div></div>
     <div id="tmSt" class="panel"><details id="tmStD"><summary class="h" style="cursor:pointer;list-style:none">▸ Статистика сессии</summary><div id="tmStats"></div><button id="tmReset" title="Счётчик начнётся с нуля. Сами сделки не удаляются.">↺ Сбросить статистику</button></details></div></aside>
 </div>
 <div class="drawer" id="tmSet"><div class="hd"><b>⚙️ Настройки</b><button data-x="set">✕</button></div><div class="set" id="tmSetBody"></div></div>`;
@@ -142,11 +144,13 @@ body.termon #tmRadBody #radar{display:block !important;position:static !importan
     const k = JSON.stringify(rect); if (k === sent || rect.w < 200 || rect.h < 200) return; sent = k;
     window.desktop.termDock(rect);
   }
-  let radarHome = null;
+  let radarHome = null; const modHome = {};
   function toggle(v) {
     if (!root) build();
     on = v === undefined ? !on : v; root.hidden = !on;
     { const rd = document.getElementById('radar'), box = root.querySelector('#tmRadBody');
+      for (const [id, bx] of [['soldBox', 'tmSoldBody'], ['bigBox', 'tmBigBody']]) { const el = document.getElementById(id), tgt = root.querySelector('#' + bx); if (!el || !tgt) continue;
+        if (on) { if (!modHome[id]) { modHome[id] = document.createComment(id + '-home'); el.parentNode.insertBefore(modHome[id], el); } tgt.appendChild(el); } else if (modHome[id] && modHome[id].parentNode) modHome[id].parentNode.insertBefore(el, modHome[id]); }
       if (rd && box) { if (on) { if (!radarHome) { radarHome = document.createComment('radar-home'); rd.parentNode.insertBefore(radarHome, rd); } box.appendChild(rd); } else if (radarHome && radarHome.parentNode) radarHome.parentNode.insertBefore(rd, radarHome); } } document.body.classList.toggle('termon', on); sent = '';
     window.desktop.termMode(on);
     const b = document.getElementById('termBtn'); if (b) b.classList.toggle('on', on);

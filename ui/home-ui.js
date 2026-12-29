@@ -161,7 +161,7 @@
   // 14.12.2026 (user): the screen of the strategy «Три солдата» – its settings and its signals only
   let soldOpen = false;
   function renderSold() {
-    const el = document.getElementById('soldBox'); if (!el || !state || view !== 'mod' || mod !== 'sold') return;
+    const el = document.getElementById('soldBox'); if (!el || !state || !(document.body.classList.contains('termon') || (view === 'mod' && mod === 'sold'))) return;
     const D = (state.patRadar || {}).sold; if (!D) return;
     const step = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, +(v - d).toFixed(1))}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, +(v + d).toFixed(1))}">+</button></span></label>`;
     const tg = (label, k, on) => `<label class="soldrow"><span>${label}</span><button type="button" class="chip mini${on ? ' active' : ''}" data-soldk="${k}" data-soldb="${on ? 0 : 1}">${on ? T('Вкл', 'An', 'On') : T('Выкл', 'Aus', 'Off')}</button></label>`;
@@ -181,7 +181,7 @@
   }
   // 16.12.2026 (user): the screen of the strategy «Большая свеча»
   function renderBig() {
-    const el = document.getElementById('bigBox'); if (!el || !state || view !== 'mod' || mod !== 'bigc') return;
+    const el = document.getElementById('bigBox'); if (!el || !state || !(document.body.classList.contains('termon') || (view === 'mod' && mod === 'bigc'))) return;
     const D = (state.patRadar || {}).bigc; if (!D) return;
     const step = (label, k, v, d, min, max) => `<label class="soldrow"><span>${label}</span><span class="numbox"><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.max(min, +(v - d).toFixed(1))}">−</button><b class="rv">${v}</b><button type="button" class="nb" data-soldk="${k}" data-soldv="${Math.min(max, +(v + d).toFixed(1))}">+</button></span></label>`;
     const set = `<details class="zsmd soldset"${bigOpen ? ' open' : ''} data-bigset="1"><summary>⚙ ${T('Настройки', 'Einstellungen', 'Settings')} · ${tfName(D.tf)} · ${D.x}×</summary>
@@ -439,6 +439,6 @@ const c = e.target.closest('[data-hmod]'); if (c) { e.preventDefault(); if (c.cl
 
   { let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (typeof state !== 'undefined' && state && state.settings) apply(); }, 200); }); }
   window.homeRender = function () { try { renderSubnav(); renderBar(); renderCards(); renderVol(); renderFav(); renderSold(); renderBig(); if (window.renderStratSet) window.renderStratSet(); } catch (e) { console.error(e); } };
-  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); renderGm(); if (view === 'home' || document.body.classList.contains('wide') || labOn()) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
+  setInterval(() => { try { if (typeof state !== 'undefined' && state) { renderMl(); if (view === 'home' || document.body.classList.contains('wide') || labOn()) { renderCards(); if (view === 'home') renderVol(); } if (view !== 'home') { renderFav(); renderSold(); renderBig(); } } } catch {} }, 1000); // the timers tick
   const boot = setInterval(() => { if (typeof state !== 'undefined' && state && state.settings) { clearInterval(boot); if (mod && (mod === 'fav' || mods().some(m => m.k === mod))) view = 'mod'; else mod = null; apply(); window.homeRender(); } }, 200);
 })();
