@@ -86,7 +86,7 @@
   let chat = [], chatBusy = false, review = null, reviewBusy = false, lastFoundKey = '';
   const hasKey = () => !!(state && state.geminiKeySet);
   const hasAny = () => !!(state && (state.geminiKeySet || state.claudeKeySet));
-  const badge = m => m === 'claude' ? '🧠 Claude' : '✨ Gemini';
+  const badge = m => m === 'claude' ? '🧠 Claude' : m === 'code' ? '🎯 Сканер' : '✨ Gemini';
   const lblOf = v => v <= 3 ? 'Агрессив' : v <= 7 ? 'Золотая середина' : 'Снайпер';
   const thr = v => (55 + v * 3) + ' %';
   const light = p => p.chop != null && p.chop > 61.8 ? ['🔴', 'Шум / Флэт', 'var(--dn)'] : p.otc ? ['🟡', 'OTC Канал', 'var(--warn)'] : ['🟢', 'Чистый тренд', 'var(--up)'];
@@ -122,7 +122,7 @@
     $('tmReset').onclick = () => { const d = new Date(); d.setHours(0, 0, 0, 0); sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} call({ action: 'aiStatsReset' }); termRender(); };
   $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
   $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
-  $('tmFind').onclick = () => { if (!hasAny()) { openDrawer('set'); return; } const hn = state.gmHunt || {}, want = !hn.on;
+  $('tmFind').onclick = () => { const hn = state.gmHunt || {}, want = !hn.on;
       state.gmHunt = { ...hn, on: want, tries: want ? 0 : hn.tries, found: null, err: null, stopped: !want, checking: want }; termRender();
       Promise.resolve(call({ action: 'geminiHunt', on: want, opts: { level, market: mk } }, 15000)).then(r => { if (want && r && !r.ok) { state.gmHunt = { on: false, err: r }; termRender(); } }); };
     $('tmAiBtn').onclick = () => openDrawer('chat');
@@ -205,10 +205,10 @@
       else if (a > 0) { line = `<span class="cd" style="color:${col}">${a}</span>`; frame = `border-color:${col};box-shadow:0 0 14px ${glow}.35)`; }
       else { line = `<span class="cd" style="color:${a > -12 ? col : 'var(--tx2)'}">${Math.max(0, b)}</span>`; if (a > -12) frame = `border-color:${col};box-shadow:0 0 18px ${glow}.5)`; }
     }
-    const su = ((state.gmSetups && state.gmSetups.list) || []).find(x => x.id === sg.gmSetup), setupLine = su ? `<div class="sgs" title="${esc(su.d)}"><b>${esc(su.id)}</b> ${esc(su.name)}</div>` : '';
+    const su = ((state.gmSetups && state.gmSetups.list) || []).find(x => x.id === sg.gmSetup), setupLine = su ? `<div class="sgs" title="${esc(su.d)}">${((sg.setups && sg.setups.length > 1) ? sg.setups.map(id => { const z = ((state.gmSetups && state.gmSetups.list) || []).find(q => q.id === id); return `<b>${esc(id)}</b> ${esc(z ? z.name : '')}`; }).join(' + ') : `<b>${esc(su.id)}</b> ${esc(su.name)}`)}</div>` : '';
     return `<div class="big sgc" data-go="${esc(p.symbol)}" title="${esc((su ? su.name + ' — ' + su.d + '. ' : '') + (p.reason || ''))} (нажмите, чтобы открыть пару)" style="cursor:pointer;border-left:3px solid ${col};${missed ? 'opacity:.6;' : ''}${frame}">
 <div class="sgh"><b>${esc(p.name || p.symbol)}</b><span class="dir ${up ? 'up' : 'dn'}">${up ? '▲ ВВЕРХ' : '▼ ВНИЗ'}</span><button class="gobtn" data-go="${esc(p.symbol)}" title="Открыть пару">›</button></div>
-<div class="sgm"><span>${badge(p.model)} · ${p.confidence}% · ${p.expiry_min} мин</span>${line}</div>${setupLine}</div>`;
+<div class="sgm"><span>${badge(p.model)} · ${p.model === 'code' ? 'оценка ' + p.confidence : p.confidence + '%'} · ${p.expiry_min} мин</span>${line}</div>${setupLine}</div>`;
   }
 
   function termRender() {
@@ -228,9 +228,9 @@
     setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–'; $('vThr').textContent = thr(level);
     { const lk = Date.now() / 1000 < lockUntil, on = LS('tm2Auto', '1') === '1'; $('tmAuto').textContent = on ? (lk ? '🔒 Авто-переход: вкл (пока идёт сделка — не прыгает)' : '🔀 Авто-переход на сигнал: вкл') : '⛔ Авто-переход: выкл (только кнопкой)'; }
-    const hn = state.gmHunt || {}, fb = $('tmFind'); fb.textContent = hn.on ? '⏹ Остановить поиск' : '✨ Найти сигнал (Gemini)'; fb.classList.toggle('on', !!hn.on);
+    const hn = state.gmHunt || {}, fb = $('tmFind'); fb.textContent = hn.on ? '⏹ Остановить сканер' : '🎯 Запустить сканер сетапов'; fb.classList.toggle('on', !!hn.on);
     // active AI signals come from the signal list itself (not from the hunt state): they survive a restart / a hunt reset and never vanish
-    const nowS = Date.now() / 1000, act = (state.signals || []).filter((s, i, arr) => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && nowS < s.entryTime + (s.expiry || 120) + 150 && arr.findIndex(x => x.symbol === s.symbol && (x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.entryTime && nowS < x.entryTime + (x.expiry || 120) + 150) === i).slice(0, 3)
+    const nowS = Date.now() / 1000, act = (state.signals || []).filter((s, i, arr) => (/^n_(gemini|claude|setup)$/.test(s.strategy)) && s.entryTime && nowS < s.entryTime + (s.expiry || 120) + 150 && arr.findIndex(x => x.symbol === s.symbol && (/^n_(gemini|claude|setup)$/.test(x.strategy)) && x.entryTime && nowS < x.entryTime + (x.expiry || 120) + 150) === i).slice(0, 3)
       .map(s => ({ id: s.id, name: s.name, symbol: s.symbol, dir: s.dir, confidence: s.gmConf || s.strength || 0, expiry_min: Math.max(1, Math.round((s.expiry || 60) / 60)), market_type: s.pattern || '', reason: String(s.reason || '').replace(/^[^:]*:\s*/, ''), model: s.aiModel || (s.strategy === 'n_claude' ? 'claude' : 'gemini') }));
     let body = '';
     if (hn.on) body = `<div class="hint" style="text-align:center;padding:4px 0">🔎 ${hn.checking ? 'Сканирую пары…' : (hn.sieve && !hn.sieve.passed) ? 'Рынок в шуме' : 'Сигнала пока нет'} · попытка ${hn.tries || 1}${hn.nextAt ? ' · ещё ' + Math.max(0, Math.round((hn.nextAt - Date.now()) / 1000)) + ' с' : ''}${hn.sieve ? ' · сито ' + hn.sieve.passed + '/' + hn.sieve.checked : ''}${hn.why ? '<br>' + esc(hn.why) : ''}</div>`;
@@ -246,9 +246,9 @@
     const mineT = state.signals.filter(s => s.mine && s.trade && (s.trade.result === 'WIN' || s.trade.result === 'LOSS') && (s.trade.at || s.entryTime) * 1000 >= sessStart), mw = mineT.filter(s => s.trade.result === 'WIN').length, ml = mineT.length - mw;
     const fin = st => state.signals.filter(s => s.strategy === st && (s.created || 0) >= sessStart && (s.result === 'WIN' || s.result === 'LOSS')), sm = a => { const w = a.filter(s => s.result === 'WIN').length; return { w, l: a.length - w, p: a.length ? Math.round(100 * w / a.length) + '%' : '–' }; };
     const tt = state.aiTotals || { gemini: { w: 0, l: 0 }, claude: { w: 0, l: 0 } }, sx = o => ({ w: o.w, l: o.l, p: o.w + o.l ? Math.round(100 * o.w / (o.w + o.l)) + '%' : '–' });
-    const gm = sx(tt.gemini), cl = sx(tt.claude); // lifetime, saved on disk, resets only by the manual button
+    const gm = sx(tt.gemini), cl = sx(tt.claude), sc = sx(tt.setup || { w: 0, l: 0 }), bq = tt.byScore || {}, bsx = tt.bySetup || {}; // lifetime, saved on disk, resets only by the manual button
     const rowA = (n, x) => `<div style="display:flex;justify-content:space-between"><span>${n}</span><span><b class="up">${x.w}+</b> / <b class="dn">${x.l}−</b> · ${x.p}</span></div>`;
-    setHtml($('tmStats'), `<div class="hint" style="margin-bottom:4px">Мои сделки</div><div class="row3"><div><small>Плюсы</small><b class="num up">${mw}</b></div><div><small>Минусы</small><b class="num dn">${ml}</b></div><div><small>Винрейт</small><b class="num">${mineT.length ? Math.round(100 * mw / mineT.length) + '%' : '–'}</b></div></div><div class="hint" style="margin:10px 0 4px">Автоматические сделки программы (виртуальные, всего с последнего ручного сброса)</div><div class="num" style="line-height:1.7;font-size:13px">${rowA('✨ Gemini', gm)}${rowA('🧠 Claude', cl)}</div><div class="hint" style="margin:8px 0 2px">Вход по оценке тренда (5 мин)</div><div class="num" style="line-height:1.6;font-size:13px">${rowA('по тренду', sx(tt.trend ? tt.trend.with : { w: 0, l: 0 }))}${rowA('против тренда', sx(tt.trend ? tt.trend.against : { w: 0, l: 0 }))}${rowA('боковик', sx(tt.trend ? tt.trend.flat : { w: 0, l: 0 }))}</div>`);
+    setHtml($('tmStats'), `<div class="hint" style="margin-bottom:4px">Мои сделки</div><div class="row3"><div><small>Плюсы</small><b class="num up">${mw}</b></div><div><small>Минусы</small><b class="num dn">${ml}</b></div><div><small>Винрейт</small><b class="num">${mineT.length ? Math.round(100 * mw / mineT.length) + '%' : '–'}</b></div></div><div class="hint" style="margin:10px 0 4px">Автоматические сделки программы (виртуальные, всего с последнего ручного сброса)</div><div class="num" style="line-height:1.7;font-size:13px">${rowA('🎯 Сканер сетапов', sc)}${rowA('✨ Gemini', gm)}${rowA('🧠 Claude', cl)}</div><div class="hint" style="margin:8px 0 2px">Сканер по оценке сигнала</div><div class="num" style="line-height:1.6;font-size:13px">${['30–49', '50–59', '60–69', '70+'].map(k => rowA('оценка ' + k, sx(bq[k] || { w: 0, l: 0 }))).join('')}</div><div class="hint" style="margin:8px 0 2px">Сканер по сетапам</div><div class="num" style="line-height:1.6;font-size:13px">${Object.keys(bsx).sort().map(k => rowA(k + ' ' + (((state.gmSetups && state.gmSetups.list) || []).find(z => z.id === k) || {}).name, sx(bsx[k]))).join('') || '<span class="hint">пока нет закрытых сигналов</span>'}</div><div class="hint" style="margin:8px 0 2px">Вход по оценке тренда (5 мин)</div><div class="num" style="line-height:1.6;font-size:13px">${rowA('по тренду', sx(tt.trend ? tt.trend.with : { w: 0, l: 0 }))}${rowA('против тренда', sx(tt.trend ? tt.trend.against : { w: 0, l: 0 }))}${rowA('боковик', sx(tt.trend ? tt.trend.flat : { w: 0, l: 0 }))}</div>`);
     { const ids = act.filter(a => { const sg = state.signals.find(s => s.id === a.id); return sg && sg.entryTime > nowS - 20; }).map(a => a.id); if (lastFoundKey === '') lastFoundKey = '|' + ids.join(','); const fresh = ids.filter(i => !lastFoundKey.split('|')[1].split(',').includes(i)); if (fresh.length) { lastFoundKey = '|' + ids.concat(lastFoundKey.split('|')[1].split(',')).join(','); const f = act.find(a => a.id === fresh[0]); if (LS('tm2Auto', '1') === '1' && Date.now() / 1000 > lockUntil) { pick(f.symbol); const sg = state.signals.find(s => s.id === f.id); lockUntil = sg ? sg.entryTime + (sg.expiry || 120) : 0; } alertFound([f]); } } // the chart follows the found signal
   }
   // sound + Windows notification the moment a signal is found (can be switched off in ⚙️); the window may be behind PocketOption, so it never depends on focus
@@ -259,10 +259,10 @@
     try { const f = list[0], sg = state.signals.find(s => s.id === f.id) || {}; if (window.Notification && Notification.permission === 'granted') new Notification(`${f.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${f.dir} · ${f.name || f.symbol}`, { body: `${badge(f.model)} · ${f.confidence}% · ${f.expiry_min} мин${sg.entryTime ? ' · вход в ' + hhmmss(sg.entryTime) : ''}`, icon: 'icon.png' }); } catch {}
   }
   // the old auto switch of the chart (app.js: signal / radar auto-open) must not jump away while a trade is running (user 28.12.2026)
-  window.termHold = () => { if (!on) return false; const n = Date.now() / 1000; return n < lockUntil || (state.signals || []).some(s => ((s.strategy === 'n_gemini' || s.strategy === 'n_claude') && s.entryTime && n < s.entryTime + (s.expiry || 120)) || (s.mine && s.trade && !s.trade.result)); };
+  window.termHold = () => { if (!on) return false; const n = Date.now() / 1000; return n < lockUntil || (state.signals || []).some(s => ((/^n_(gemini|claude|setup)$/.test(s.strategy)) && s.entryTime && n < s.entryTime + (s.expiry || 120)) || (s.mine && s.trade && !s.trade.result)); };
   // ⚡ Автобаланс now runs in the engine (engine._gmAutoTick, state.gmAuto / state.gmLevel): the same for the Terminal and the home «✨ Gemini»
   window.termRender = termRender;
-  setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length || (state.signals || []).some(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result))) termRender(); }, 1000);
+  setInterval(() => { if (on && state && state.gmHunt && (state.gmHunt.on || (state.gmHunt.found || []).length || (state.signals || []).some(s => (/^n_(gemini|claude|setup)$/.test(s.strategy)) && !s.result))) termRender(); }, 1000);
 
   function addBtn() {
     const w = document.getElementById('winctl'); if (!w || document.getElementById('termBtn')) return;

@@ -6,6 +6,7 @@ const EventEmitter = require('events');
 const POClient = require('./po-client');
 const strategies = require('./strategies');
 const I = require('./indicators');
+const SETUPS = require('./setups'); // code scanner for the 30 setups (29.12.2026)
 const PAT = require('./patterns'); // pattern radar (21.11.2026)
 // Market-regime thresholds (settings, see I.regime).
 const LAB = require('./lab');
@@ -1761,12 +1762,52 @@ class Engine extends EventEmitter {
   // until at least one signal is found, the user stops it, or 40 tries pass (a key / model error stops it at once).
   geminiHunt(on, opts) {
     if (!on) { this._gmHuntOn = false; clearTimeout(this._gmHuntT); this.gmHunt = { ...(this.gmHunt || {}), on: false, stopped: true }; this.emit('state'); return { ok: true }; }
-    if (!this.config.geminiKey) return { ok: false, error: 'no_key' };
+    if (this.settings.scan_ai === true && !this.config.geminiKey) return { ok: false, error: 'no_key' };
     if (this._gmHuntOn) return { ok: true };
     this._gmOpts = opts || {}; this._gmHuntOn = true; this.gmHunt = { on: true, tries: 0, note: '', found: null, err: null, started: Date.now(), nextAt: 0 };
     this._gmHuntStep(); return { ok: true };
   }
+  // 29.12.2026 (user: «пусть код выбирает сетапы и выдает сигнал, а не Gemini»; signals as a stream, one switch): the search button now starts the CODE scanner
+  // (no AI, no key); it checks the chosen setups on every closed candle and keeps running until stopped. settings.scan_ai = true brings the old Gemini hunt back.
+  _scanStep() {
+    if (!this._gmHuntOn) return; const h = this.gmHunt; h.tries++; h.nextAt = 0; h.checking = false;
+    let r; try { r = this._scanSetups(this._gmOpts || {}); } catch (e) { r = { ok: false, error: 'net', detail: String(e && e.message || e).slice(0, 120) }; }
+    h.why = r.ok ? `просмотрено пар: ${r.checked} · сетапов сработало: ${r.hits} · сигналов показано: ${r.shown}${r.cut ? ' (ещё ' + r.cut + ' слабее по оценке)' : ''}${r.cool ? ' · остывают: ' + r.cool : ''}` : (r.error === 'nodata' ? 'нет свежих данных по парам' : 'ошибка сканера: ' + (r.detail || r.error));
+    h.note = ''; h.sieve = r.ok ? { checked: r.checked, passed: r.hits, rejected: {} } : null; h.lastErr = r.ok ? null : { error: r.error, detail: r.detail }; h.scan = true;
+    if (r.ok && r.shown) h.lastFoundAt = Date.now();
+    const wait = 60000 - (Date.now() % 60000) + 3000; h.nextAt = Date.now() + wait; this.emit('state');
+    this._gmHuntT = setTimeout(() => this._scanStep(), wait);
+  }
+  _scanSetups(opts = {}) {
+    const level = Math.min(10, Math.max(1, Math.round(Number(this._gmLevelLive) || Number(opts.level) || 5))), minPay = Number(opts.minPay);
+    const pay = Number.isFinite(minPay) ? minPay : (Number(this.settings.min_payout) || 0), mk = opts.market === 'real' || opts.market === 'otc' ? opts.market : 'all';
+    const pairs = this.tmPairs().filter(p => p.fresh && (!pay || p.payout >= pay) && (mk === 'all' || (mk === 'otc') === p.otc)).slice(0, 60);
+    if (!pairs.length) return { ok: false, error: 'nodata' };
+    const picked = new Set((this.settings.gm_setups || []).filter(x => x[0] === 'S')), want = id => !picked.size || picked.has(id);
+    const nowS = Date.now() / 1000, coolMs = 2 * 60 * 1000, mine = this.signals.filter(s => s.strategy === 'n_setup');
+    const busy = new Set(mine.filter(s => !s.result && nowS < s.entryTime + s.expiry + 10).map(s => s.symbol)), recent = new Set(mine.filter(s => Date.now() - (s.created || 0) < coolMs).map(s => s.symbol));
+    const cand = []; let hits = 0, cool = 0;
+    for (const p of pairs) {
+      let c = this._freshM1(p.symbol); if (!c || c.length < 100) continue; if (c[c.length - 1].time + 60 > nowS) c = c.slice(0, -1); // only closed candles
+      if (c.length < 100) continue; const ds = SETUPS.detect(c.slice(-200)).filter(x => want(x.id)); if (!ds.length) continue; hits += ds.length;
+      if (busy.has(p.symbol) || recent.has(p.symbol)) { cool++; continue; }
+      const up = ds.filter(x => x.dir > 0).length, dn = ds.length - up; if (up === dn) continue; const dir = up > dn ? 1 : -1, agree = ds.filter(x => x.dir === dir), t5 = SETUPS.htfTrend(c.slice(-200), 300), t15 = SETUPS.htfTrend(c.slice(-200), 900);
+      let score = 45 + Math.min(20, 10 * (agree.length - 1)) + (t5 ? (t5 === dir ? 8 : -8) : 0) + (t15 ? (t15 === dir ? 5 : -5) : 0) + Math.max(-4, Math.min(4, ((p.payout || 80) - 80) * 0.4));
+      score = Math.round(Math.max(30, Math.min(95, score)));
+      cand.push({ p, dir, ids: agree.map(x => x.id), score, last: c[c.length - 1], t5, t15 });
+    }
+    const K = level <= 3 ? 5 : level <= 6 ? 3 : level <= 8 ? 2 : 1, minScore = level <= 3 ? 0 : 45 + (level - 3) * 2;
+    cand.sort((a, b) => b.score - a.score);
+    const ok = cand.filter(x => x.score >= minScore), take = ok.slice(0, K), shown = [];
+    for (const x of take) {
+      const tag = Date.now(), names = x.ids.map(id => { const s = GM_SETUPS.find(g => g.id === id); return id + ' ' + (s ? s.name : ''); });
+      this._emitSignal({ asset: x.p.symbol, strategy: 'n_setup', dir: x.dir, tf: 'M1', strength: x.score, expiry: 120, entry: this._gmEntry(), candle: x.last, reason: `${x.ids.join('+')}: ${names.join('; ')}`.slice(0, 200), bar: 'sc' + tag, whyKey: 'sc' + tag });
+      const sg = this.signals[0]; if (sg && sg.strategy === 'n_setup' && sg.symbol === x.p.symbol && (sg.created || 0) >= tag - 50 && sg.gmConf == null) { sg.gmConf = x.score; sg.aiModel = 'code'; sg.gmSetup = x.ids[0]; sg.setups = x.ids; sg.pattern = names[0]; sg.gmTrend = { m1: x.dir > 0 ? 'UP' : 'DOWN', m5: x.t5 > 0 ? 'UP' : x.t5 < 0 ? 'DOWN' : 'FLAT', m15: x.t15 > 0 ? 'UP' : x.t15 < 0 ? 'DOWN' : 'FLAT', rel: x.t5 === 0 ? 'flat' : x.t5 === x.dir ? 'with' : 'against' }; shown.push(sg.id); }
+    }
+    return { ok: true, checked: pairs.length, hits, shown: shown.length, cut: cand.length - shown.length, cool, level, K, minScore };
+  }
   async _gmHuntStep() {
+    if (this.settings.scan_ai !== true) return this._scanStep();
     if (!this._gmHuntOn) return; const h = this.gmHunt; h.tries++; h.nextAt = 0; h.checking = true; this.emit('state');
     let r; try { r = await this.geminiFind(this._gmOpts); } catch (e) { r = { ok: false, error: 'net' }; }
     if (!this._gmHuntOn) return; h.checking = false;
@@ -1785,7 +1826,7 @@ class Engine extends EventEmitter {
   }
   // 28.12.2026 (user: the automatic stats must never reset on restart/update, only by hand): lifetime tally per AI model from stratTally (persistent file),
   // minus the baseline saved at the last MANUAL reset (config.aiBase).
-  aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; const tr = { with: { w: 0, l: 0 }, against: { w: 0, l: 0 }, flat: { w: 0, l: 0 } }; for (const x of this.signals) if ((x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.gmTrend && (x.result === 'WIN' || x.result === 'LOSS') && (x.created || 0) >= (this.config.aiBaseAt || 0)) tr[x.gmTrend.rel][x.result === 'WIN' ? 'w' : 'l']++; const bs = {}; for (const x of this.signals) if ((x.strategy === 'n_gemini' || x.strategy === 'n_claude') && x.gmSetup && (x.result === 'WIN' || x.result === 'LOSS') && (x.created || 0) >= (this.config.aiBaseAt || 0)) { const b = bs[x.gmSetup] = bs[x.gmSetup] || { w: 0, l: 0 }; b[x.result === 'WIN' ? 'w' : 'l']++; } return { gemini: one('n_gemini'), claude: one('n_claude'), since: this.config.aiBaseAt || null, trend: tr, bySetup: bs }; }
+  aiTotals() { this._tallyLoad(); const base = this.config.aiBase || {}, one = k => { const t = this.stratTally[k] || { w: 0, n: 0 }, b = base[k] || { w: 0, n: 0 }; const n = Math.max(0, t.n - b.n), w = Math.max(0, t.w - b.w); return { w, l: Math.max(0, n - w) }; }; const tr = { with: { w: 0, l: 0 }, against: { w: 0, l: 0 }, flat: { w: 0, l: 0 } }; for (const x of this.signals) if ((/^n_(gemini|claude|setup)$/.test(x.strategy)) && x.gmTrend && (x.result === 'WIN' || x.result === 'LOSS') && (x.created || 0) >= (this.config.aiBaseAt || 0)) tr[x.gmTrend.rel][x.result === 'WIN' ? 'w' : 'l']++; const bs = {}; for (const x of this.signals) if ((/^n_(gemini|claude|setup)$/.test(x.strategy)) && x.gmSetup && (x.result === 'WIN' || x.result === 'LOSS') && (x.created || 0) >= (this.config.aiBaseAt || 0)) for (const id of (x.setups || [x.gmSetup])) { const b = bs[id] = bs[id] || { w: 0, l: 0 }; b[x.result === 'WIN' ? 'w' : 'l']++; } const bq = { '30–49': { w: 0, l: 0 }, '50–59': { w: 0, l: 0 }, '60–69': { w: 0, l: 0 }, '70+': { w: 0, l: 0 } }; for (const x of this.signals) if (x.strategy === 'n_setup' && x.gmConf && (x.result === 'WIN' || x.result === 'LOSS') && (x.created || 0) >= (this.config.aiBaseAt || 0)) bq[x.gmConf >= 70 ? '70+' : x.gmConf >= 60 ? '60–69' : x.gmConf >= 50 ? '50–59' : '30–49'][x.result === 'WIN' ? 'w' : 'l']++; return { gemini: one('n_gemini'), claude: one('n_claude'), setup: one('n_setup'), since: this.config.aiBaseAt || null, trend: tr, bySetup: bs, byScore: bq }; }
   setGmLevel(v, manual) { const n = Math.round(Number(v)); this._gmLevelLive = n >= 1 && n <= 10 ? n : undefined; if (manual && this.config.gmAuto) { this.config.gmAuto = false; writeJson(this.configFile, this.config); } this.emit('state'); return { ok: true }; }
   // ⚡ Auto balance (28.12.2026, user): the engine moves the balance level 2–8 itself, for every screen (Terminal and the home «✨ Gemini»).
   // Market mood (noise / sleepy / calm) as in the spec, plus: when a running search finds nothing for a while it RELAXES the level step by step
@@ -1795,7 +1836,7 @@ class Engine extends EventEmitter {
     if (!this.config.gmAuto) return;
     const fp = this.tmPairs().filter(p => p.fresh); if (fp.length < 3) return;
     const sh = f => fp.filter(f).length / fp.length, vols = fp.map(p => p.vol).filter(v => v != null).sort((a, b) => a - b), med = vols.length ? vols[Math.floor(vols.length / 2)] : 1;
-    const ai = this.signals.filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && (s.result === 'WIN' || s.result === 'LOSS')).sort((a, b) => (b.created || 0) - (a.created || 0));
+    const ai = this.signals.filter(s => (/^n_(gemini|claude|setup)$/.test(s.strategy)) && (s.result === 'WIN' || s.result === 'LOSS')).sort((a, b) => (b.created || 0) - (a.created || 0));
     const l2 = ai.length >= 2 && ai[0].result === 'LOSS' && ai[1].result === 'LOSS', l3 = l2 && ai.length >= 3 && ai[2].result === 'LOSS';
     const lastAny = Math.max(0, ...this.signals.slice(0, 40).map(s => s.created || 0)), idle = lastAny && Date.now() - lastAny > 15 * 60000;
     const chopS = sh(p => p.chop != null && p.chop > 61.8), spikeS = sh(p => p.vol != null && p.vol > 1.8);
@@ -1808,7 +1849,7 @@ class Engine extends EventEmitter {
     }
     if (t !== this._gmLevelLive) { this._gmLevelLive = t; this.emit('state'); }
   } // live balance level (slider / auto balance) for a running search
-  aiStatsReset() { this._tallyLoad(); const t = k => { const x = this.stratTally[k] || { w: 0, n: 0 }; return { w: x.w, n: x.n }; }; this.config.aiBase = { n_gemini: t('n_gemini'), n_claude: t('n_claude') }; this.config.aiBaseAt = Date.now(); writeJson(this.configFile, this.config); this.emit('state'); return { ok: true }; }
+  aiStatsReset() { this._tallyLoad(); const t = k => { const x = this.stratTally[k] || { w: 0, n: 0 }; return { w: x.w, n: x.n }; }; this.config.aiBase = { n_gemini: t('n_gemini'), n_claude: t('n_claude'), n_setup: t('n_setup') }; this.config.aiBaseAt = Date.now(); writeJson(this.configFile, this.config); this.emit('state'); return { ok: true }; }
   geminiStats() { const d = this.signals.filter(s => s.strategy === 'n_gemini' && (s.result === 'WIN' || s.result === 'LOSS')); const w = d.filter(s => s.result === 'WIN').length; const by = {}; for (const s of d) { const k = s.pattern || '?'; (by[k] = by[k] || { n: 0, w: 0 }); by[k].n++; if (s.result === 'WIN') by[k].w++; } const dc = this.signals.filter(s => s.strategy === 'n_claude' && (s.result === 'WIN' || s.result === 'LOSS')); return { n: d.length, w, claude: { n: dc.length, w: dc.filter(s => s.result === 'WIN').length }, requests: this.geminiReq || 0, patterns: Object.entries(by).map(([k, v]) => ({ k, n: v.n, w: v.w })).sort((a, b) => b.n - a.n).slice(0, 12) }; }
   // 28.12.2026 (approved mockup v2): live table of the selected pairs for the left panel – purity = 100 - CHOP(14), ADX(14), RSI(7), traffic light inputs.
   // fresh = at least 20 candles and a tick (or last candle) not older than 90 s; Gemini only gets fresh pairs.
@@ -1895,7 +1936,7 @@ class Engine extends EventEmitter {
       const level = Math.min(10, Math.max(1, Math.round(Number(this._gmLevelLive) || Number(opts.level) || 5))), thr = 55 + level * 3, minPay = Number(opts.minPay);
       const pay = Number.isFinite(minPay) ? minPay : (Number(this.settings.min_payout) || 0), mk = opts.market === 'real' || opts.market === 'otc' ? opts.market : 'all';
       const all = this.tmPairs(), fresh = all.filter(p => p.fresh && (!pay || p.payout >= pay) && (mk === 'all' || (mk === 'otc') === p.otc)).slice(0, 30);
-      const nowS = Date.now() / 1000, busy = new Set(this.signals.filter(s => (s.strategy === 'n_gemini' || s.strategy === 'n_claude') && !s.result && nowS < s.entryTime + s.expiry + 10).map(s => s.symbol)); // one pair = one running AI signal
+      const nowS = Date.now() / 1000, busy = new Set(this.signals.filter(s => (/^n_(gemini|claude|setup)$/.test(s.strategy)) && !s.result && nowS < s.entryTime + s.expiry + 10).map(s => s.symbol)); // one pair = one running AI signal
       for (let i = fresh.length - 1; i >= 0; i--) if (busy.has(fresh[i].symbol)) fresh.splice(i, 1);
       if (!fresh.length) return { ok: false, error: 'nodata' };
       // 1) code sieve – free, no AI tokens
