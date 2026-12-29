@@ -226,7 +226,7 @@
     const ft = e.target.closest && e.target.closest('[data-favtf]'); if (ft) { favTf[ft.dataset.favtf] = +ft.dataset.tfv; const sy = ft.dataset.fsym; if (+ft.dataset.tfv) call({ action: 'favCandles', symbol: sy }).then(r => { if (r && r.ok && r.k && r.k.length) { favM1[sy] = { k: r.k }; renderFav(); } }); renderFav(); return; }
     const cv = e.target.closest && e.target.closest('[data-favchev]'); if (cv) { const k = cv.dataset.favchev; favOpen.has(k) ? favOpen.delete(k) : favOpen.add(k); renderFav(); return; }
     const r = e.target.closest && e.target.closest('[data-favpo]');
-    if (r && r.classList.contains('volrow')) { const l = ((state.vol && state.vol.top) || []).map(x => x.symbol), i = l.indexOf(r.dataset.favpo); volNav = i >= 0 ? { list: l, i } : null; }
+    if (r && r.classList.contains('volrow')) { const l = ((state.vol && state.vol.top) || []).map(x => x.symbol), i = l.indexOf(r.dataset.favpo); volNav = i >= 0 ? { src: { k: 'vol', items: l.map(x => ({ sym: x })) }, i, k: 'vol' } : null; if (typeof volAt !== 'undefined') volAt = Date.now(); }
     if (r && window.scrOpenPair) window.scrOpenPair(r.dataset.favpo, { dir: r.dataset.favdir, note: mod === 'bigc' ? T('большая свеча', 'große Kerze', 'big candle') : mod === 'sold' ? T('три солдата', 'drei Soldaten', 'three soldiers') : T('избранное', 'Favorit', 'favourite'), sec: 60 });
   });
 
@@ -240,14 +240,33 @@
   // 24.12.2026 (user): the same on the screener tab – «Обзор рынка» / «Пары» (their visible rows, frozen at the first key press)
   let blockKeys = false;
   const scrList = () => (window.psScrPairs ? window.psScrPairs() : []);
-  function refreshKeys() { setVolKeys(blockKeys || scrList().length > 0); }
+  // 29.12.2026 (user, phone): the volume keys step through whatever the user is looking at – the open radar / pattern list, the
+  // active signals of the strategies, the screener rows, the «Рынок» block – and, when there are no signals at all, through
+  // ALL pairs (so the chart can be scanned for a setup). Down = next, up = previous. Always on while the signal page is alive.
+  function refreshKeys() { setVolKeys(true); }
   setInterval(refreshKeys, 700);
+  const vis = el => !!(el && el.offsetParent !== null);
+  function volSource() {
+    const sl = scrList(); if (sl.length) return { k: 'scr', items: sl.map(s => ({ sym: s })) };
+    const rr = [...document.querySelectorAll('#radar [data-rsym]')].filter(vis); if (rr.length) return { k: 'radar', items: rr.map(el => ({ sym: el.dataset.rsym, el })) };
+    const nw = Date.now() / 1000, seen = new Set(), sg = [];
+    for (const g of (state.signals || [])) { if (g.mine || g.result || !g.entryTime || nw > g.entryTime + (g.expiry || 120) + 30 || seen.has(g.symbol)) continue; seen.add(g.symbol); sg.push({ sym: g.symbol, dir: g.dir, note: (typeof tr === 'function' ? tr(g.strategyName) : g.strategyName) || '' }); }
+    if (sg.length) return { k: 'sig', items: sg };
+    const vt = ((state.vol && state.vol.top) || []).map(r => ({ sym: r.symbol })); if (vt.length && blockKeys) return { k: 'vol', items: vt };
+    const all = (state.tmPairs || []).map(r => ({ sym: r.symbol })); return { k: 'all', items: all };
+  }
+  let volAt = 0;
   window.__psVol = dir => {
     if (!state || !window.scrOpenPair) return;
-    const sl = scrList(), fromScr = sl.length > 0;
-    if (!volNav || volNav.scr !== fromScr) { const l = fromScr ? sl : ((state.vol && state.vol.top) || []).map(r => r.symbol); if (!l.length) return; volNav = { list: l, i: dir > 0 ? -1 : 0, scr: fromScr }; }
-    const n = volNav.list.length; volNav.i = ((volNav.i + dir) % n + n) % n;
-    window.scrOpenPair(volNav.list[volNav.i], { dir: '', note: volNav.scr ? T('обзор рынка', 'Marktüberblick', 'market overview') : T('рынок', 'Markt', 'market') });
+    const now = Date.now();
+    if (!volNav || now - volAt > 25000) volNav = null; // after a pause the list is rebuilt from what is on screen now
+    volAt = now;
+    if (!volNav) { const src = volSource(); if (!src.items.length) return; volNav = { src, i: dir > 0 ? -1 : 0, k: src.k }; }
+    const L = volNav.src.items, n = L.length; volNav.i = ((volNav.i + dir) % n + n) % n;
+    const it = L[volNav.i];
+    if (it.el && document.contains(it.el)) { it.el.click(); return; }
+    const cd = it.dir === 'CALL' || it.dir === 'up' ? 'CALL' : it.dir === 'PUT' || it.dir === 'down' ? 'PUT' : '';
+    window.scrOpenPair(it.sym, { dir: cd, note: it.note || ({ scr: T('обзор рынка', 'Marktüberblick', 'market overview'), vol: T('рынок', 'Markt', 'market'), all: T('просмотр графиков', 'Chart-Scan', 'chart scan') }[volNav.k] || '') });
   };
   let volOpen = false;
   // 24.12.2026 (user): «Поиск сигнала» – sleeps until the button; then searches every pair until a setup is found (engine.mlStart)
