@@ -42,7 +42,8 @@
 #tm2 .cell{display:flex;flex-direction:column;justify-content:center;padding:0 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
 #tm2 .cell small{color:var(--tx2);font-size:11px}#tm2 .cell b{font-size:18px}
 #tmR{width:320px;flex:none;display:flex;flex-direction:column;gap:8px}
-#tmRad{padding:12px;display:flex;flex-direction:column;gap:6px;max-height:50%;overflow:auto}
+#tmRad{padding:8px;max-height:62%;overflow:auto}
+body.termon #tmRadBody #radar{display:block !important;position:static !important;width:auto !important;max-width:none !important}
 #tmRad .rr{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 9px;border-radius:8px;background:var(--bg2,#1b2230);cursor:pointer;border-left:3px solid var(--tx2)}
 #tmRad .rr.up{border-left-color:var(--up)}#tmRad .rr.dn{border-left-color:var(--dn)}
 #tmRad .rr small{opacity:.7;display:block;font-size:11px}
@@ -104,7 +105,7 @@
   <aside id="tmL" class="panel"><button class="find" id="tmAuto" style="background:#1F242D;color:var(--tx);font-size:13px"></button><div class="hint">Пары по чистоте графика (100 − CHOP). Нажмите на пару — график переключится.</div><div id="tmList"></div></aside>
   <section id="tmC"><div id="tmChart" class="panel"><div id="tmSlot"></div></div>
     <div id="tmTele"><div class="cell"><small>CHOP (флэт)</small><b class="num" id="vChop">–</b></div><div class="cell"><small>ADX (сила тренда)</small><b class="num" id="vAdx">–</b></div><div class="cell"><small>RSI (7)</small><b class="num" id="vRsi">–</b></div></div></section>
-  <aside id="tmR"><div id="tmRad" class="panel"><div class="h">Радар</div><div id="tmRadBody"></div></div><div id="tmSig" class="panel"><div class="h">Сигналы</div><div id="tmSigBody"></div></div>
+  <aside id="tmR"><div id="tmRad" class="panel"><div id="tmRadBody"></div></div><div id="tmSig" class="panel"><div class="h">Сигналы</div><div id="tmSigBody"></div></div>
     <div id="tmSt" class="panel"><details id="tmStD"><summary class="h" style="cursor:pointer;list-style:none">▸ Статистика сессии</summary><div id="tmStats"></div><button id="tmReset" title="Счётчик начнётся с нуля. Сами сделки не удаляются.">↺ Сбросить статистику</button></details></div></aside>
 </div>
 <div class="drawer" id="tmSet"><div class="hd"><b>⚙️ Настройки</b><button data-x="set">✕</button></div><div class="set" id="tmSetBody"></div></div>`;
@@ -115,7 +116,6 @@
     $('tmReset').onclick = () => { sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} termRender(); };
   $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
   $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
-  $('tmRadBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
     $('tmGear').onclick = () => openDrawer('set');
     root.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) closeDrawer(x.dataset.x); const w = e.target.closest('[data-w]'); if (w) { if (w.dataset.w === 'exit') toggle(false); else window.desktop.win(w.dataset.w); } });
     new ResizeObserver(dock).observe($('tmSlot'));
@@ -142,9 +142,12 @@
     const k = JSON.stringify(rect); if (k === sent || rect.w < 200 || rect.h < 200) return; sent = k;
     window.desktop.termDock(rect);
   }
+  let radarHome = null;
   function toggle(v) {
     if (!root) build();
-    on = v === undefined ? !on : v; root.hidden = !on; document.body.classList.toggle('termon', on); sent = '';
+    on = v === undefined ? !on : v; root.hidden = !on;
+    { const rd = document.getElementById('radar'), box = root.querySelector('#tmRadBody');
+      if (rd && box) { if (on) { if (!radarHome) { radarHome = document.createComment('radar-home'); rd.parentNode.insertBefore(radarHome, rd); } box.appendChild(rd); } else if (radarHome && radarHome.parentNode) radarHome.parentNode.insertBefore(rd, radarHome); } } document.body.classList.toggle('termon', on); sent = '';
     window.desktop.termMode(on);
     const b = document.getElementById('termBtn'); if (b) b.classList.toggle('on', on);
     if (on) { termRender(); setTimeout(dock, 300); setTimeout(dock, 1200); } else window.desktop.termDock(null);
@@ -182,12 +185,6 @@
     setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–';
     { const lk = Date.now() / 1000 < lockUntil, on = LS('tm2Auto', '1') === '1'; $('tmAuto').textContent = on ? (lk ? '🔒 Авто-переход: вкл (пока идёт сделка — не прыгает)' : '🔀 Авто-переход на сигнал: вкл') : '⛔ Авто-переход: выкл (только кнопкой)'; }
-    // radar (both modes: «big candles in a window» and «run of impulse candles») – the same list as in the main window
-    { const R = state.radar || {}, L = (R.on === false ? [] : R.list || []), nw = Date.now() / 1000, ar = v => v === 'up' ? '▲' : v === 'down' ? '▼' : v === 'flat' ? '◆' : '';
-      setHtml($('tmRadBody'), R.on === false ? '<div class="empty">Радар выключен (включается в основном окне)</div>' : L.length ? L.map(p => { const age = Math.max(0, Math.floor(nw - (p.since || p.last || nw))), mm = Math.floor(age / 60) + ':' + String(age % 60).padStart(2, '0'), up = p.dir === 'up';
-        const info = R.run ? `${p.run} св. подряд${p.big ? ' · имп. ' + p.big : ''}${p.early ? ' · раньше' : ''}` : `${p.big}/${p.n} больших · ×${p.size}`;
-        const tr = (p.trend ? ` · тренд M${R.ttf || 5} ${ar(p.trend)}` : '') + (p.trend15 ? ` · M15 ${ar(p.trend15)}` : '') + (p.adx ? ` · ADX ${p.adx}` : '');
-        return `<div class="rr ${up ? 'up' : 'dn'}" data-go="${esc(p.symbol)}" title="Открыть пару"><span><b>${esc(p.name)}</b><small>${info}${tr}</small></span><span style="text-align:right"><b style="color:${up ? 'var(--up)' : 'var(--dn)'}">${up ? '▲' : p.dir === 'down' ? '▼' : '•'}</b><small>${mm}</small></span></div>`; }).join('') : '<div class="empty">Сейчас активных пар нет</div>'); }
     // active signals of the old strategies (own trades excluded)
     const nowS = Date.now() / 1000, act = (state.signals || []).filter((s, i, arr) => !s.mine && s.entryTime && nowS < s.entryTime + (s.expiry || 120) + 150 && arr.findIndex(x => !x.mine && x.symbol === s.symbol && x.entryTime && nowS < x.entryTime + (x.expiry || 120) + 150) === i).slice(0, 3)
       .map(s => ({ id: s.id, name: s.name, symbol: s.symbol, dir: s.dir, label: (typeof tr === 'function' ? tr(s.strategyName) : s.strategyName) || s.strategy || '', expiry_min: Math.max(1, Math.round((s.expiry || 60) / 60)), reason: String(s.reason || '') }));
