@@ -313,6 +313,11 @@
     renderMl();
   });
   const labOn = () => { const b = document.querySelector('#tabs button[data-tab=catalog]'); return !!(b && b.classList.contains('active')); };
+  // 30.12.2026 (user): market-state dot – green = pairs move more than usual, yellow = about usual, grey = most pairs «sleep» (small candles).
+  window.psSleepInfo = () => { const L = ((state && state.tmPairs) || []).filter(p => p.sl && p.sl !== 'na'); if (!L.length) return null; const n = L.length, sl = L.filter(p => p.sl === 'sleep').length, lv = L.filter(p => p.sl === 'live').length;
+    const st = sl / n >= 0.5 ? 'sleep' : lv / n >= 0.4 ? 'live' : 'mid'; return { st, n, sl, lv, mid: n - sl - lv }; };
+  window.psSleepDot = () => { const I = window.psSleepInfo(); if (!I) return ''; const col = { live: '#00e676', mid: '#ffc107', sleep: '#8a93a3' }[I.st], tx = { live: T('рынок живой', 'Markt lebhaft', 'market lively'), mid: T('рынок средний', 'Markt mittel', 'market average'), sleep: T('рынок спит', 'Markt schläft', 'market asleep') }[I.st];
+    return `<span title="${tx}: ${T('живых', 'lebhaft', 'lively')} ${I.lv}, ${T('средних', 'mittel', 'average')} ${I.mid}, ${T('спящих', 'schlafend', 'asleep')} ${I.sl}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-left:6px;vertical-align:middle"></span>`; };
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
     el.hidden = view !== 'home' || !V || !V.n; blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
@@ -340,7 +345,7 @@
       ${stp(T('Сколько пар показывать', 'Wie viele Paare', 'How many pairs'), 'vol_n', C.n, 1, 1, 15)}
       ${tgl(T('Фаза рынка: тренд / боковик (стрелка)', 'Marktphase: Trend / seitwärts (Pfeil)', 'Market phase: trend / sideways (arrow)'), 'vol_dir', C.dir)}
       ${tgl(T('Пометка «есть сетап» и его сторона (стрелка)', 'Hinweis „Setup“ und Richtung (Pfeil)', 'Note “setup” and its side (arrow)'), 'vol_setup', C.setup)}</details>`;
-    setHtml(el, `<div class="volbox"><details data-spoil="vol"${spoilAttr('vol')}><summary><b>${T('Рынок', 'Markt', 'Market')}: ${word}</b></summary><small>${T(`по ${V.n} вашим парам, последние 15 минут`, `${V.n} Paare, letzte 15 Minuten`, `${V.n} of your pairs, last 15 minutes`)}</small>
+    setHtml(el, `<div class="volbox"><details data-spoil="vol"${spoilAttr('vol')}><summary><b>${T('Рынок', 'Markt', 'Market')}: ${word}</b>${window.psSleepDot ? window.psSleepDot() : ''}</summary><small>${T(`по ${V.n} вашим парам, последние 15 минут`, `${V.n} Paare, letzte 15 Minuten`, `${V.n} of your pairs, last 15 minutes`)}</small>
       <small class="volh">${T('Где больше всего крупных свечей', 'Die meisten großen Kerzen', 'Most big candles')}</small>${V.top.map(row).join('') || `<small>${T('Сейчас крупных свечей нигде нет', 'Zurzeit nirgends', 'None right now')}</small>`}
       ${volSet}
       ${V.low.length ? `<small class="volh">${T('Мелкие свечи', 'Kleine Kerzen', 'Small candles')}: ${V.low.map(r => esc(r.name)).join(', ')}</small>` : ''}

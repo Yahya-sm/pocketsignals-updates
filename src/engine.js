@@ -1214,6 +1214,7 @@ class Engine extends EventEmitter {
 
   _emitSignal(s) {
     if (s.strategy === 'n_deeprev' && this.signals.some(x => x.strategy === s.strategy && x.symbol === s.asset && x.dir === (s.dir > 0 ? 'CALL' : 'PUT') && Date.now() - (x.created || 0) < 30 * 60000)) return;
+    if (this.isSleep(s.asset)) return; // 30.12.2026 (user): no signals on sleeping pairs
     const a = this.assets.get(s.asset) || { name: s.asset, type: '' };
     if (s.strategy === 'n_zone' && (!(a.payout >= 70) || this.settings.account === 'REAL')) return; // demo only, payout from 70 %
     const entryTime = s.entry || s.candle.time + 60; // next candle start (S-timeframes set their own)
@@ -1664,6 +1665,17 @@ class Engine extends EventEmitter {
   }
   // 28.12.2026 (approved mockup v2): live table of the selected pairs for the left panel – purity = 100 - CHOP(14), ADX(14), RSI(7), traffic light inputs.
   // fresh = at least 20 candles and a tick (or last candle) not older than 90 s; Gemini only gets fresh pairs.
+  // 30.12.2026 (user): «sleeping» pairs – candles of the last 15 minutes much smaller than the pair's own usual (last 3 hours).
+  // r = mean M1 range of the last 15 / mean of the last 180. sleep: r < sleep_min (0.7), mid: < 1.0, live: >= 1.0. Hidden from signals while sleep_hide (default on).
+  sleepInfo(sym) {
+    this._slC = this._slC || new Map(); const now = Date.now(), h = this._slC.get(sym); if (h && now - h.at < 15000) return h;
+    let v = { at: now, r: null, st: 'na' };
+    try { const c = this.candles.get(sym); if (c && c.length >= 60) { const e = c.length - 1, a = c.slice(Math.max(0, e - 180), e), b = c.slice(Math.max(0, e - 15), e), m = x => x.reduce((t, k) => t + (k.high - k.low), 0) / x.length, ma = m(a), mb = m(b);
+      if (ma > 0) { const r = +(mb / ma).toFixed(2), lo = Math.max(0.3, Math.min(0.95, Number(this.settings.sleep_min) || 0.7)); v = { at: now, r, st: r < lo ? 'sleep' : r < 1 ? 'mid' : 'live' }; } } } catch {}
+    this._slC.set(sym, v); return v;
+  }
+  sleepOn() { return this.settings.sleep_hide !== false; }
+  isSleep(sym) { return this.sleepOn() && this.sleepInfo(sym).st === 'sleep'; }
   tmPairs() {
     const now = Date.now(); if (this._tmP && now - this._tmP.t < 3000) return this._tmP.v;
     const out = [];
@@ -1675,7 +1687,7 @@ class Engine extends EventEmitter {
         const chop = hi > lo && tr > 0 ? Math.min(100, Math.max(0, Math.round(100 * Math.log10(tr / (hi - lo)) / Math.log10(14)))) : null;
         const t = this.ticks.get(a.symbol), lt = t && t.length ? t[t.length - 1][0] : null, age = lt ? Math.round(now / 1000 - lt) : Math.round(now / 1000 - c[n - 1].time);
         const rgA = (x, y) => { let s = 0; for (let i = x; i < y; i++) s += c[i].high - c[i].low; return s / (y - x); }, vol = n >= 50 && rgA(n - 50, n) > 0 ? +(rgA(n - 10, n) / rgA(n - 50, n)).toFixed(2) : null; // recent range / 50-candle range
-        out.push({ vol, symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout || 0, price: cl[n - 1], chop, adx: ax[n - 1] && ax[n - 1].adx != null ? Math.round(ax[n - 1].adx) : null, rsi: rs[n - 1] == null ? null : Math.round(rs[n - 1]), purity: chop == null ? null : 100 - chop, n, age, fresh: n >= 20 && age <= (lt ? 90 : 150) });
+        out.push({ vol, sl: this.sleepInfo(a.symbol).st, slr: this.sleepInfo(a.symbol).r, symbol: a.symbol, name: a.name, otc: !!a.otc, payout: a.payout || 0, price: cl[n - 1], chop, adx: ax[n - 1] && ax[n - 1].adx != null ? Math.round(ax[n - 1].adx) : null, rsi: rs[n - 1] == null ? null : Math.round(rs[n - 1]), purity: chop == null ? null : 100 - chop, n, age, fresh: n >= 20 && age <= (lt ? 90 : 150) });
       } catch {}
     }
     out.sort((x, y) => (y.purity ?? -1) - (x.purity ?? -1)); this._tmP = { t: now, v: out }; return out;
@@ -2028,13 +2040,21 @@ class Engine extends EventEmitter {
   }
 
 
+  // 30.12.2026: sleeping pairs are removed from the radar and pattern lists (radar, patterns, three soldiers, big candle).
+  _noSleep(o) {
+    if (!this.sleepOn()) return o;
+    const f = l => Array.isArray(l) ? l.filter(p => !p || !p.symbol || !this.isSleep(p.symbol)) : l;
+    try { if (o.radar && o.radar.list) o.radar = { ...o.radar, list: f(o.radar.list) };
+      const P = o.patRadar; if (P) { const q = { ...P }; if (q.list) q.list = f(q.list); if (q.sold && q.sold.list) q.sold = { ...q.sold, list: f(q.sold.list) }; if (q.bigc && q.bigc.list) q.bigc = { ...q.bigc, list: f(q.bigc.list) }; o.patRadar = q; } } catch {}
+    return o;
+  }
   state() {
     const done =this.signals.filter(s => s.result === 'WIN' || s.result === 'LOSS');
     const wins = done.filter(s => s.result === 'WIN').length;
     return {
       skew: (this.po && this.po.skew) || 0, // device clock vs PocketOption, seconds (countdown)
       vol: this.volState(), ml: this.mlState(),
-      tmPairs: this.tmPairs(), radar: this.radar(), patRadar: this.patRadar(), watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
+      tmPairs: this.tmPairs(), ...this._noSleep({ radar: this.radar(), patRadar: this.patRadar() }), sleepCfg: { hide: this.sleepOn(), min: Math.max(0.3, Math.min(0.95, Number(this.settings.sleep_min) || 0.7)) }, watch: this.watch || null, screener: this.screenerState(), mtf: this.mtfState(), ext: this.extState(), day: this.dayState(),
       status: this.status, connected: this.po.authed, lastError: this.po.lastError || null, log: this.po.log.slice(-40),
       // What session is stored (never the session itself): shown under the session field.
       session: this.po.ssid ? { length: this.po.ssid.length, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid) } : null, demo: /"isDemo"\s*:\s*1/.test(this.po.ssid || ''),

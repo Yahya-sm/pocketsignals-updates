@@ -97,7 +97,7 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
     root = document.createElement('div'); root.id = 'tm2'; root.hidden = true;
     root.innerHTML = `
 <div id="tmTop" class="panel">
-  <div class="brand"><b>PocketSignals</b><span class="tick" id="tmTk">–</span><span class="pay num" id="tmPy">–</span><span class="dep" id="tmDep"></span></div>
+  <div class="brand"><b>PocketSignals</b><span class="tick" id="tmTk">–</span><span class="pay num" id="tmPy">–</span><span id="tmSl"></span><span class="dep" id="tmDep"></span></div>
   <div style="flex:1"></div>
   <div class="seg" id="tmMk"><button data-m="all">Все</button><button data-m="real">Реал</button><button data-m="otc">OTC</button></div>
   <button id="tmGear" title="Настройки">⚙️</button>
@@ -132,7 +132,11 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
     const b = root.querySelector('#tmSetBody'); if (!b) return;
     const S = (state && state.settings) || {};
     b.innerHTML = `<label>Минимальная выплата брокера, %<input type="number" id="tmMinPay" value="${esc(String(S.min_payout ?? 80))}" min="50" max="95"></label>
+<label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tmSleep" ${(state.sleepCfg || {}).hide !== false ? 'checked' : ''}> Не показывать сигналы по «спящим» парам (мелкие свечи)</label>
+<label>Спящая пара: свечи за 15 минут меньше … от обычных<input type="number" id="tmSleepMin" value="${esc(String((state.sleepCfg || {}).min ?? 0.7))}" min="0.3" max="0.95" step="0.05"></label>
 <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tmSnd" ${LS('tm2Sound', '1') === '1' ? 'checked' : ''}> Звук и уведомление, когда найден сигнал</label>`;
+    b.querySelector('#tmSleep').onchange = e => call({ action: 'settings', patch: { sleep_hide: e.target.checked } });
+    b.querySelector('#tmSleepMin').onchange = e => { const v = Math.min(0.95, Math.max(0.3, +e.target.value || 0.7)); e.target.value = v; call({ action: 'settings', patch: { sleep_min: v } }); };
     b.querySelector('#tmSnd').onchange = e => { try { localStorage.setItem('tm2Sound', e.target.checked ? '1' : '0'); } catch {} };
     b.querySelector('#tmMinPay').onchange = e => { const v = Math.min(95, Math.max(50, +e.target.value || 80)); e.target.value = v; call({ action: 'settings', patch: { min_payout: v } }); };
   }
@@ -178,7 +182,7 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
     if (!on || !root || !state) return;
     const $ = id => root.querySelector('#' + id), c = cur();
     if (!sel && c) sel = c.symbol;
-    $('tmTk').textContent = c ? c.name : '–'; $('tmPy').textContent = c ? c.payout + '%' : '–';
+    $('tmTk').textContent = c ? c.name : '–'; { const x = c && c.sl, col = { live: '#00e676', mid: '#ffc107', sleep: '#8a93a3' }[x]; setHtml($('tmSl'), col ? `<span title="${x === 'sleep' ? 'пара спит: свечи мельче обычного' : x === 'mid' ? 'движение примерно обычное' : 'пара живая: свечи крупнее обычного'}${c.slr != null ? ' (×' + c.slr + ')' : ''}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-left:8px"></span>${window.psSleepDot ? window.psSleepDot().replace('margin-left:6px', 'margin-left:10px;opacity:.7') : ''}` : (window.psSleepDot ? window.psSleepDot() : '')); } $('tmPy').textContent = c ? c.payout + '%' : '–';
     // deposit tile as in the old program: deposit (settings.deposit, default 1000) + net of the user's own trades; today / total
     try { const dep = Number(state.settings && state.settings.deposit) || 1000, tr = (state.signals || []).filter(s => s.mine && s.trade && typeof tradeNet === 'function' && tradeNet(s) != null);
       const d0 = new Date(); d0.setHours(0, 0, 0, 0); const all = tr.reduce((a, s) => a + tradeNet(s), 0), td = tr.filter(s => (s.trade.at || s.entryTime) * 1000 >= d0.getTime()).reduce((a, s) => a + tradeNet(s), 0);
@@ -186,7 +190,7 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
       setHtml($('tmDep'), `<b style="color:${col(all)}">${(dep + all).toFixed(2)} Fr.</b><small>сегодня <span style="color:${col(td)}">${sg(td)}</span> · всего <span style="color:${col(all)}">${sg(all)}</span></small>`); } catch {}
     [...$('tmMk').children].forEach(b => b.classList.toggle('on', b.dataset.m === mk));
     const list = pairs().filter(p => mk === 'all' || (mk === 'otc') === p.otc);
-    setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
+    setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}${p.sl ? ` <i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${{ live: '#00e676', mid: '#ffc107', sleep: '#8a93a3', na: 'transparent' }[p.sl]}" title="${p.sl === 'sleep' ? 'спит' : p.sl === 'live' ? 'живая' : 'обычная'}"></i>` : ''}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–';
     { const lk = Date.now() / 1000 < lockUntil, on = LS('tm2Auto', '0') === '1'; $('tmAuto').textContent = on ? (lk ? '🔒 Авто-переход: вкл (пока идёт сделка — не прыгает)' : '🔀 Авто-переход на сигнал: вкл') : '⛔ Авто-переход: выкл (только кнопкой)'; }
     // active signals of the old strategies (own trades excluded)
