@@ -116,7 +116,7 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
     $('tmMk').onclick = e => { const b = e.target.closest('button'); if (!b) return; mk = b.dataset.m; try { localStorage.setItem('tm2Mk', mk); } catch {} termRender(); };
     $('tmList').onclick = e => { const b = e.target.closest('.pair'); if (b) pick(b.dataset.sym); };
     $('tmReset').onclick = () => { sessStart = Date.now(); try { localStorage.setItem('tm2ResetAt', String(sessStart)); } catch {} termRender(); };
-  $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '1') === '1' ? '0' : '1'); } catch {} termRender(); };
+  $('tmAuto').onclick = () => { try { localStorage.setItem('tm2Auto', LS('tm2Auto', '0') === '1' ? '0' : '1'); } catch {} termRender(); };
   $('tmSigBody').onclick = e => { const g = e.target.closest('[data-go]'); if (g) pick(g.dataset.go); };
     $('tmGear').onclick = () => openDrawer('set');
     root.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) closeDrawer(x.dataset.x); const w = e.target.closest('[data-w]'); if (w) { if (w.dataset.w === 'exit') toggle(false); else window.desktop.win(w.dataset.w); } });
@@ -188,7 +188,7 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
     const list = pairs().filter(p => mk === 'all' || (mk === 'otc') === p.otc);
     setHtml($('tmList'), list.map(p => { const l = light(p); return `<button class="pair ${p.symbol === sel ? 'sel' : ''} ${p.fresh ? '' : 'stale'}" data-sym="${esc(p.symbol)}"><span><b>${esc(p.name)}</b><small>${l[0]} ${l[1]}${p.fresh ? '' : ' · нет свежих данных'}</small></span><span class="pc num" style="color:${l[2]}">${p.purity ?? '–'}%</span></button>`; }).join('') || '<div class="empty">Нет данных по парам. Выберите пары в обычном режиме программы.</div>');
     $('vChop').textContent = c && c.chop != null ? c.chop : '–'; $('vAdx').textContent = c && c.adx != null ? c.adx : '–'; $('vRsi').textContent = c && c.rsi != null ? c.rsi : '–';
-    { const lk = Date.now() / 1000 < lockUntil, on = LS('tm2Auto', '1') === '1'; $('tmAuto').textContent = on ? (lk ? '🔒 Авто-переход: вкл (пока идёт сделка — не прыгает)' : '🔀 Авто-переход на сигнал: вкл') : '⛔ Авто-переход: выкл (только кнопкой)'; }
+    { const lk = Date.now() / 1000 < lockUntil, on = LS('tm2Auto', '0') === '1'; $('tmAuto').textContent = on ? (lk ? '🔒 Авто-переход: вкл (пока идёт сделка — не прыгает)' : '🔀 Авто-переход на сигнал: вкл') : '⛔ Авто-переход: выкл (только кнопкой)'; }
     // active signals of the old strategies (own trades excluded)
     const nowS = Date.now() / 1000, act = (state.signals || []).filter((s, i, arr) => !s.mine && s.entryTime && nowS < s.entryTime + (s.expiry || 120) + 150 && arr.findIndex(x => !x.mine && x.symbol === s.symbol && x.entryTime && nowS < x.entryTime + (x.expiry || 120) + 150) === i).slice(0, 3)
       .map(s => ({ id: s.id, name: s.name, symbol: s.symbol, dir: s.dir, label: (typeof tr === 'function' ? tr(s.strategyName) : s.strategyName) || s.strategy || '', expiry_min: Math.max(1, Math.round((s.expiry || 60) / 60)), reason: String(s.reason || '') }));
@@ -205,7 +205,7 @@ body.termon #tmSoldBody #soldBox,body.termon #tmBigBody #bigBox{display:block !i
     try { const f = list[0], sg = state.signals.find(s => s.id === f.id) || {}; if (window.Notification && Notification.permission === 'granted') new Notification(`${f.dir === 'CALL' ? '🟢⬆️' : '🔴⬇️'} ${f.dir} · ${f.name || f.symbol}`, { body: `${f.label} · ${f.expiry_min} мин${sg.entryTime ? ' · вход в ' + hhmmss(sg.entryTime) : ''}`, icon: 'icon.png' }); } catch {}
   }
   // the old auto switch of the chart (app.js: signal / radar auto-open) must not jump away while a trade is running
-  window.termHold = () => { if (!on) return false; const n = Date.now() / 1000; return n < lockUntil || (state.signals || []).some(s => (s.mine && s.trade && !s.trade.result)); };
+  window.termHold = () => { if (!on) return false; const n = Date.now() / 1000; return LS('tm2Auto', '0') !== '1' || n < lockUntil || (state.signals || []).some(s => (s.mine && s.trade && !s.trade.result)); };
   window.termRender = termRender;
   setInterval(() => { if (on && state && ((state.signals || []).some(s => !s.mine && !s.result) || (state.radar && (state.radar.list || []).length))) termRender(); }, 1000);
   function addBtn() {
