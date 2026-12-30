@@ -316,8 +316,8 @@
   // 30.12.2026 (user): market-state dot – green = pairs move more than usual, yellow = about usual, grey = most pairs «sleep» (small candles).
   window.psSleepInfo = () => { const L = ((state && state.tmPairs) || []).filter(p => p.sl && p.sl !== 'na'); if (!L.length) return null; const n = L.length, sl = L.filter(p => p.sl === 'sleep').length, lv = L.filter(p => p.sl === 'live').length;
     const st = sl / n >= 0.5 ? 'sleep' : lv / n >= 0.4 ? 'live' : 'mid'; return { st, n, sl, lv, mid: n - sl - lv }; };
-  window.psSleepDot = () => { const I = window.psSleepInfo(); if (!I) return ''; const col = { live: '#00e676', mid: '#ffc107', sleep: '#8a93a3' }[I.st], tx = { live: T('рынок живой', 'Markt lebhaft', 'market lively'), mid: T('рынок средний', 'Markt mittel', 'market average'), sleep: T('рынок спит', 'Markt schläft', 'market asleep') }[I.st];
-    return `<span title="${tx}: ${T('живых', 'lebhaft', 'lively')} ${I.lv}, ${T('средних', 'mittel', 'average')} ${I.mid}, ${T('спящих', 'schlafend', 'asleep')} ${I.sl}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-left:6px;vertical-align:middle"></span>`; };
+  window.psSleepDot = lbl => { const I = window.psSleepInfo(); if (!I) return ''; const col = { live: '#00e676', mid: '#ffc107', sleep: '#8a93a3' }[I.st], tx = { live: T('рынок живой', 'Markt lebhaft', 'market lively'), mid: T('рынок средний', 'Markt mittel', 'market average'), sleep: T('рынок спит', 'Markt schläft', 'market asleep') }[I.st];
+    return `<span title="${tx}: ${T('живых', 'lebhaft', 'lively')} ${I.lv}, ${T('средних', 'mittel', 'average')} ${I.mid}, ${T('спящих', 'schlafend', 'asleep')} ${I.sl}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-left:6px;vertical-align:middle"></span>${lbl ? `<span style="margin-left:4px;font-size:12px;color:${col}">${tx}</span>` : ''}`; };
   function renderVol() {
     const el = document.getElementById('volBox'), V = state && state.vol; if (!el) return;
     el.hidden = view !== 'home' || !V || !V.n; blockKeys = !el.hidden && !!(V.top && V.top.length); refreshKeys(); if (el.hidden) return;
